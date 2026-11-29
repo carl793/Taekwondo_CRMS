@@ -1,0 +1,734 @@
+# NTA Athlete CRMS: handover
+
+**Written:** 2026-11-24 against a fresh read of the code, and updated the same day after Lab 2 was built. This replaces the 2026-11-22 handover.
+**Reader:** a new assistant session: Lab 2 review fixes, then Lab 3 (Premium, demo Tenant C).
+**Repo root:** `C:\Users\63960\source\repos\` (not a git repository).
+
+How to read it:
+- Part 1 is the two-minute version. Read it before anything else.
+- Parts 2 to 7 explain the system as it is built today.
+- Part 8 lists the defects found on 2026-11-24 and what became of each one.
+- Part 9 is the Lab 2 specification. **Lab 2 is built; 9.15 says what was built and where it differs from the spec.** Where they disagree, 9.15 wins.
+- Parts 10 to 14 are Lab 3, testing, gotchas, decisions and a glossary.
+
+Labels used in this file:
+- **[DECIDED]** Angga confirmed it. Build it this way.
+- **[PROPOSED]** My design, not confirmed. Mention it to Angga before building it.
+- **[CODE]** Verified by reading the source on 2026-11-24.
+
+Other docs: `docs/Implementation_Plan_v2.md` (step status), `docs/System_Guide_v2.html` (plain-language guide), `docs/Setup_Guide_v2.html` (servers and secrets). Ignore `docs/NTA_CRMS_System_Guide.md` (old design) and `docs/HANDOVER_2026-11-22_old.md` (superseded; it has errors).
+
+---
+
+## Part 1. Two-minute version
+
+**What it is.** A WinForms CRM for taekwondo clubs, sold as a subscription. Every club ("tenant") installs the same desktop app. Each branch has its own local SQL Server database and works offline. A manual button backs it up, through a small web API, to one cloud database per club. The provider (Angga) manages clubs, plans and keys in a separate Provider Console backed by a Master database.
+
+**Where we are.** Lab 1 (Basic tier, Tenant A) was presented and approved with perfect ratings. **Lab 2 (Standard) was built on 2026-11-24** and passes every test (Part 11). Waiting on Angga: the demo reset, Apply cloud schema, the mail account, and their own click-through (9.16).
+
+**What Lab 2 is.** The five Standard-tier areas for Tenant B, plus a real email pipeline:
+1. Promotion Tests
+2. Tournament Rosters
+3. At-Risk & Retention
+4. Inventory
+5. Reports
+6. Email: stronger triggers, and real sending after staff review
+
+**Eight decisions already made by Angga on 2026-11-24 [DECIDED]:**
+1. **Event fees:** adding athletes to an event automatically raises one unpaid fee per athlete, linked to that event. Staff collect it in Payments, or tick many athletes on the event screen and record all payments in one form.
+2. **Unpaid event fees** never block daily check-in. They block the event: no test result and no place on the submitted roster, unless a Manager allows it with a written reason (audited).
+3. **Email** is sent by NTA.API through one Gmail account with an App Password kept only in the API's secrets. The club's name is the sender name; replies go to the club's email.
+4. **Promotion tests:** the form lists athletes with enough sessions. A Manager may add others with a written reason. A failed athlete keeps their sessions.
+5. **Tournaments:** one roster entry per athlete, one fee.
+6. **Divisions:** add a competition level to each belt, and an optional gender to each weight class. Both are editable in the Catalog.
+7. **Reports:** the updated six graphs (9.10), not the original mock's six.
+8. **Demo emails:** redirect every email on the demo PC to one test inbox, and change the seeded demo addresses in Tenants A, B and C to `@example.com` with a tool that backs up first.
+
+**Before changing anything:**
+1. Run the baseline tests (Part 11): 281 end-to-end, 228 Lab 2 and 24 UI checks must pass.
+2. Real email: the safety rules exist (9.7) and fail closed, but the old demo athletes and leads still have realistic `first.last@gmail.com` addresses until the demo reset has run (9.16). Never set `Email:AllowRealRecipients`.
+
+**Ten rules you must not break:**
+1. Screens never touch the database. Screen → service → DbContext.
+2. Every service method checks the three locks (plan, branch type, role) itself. Hiding a button is not security.
+3. One writer per row: Main writes club-wide tables; each branch writes its own day-to-day rows.
+4. The plan never changes the schema. Every database has every table.
+5. Nothing that syncs is hard-deleted. Use `IsDeleted`, `IsActive` or a status.
+6. Audit rows are saved in the same `SaveChanges` as the change they describe.
+7. Sync is a manual button. No timers, no background polling.
+8. The desktop app reaches the cloud only through NTA.API. Cloud passwords and the mail password live only in the API's configuration.
+9. Emails are drafted by the system and sent only after a person presses a button. Never auto-send.
+10. Payments are record-only, always in full, one live payment per charge.
+
+---
+
+## Part 2. How to work with Angga
+
+- Accuracy and logic come before speed. Verify in code and data before claiming anything. If a bug is reported, look at the actual rows first.
+- Give setup or testing steps click by click: exact window, button, field and path. Long guides go in HTML, because Markdown tables in `.md` files read badly for them. Chat tables are fine.
+- After each build round, list every change and adjustment, and confirm the existing flows still work, with test counts.
+- Ask before changing live tenant data (local or cloud). Announce cloud-facing or destructive steps first.
+- Never print secret values. Angga pastes passwords personally (`set-cloud-secrets.cmd` hides the input). Don't repeat personal details seen in screenshots or data.
+- Plain visuals: statuses are plain text or grey chips. Colour only on buttons and dashboard cards. (Charts in Reports will need colour; propose a restrained palette first.)
+- Do not commit, push or `git init` unless asked.
+- Use "Angga" or "they" for the user.
+- Closed topic, don't raise: Tenant B's Main branch is named "Kiazen TKD Main" on purpose.
+- They present each lab for grading and check every flow by hand.
+
+---
+
+## Part 3. Architecture
+
+### 3.1 The whole system
+
+```
+PROVIDER SIDE (Angga)                         CLUB SIDE (demo: all clubs on one laptop)
+
+Provider Console (NTA.PROVIDER)               CRMS desktop app (backend, NTA_CRMS.exe)
+      |                                             |  services in NTA.APPLICATION
+      v                                             v
+Master LOCAL                                  Branch DB LOCAL
+.\NTA_MASTER -> NTA_Master                    .\NTA_TENANTA -> NTA_TenantA_Main   (Basic)
+      |                                       .\NTA_TENANTB -> NTA_TenantB_Main   (Standard)
+      | button "Sync Master to cloud"         .\NTA_TENANTC -> NTA_TenantC_Main   (Premium)
+      v (direct, owner to owner)                    |
+Master CLOUD                                        | button "Sync to cloud"
+master_nta                                          v  HTTP + header X-Sync-Key
+      ^                                       NTA.API (http://localhost:5088 in the demo)
+      |  reads keys, branches, plans                |
+      +---------------------------------------------+  picks the club's cloud DB
+                                                    v
+                                              Club CLOUD DB (one per club, all its branches)
+                                              tenanta_nta
+                                              tenantb_nta
+                                              tenantc_nta
+```
+
+- Local SQL: four SQL Server 2025 Express named instances, startup Manual, **512 MB max memory each** (160 MB caused error 701). Starting or stopping them needs admin rights; the assistant's shell is not elevated. On 2026-11-24 all four were stopped.
+- Cloud SQL: four MonsterASP databases, EU, free tier, remote access on. Their numbers are in the MonsterASP panel and in User Secrets, and are kept out of this repository (it is public).
+- SSMS Registered Servers: groups CloudDB and LocalDB. Queries must start with `USE NTA_TenantX_Main;`.
+
+### 3.2 The ideas that decide the direction of the build
+
+| Idea | What it means in practice |
+|---|---|
+| Offline first | The branch's local DB is the source of truth. Everything must work without internet, except activation, licence refresh, sync and sending email. |
+| One app, one schema | A plan upgrade flips switches in Master. A downgrade hides tabs and keeps every row. |
+| A branch = one database | `BranchDbContext` holds all 31 tables: 12 club-wide, 18 day-to-day, 1 local-only. |
+| Single writer | No two places edit the same row, so sync never merges conflicts. |
+| BranchId | Stamped automatically on every day-to-day row. It makes a club's cloud DB separable by branch, and Lab 3 consolidation possible. |
+| Locks in services | A UI bug can never grant access. |
+| Human in the loop | The system detects and drafts; a person decides (emails, overrides, retention, voids). |
+| Derived, not stored | Change, overdue, payment status of an event entry, stock on hand, effective membership status and displayed attendance status are computed. |
+
+### 3.3 Tenants
+
+| Tenant | Club | Plan | Main branch | Lab |
+|---|---|---|---|---|
+| TENANT-A | Hwarang | Basic (₱0) | Main Branch | 1, done |
+| TENANT-B | Kaizen | Standard (₱999) | Kiazen TKD Main | 2, built |
+| TENANT-C | Katma | Premium (₱2,799) | RCG Katma Main | **3, next** |
+
+Paid until 2027-01-01. Dev logins in every tenant DB: `admin@`, `manager@`, `desk@`, `desk2@nta.local`. The password is the User Secret `Seed:DevUserPassword`.
+
+### 3.4 Workstation switcher
+
+A workstation is "this PC's branch database". A real club PC has one. The demo laptop lists three in User Secrets (`Workstations:0..2`, each with Name and ConnectionString), so the login form shows a dropdown. Each has its own database, key, licence and staff. `backend/Program.cs` creates one `Workstation` object per profile and keeps it for the whole run.
+
+Start-up of a workstation (`backend/Infrastructure/Workstation.cs`, in the background during login): migrate the DB → turn AUTO_CLOSE off → load the cached licence → at Main, seed the catalogs (each list once, see D1) → seed demo data if the DB is empty and `Seed:DemoData` is true → refresh the athletes' age categories (D6, best effort) → warm up queries.
+
+---
+
+## Part 4. Keys, licence and cloud sync
+
+### 4.1 The branch key
+
+- Format: `nta_` + 32 random bytes, URL-safe Base64 (`SyncKeys.Generate`, `NTA.INFRASTRUCTURE/sync/SyncContracts.cs`).
+- Issued in Provider → Tenants → Issue new key. Shown **once**. Issuing a new key revokes the branch's previous keys.
+- Master stores only the SHA-256 hash and the last 4 characters as a hint (`CompanySyncCredential`).
+- The club PC stores the key encrypted with Windows DPAPI in `BranchLicenses.ProtectedSyncKey`. A database copied to another Windows account cannot decrypt it.
+- One key does three jobs: activation, licence refresh and sync. It travels in the header `X-Sync-Key`.
+- `BranchKeyAuthenticator` (API) hashes the header and finds the active, unrevoked credential in the **cloud** Master. Company and branch come from that record, never from the request body, so a branch can only ever act as itself.
+- A change made in the Provider Console reaches the API only after **Sync Master to cloud**.
+
+### 4.2 Activation (once per install)
+
+`LicenceService.ActivateAsync`: refuses an empty key, a missing API address, or a DB that is already activated. It calls `GET api/licence`. **It refuses a non-Main key on purpose**: additional branches need the Lab 3 download step. On success it saves `BranchLicenses`, sets the branch identity, and seeds catalogs (and dev users if configured).
+
+### 4.3 Licence refresh (every sign-in)
+
+`LoginForm` → `Workstation.RefreshLicenceAsync` (8-second limit) → `GET api/licence` → cached in `BranchLicenses`: plan, end date, suspended flag, granted features, Basic fallback features, branch limit. Offline or refused: the cached copy stays in force.
+
+`Entitlements.Access(licence, feature, isMain, today)` returns **Full, ReadOnly or None**:
+- Unknown feature, or Main-only feature at another branch → None.
+- Active, or within 14 days after the end date (grace) → Full if granted, else None.
+- Suspended → ReadOnly if granted.
+- Lapsed (after grace) → Basic features stay Full at Main; paid features become ReadOnly; other branches become ReadOnly. Nothing is deleted.
+
+### 4.4 Push (Sync to cloud), step by step
+
+1. `SyncCoordinator` (button) → `CloudSyncService.PushAsync`. Not configured, offline or not activated → a clear state, nothing lost.
+2. Tables are visited parents first (`SyncEngine.TablesInDependencyOrder`, from foreign keys). A non-Main branch skips `IMainOwned` tables.
+3. Pending rows: `SyncedAt IS NULL OR UpdatedAt > SyncedAt`, soft-deleted rows included, ordered by `CreatedAt`, 500 per batch (the API accepts at most 1000).
+4. `POST api/sync/push` with one table's rows. Columns are taken from the EF model, so **new tables and columns sync with no extra code**. Columns marked `[LocalOnly]` are skipped.
+5. API checks: key valid; the club has an active cloud DB; its connection string exists under `CompanyDatabase.CredentialKey`; **the cloud schema is up to date** (else 409 "Apply cloud schema", nothing lost).
+6. `SyncEngine.Apply`: upsert by primary key in one transaction. Club-wide rows only from Main. Day-to-day rows must carry the caller's BranchId, on the incoming **and** the stored row. An incoming row older than the stored one (`UpdatedAt`) is skipped.
+7. The client marks rows synced (`SyncedAt = UpdatedAt`) only if they were not edited since they were read.
+8. Applied, rejected and failed pushes are logged in the **cloud** Master's `SystemLogs` (Master sync is one-way, so the local Master and the Provider Console do not receive them). A suspended club can still back up; only a missing, unknown or revoked key gets 401.
+
+Every synced entity needs a single Guid primary key. There is **no download route yet** (Lab 3).
+
+### 4.5 Save interceptor (`AuditSaveChangesInterceptor`)
+
+On every normal save: enforces the single-writer rule (throws `SingleWriterViolationException`), stamps `BranchId` on new rows, stamps CreatedAt and UpdatedAt from the shared `Clock`, and turns deletes into `IsDeleted = true`. Sync contexts skip it.
+
+### 4.6 Schema changes
+
+1. Change the entity (`NTA.DOMAIN/Entities`) and its settings (`BranchDbContext.cs`).
+2. In `NTA.INFRASTRUCTURE`: `dotnet ef migrations add <Name> --context BranchDbContext --output-dir Migrations/Branch`.
+3. Local DBs migrate when their workstation opens.
+4. Cloud DBs: Provider → Tenants → club → **Apply cloud schema** (A, B and C).
+5. Backfill SQL inside a migration runs the same on local and cloud, so no re-sync is needed.
+
+Migrations so far: InitialBranch, AddEmailTemplateText, OverrideRequestsAndEmailAutomation, RevenueTracking, **Lab2StandardTier** (`20261124094047`), **MembershipPeriodsAndEventLinks** (`20261129003154`, audit fixes, with a backfill) (Branch); InitialMaster (Master). State on 2026-11-24 (read-only check): A, B and C are at RevenueTracking, local **and** cloud, until the new app opens each workstation and Angga applies the cloud schema. Rehearsed on a populated Lab 1 database for all three plans: every row and peso survives.
+
+---
+
+## Part 5. Access: plans, features, roles
+
+Feature codes (`NTA.DOMAIN/Licensing/Features.cs`), one per tab. Master's Library holds the real switches.
+
+| Code | Tab | Lowest plan | Main-only | Screen today |
+|---|---|---|---|---|
+| DASH.Dashboard | Dashboard | Basic | | built |
+| LEADS.Leads, LEADS.Trials, LEADS.Emails | Leads, Trial Bookings, Emails | Basic | | built |
+| ATH.Registration, ATH.Attendance | Registration, Attendance | Basic | | built |
+| PAY.Payments, PAY.Feedback | Payments, Feedback & Complaints | Basic | | built |
+| DEV.AthleteRecords | Athlete Records | Basic | | built |
+| DEV.PromotionTests | Promotion Tests | Standard | | built (Manager+) |
+| DEV.Tournaments | Tournament Rosters | Standard | | built (Manager+) |
+| DEV.Retention | At-Risk & Retention | Standard | | built (Manager+) |
+| DEV.Inventory | Inventory | Standard | | built (Manager+) |
+| BIZ.Operations, BIZ.Revenue, BIZ.AuditLogs | Operations, Revenue, Audit Logs | Basic | | built |
+| BIZ.Catalog, BIZ.Configuration, BIZ.People | Catalog, Configuration, People | Basic | yes | built |
+| BIZ.Branches | Branch Management | Premium | yes | Lab 3 |
+| RPT.Reports | Reports | Standard | | built (Admin) |
+| RPT.Consolidation | Branch Consolidation | Premium | yes | Lab 3 |
+
+**All Lab 2 feature codes already exist, so Lab 2 needs no Master or Provider change** beyond Apply cloud schema.
+
+Roles: DeskStaff < Manager < Admin (each includes the one before).
+- The four new Development tabs need a Manager (`MinimumRole = Manager`, and every service checks it). Desk Staff still open Athlete Records read-only.
+- Admin only, inside those tabs: waive a fee, refund, correct a result, reopen a submitted roster, cancel an event after its start, correct a belt. Cancel a membership (athlete profile) is Admin only too.
+- Business Management is Admin-only.
+- Role rules in services: edit an athlete = Manager; suspend or reinstate, void payment or charge, review overrides, resolve feedback, all Business Management writes = Admin.
+
+Service guards (`ServiceBase`): `CanRead(feature)`, `DenyWrite(feature)`, `Deny(role, action)`, `CanReadAsAdmin(feature)`, `DenyAdminWrite(feature, action)`, `CanReadAsManager(feature)`, `DenyManagerWrite(feature, action)`, `InTransaction(db, work)` (execution strategy + locks), `Audit(...)` (branch log), `ClubAudit(...)` (club-wide log, Main only).
+
+Menu (`backend/MainForm.cs`, `_routes`): each tab is `ModuleTab(Caption, Feature, Create, MinimumRole)`. `Create = null` shows "coming soon". A read-only tab gets "(read-only)" in its caption.
+
+---
+
+## Part 6. Projects, files and schema
+
+### 6.1 Projects
+
+Dependencies: `backend`, `NTA.PROVIDER` → `NTA.APPLICATION` → `NTA.INFRASTRUCTURE` → `NTA.DOMAIN`. `NTA.API` → INFRASTRUCTURE + DOMAIN only. `NTA.DOCUMENTS` (new in Lab 2) → APPLICATION; only `backend` uses it.
+
+- **NTA.DOMAIN**: entities, `DomainConstants.cs` (every status, type, role, audit action), `Features.cs`, `Entitlements.cs`, pure rules in `Services/OperationalRules.cs` (Membership, Pricing, Charge, CheckIn, Lead, Trial, Feedback rules, and for Lab 2 Event, Division, Refund, Retention and Stock rules) and `AthleteRules.cs` (age, guardian, categories, **`GetPromotionProgress`**, PaymentRules).
+- **NTA.INFRASTRUCTURE**: `data/BranchDbContext.cs`, `MasterCrmDbContext.cs`, interceptor, `CrmsDatabases.cs`, `CrmsDbContextFactory.cs`, `sync/SyncEngine.cs`, migrations.
+- **NTA.APPLICATION**: `Services/` (one per area), `Models/`, `Common/` (`UserSession`, `OperationResult`, `ListOption` + `Labels`, `AppClock`), `Lookups/TenantLookups.cs`, `Licensing/`, `Cloud/CloudApi.cs`, `Sync/`, `Seeding/`, `Provider/`.
+- **backend**: `MainForm.cs`, `LoginForm.cs`, `Views/<Module>/<Tab>.cs`, `Dialogs/`, `UI/` (`UiKit`, `DataTabBase`, `AppServices`, `SyncCoordinator`), `Infrastructure/`.
+- **NTA.DOCUMENTS**: `ChartRenderer.cs` (ScottPlot PNGs + hover areas), `Exports.cs` (roster, test list and report to PDF and XLSX). Kept apart so the Provider and the API don't carry charting libraries.
+- **NTA.API**: `LicenceController`, `SyncController`, `EmailController` (`POST api/email/send`), `EmailSettings`, `BranchKeyAuthenticator`, `Program.cs`. Uses User Secrets id `nta-crms-dev`, like the other apps.
+- **NTA.PROVIDER**: `ProviderMainForm` (Library, Tenants, Sync Master to cloud), `Views/`, `Dialogs/`. Logic is in `NTA.APPLICATION/Provider/`. Super-admin accounts are ASP.NET Identity users in the local Master, never synced. There is no Provider dashboard yet.
+
+### 6.2 Tables (branch database)
+
+Every synced table has a Guid key, `CreatedAt`, `UpdatedAt`, `IsDeleted`, `SyncedAt`. Day-to-day tables also have `BranchId`. Money is decimal(10,2). Dates are DateOnly; timestamps are UTC.
+
+Club-wide (Main writes): User, Branch, MembershipPlan (Name, Price?, DurationMonths, IsActive), Promo, ChargeFee (WalkIn 250, PromotionTest 850, Tournament 1500 by default), **BeltRank** (Name unique, **SortOrder unique**, RequiredSessions?, CompetitionLevel?), AgeCategory (Name, MinAge, MaxAge), WeightCategory (Name + Gender unique, MinWeight, MaxWeight, Gender?), InquiryReasonType, RiskRuleConfig (RuleType, Name?, ThresholdValue, IsActive), EmailTemplateConfig (TemplateType unique, Name?, IsActive, TriggerRuleId?, Subject?, Body?), TenantAuditLog.
+
+Day-to-day (each branch writes its own): Lead, TrialSession, EmailLog, Athlete, AttendanceRecord, Charge, Payment, **Refund** (new), FeedbackComplaint, AuditLog, and the Standard tables (the Lab 2 columns are listed in 9.2; **PromotionTestEvent** and **PromotionTestParticipant** are new):
+- **BeltPromotionRecord**: AthleteId, FromBeltRankId, ToBeltRankId (check: must differ), PromotionDate, RecordedBy.
+- **TournamentEvent**: Name (200), EventDate.
+- **TournamentRoster**: TournamentId, AthleteId, FeeChargeId (nullable, unique where set). Unique (TournamentId, AthleteId) where not deleted.
+- **RetentionFlag**: AthleteId, FlagReason (text 500), Status, ActionBy?, ActionNotes? (check: required when ActionTaken).
+- **EquipmentItem** (ItemName, Category?, ReorderThreshold) and **EquipmentMovement** (type In/Discard/Adjustment/Correction, signed non-zero Quantity, Reason?, MovementDate, RecordedBy).
+
+Local-only: BranchLicense; column `User.LastLoginAt`.
+
+Constraints that shape Lab 2:
+- `CK_EmailLogs_Status` allows Draft-PendingReview, Approved, Sending, Sent, Failed, Discarded.
+- `CK_Charges_ChargeType` allows Membership, WalkIn, PromotionTest, Tournament.
+- One live payment per charge: unique index on Payments.ChargeId where not voided and not deleted.
+- Cross-catalog ids on day-to-day rows (belt, categories, plan, staff) are plain Guids, not foreign keys. Validate them in services.
+
+Seeded belts (SortOrder, sessions at this rank before testing for the next): White 1/20, Yellow 2/25, Orange 3/25, Green 4/30, Blue 5/30, Brown 6/35, Red 7/40, Black 8/none.
+Seeded ages: Kids 4–7, Juniors 8–12, Teens 13–17, Adults 18–39, Masters 40–99.
+Seeded weights (kg, no gender): Fin 0–45, Fly –51, Bantam –55, Feather –59, Light –63, Welter –68, Middle –74, Heavy 74.01–999. Angga says the seeded catalogs are placeholders, not final.
+
+---
+
+## Part 7. Screens as built: rules, validation and what they touch
+
+**Sign in.** Email and password against the branch's own Users (PBKDF2). Same message for unknown email and wrong password. Refused: deactivated account, no role, or an account tied to another branch. A null branch on a user means "any branch".
+
+**Dashboard.** Cards: check-ins today (distinct athletes let in), pending leads, active athletes, open feedback; Admin also sees collected this month and unpaid balances; from Standard a Manager or Admin sees at-risk athletes, ready to test, next event and low stock. Cards open their module. Latest 12 check-ins.
+
+**Leads.** Required: first and last name, contact number **or** email, source, inquiry reason ("Other" needs notes), assigned active staff. Status New/Contacted/Follow-up/Lost; Converted is set only by Convert. A converted lead is read-only. Inline trial booking: future date, one active trial per lead. After Add lead, filters clear and the new row is selected. Convert → athlete form pre-filled; saving creates athlete + membership charge + payment, sets the lead to Converted, audits both.
+
+**Trial Bookings.** Outcomes (Attended, No-Show, Cancel, Reschedule) only on Scheduled trials. No-Show drafts a follow-up email. Reschedule adds a new row linked to the old one. "Overdue" is display only.
+
+**Emails.** Opening it runs the drafting engine. Draft → edit and Approve → **Send** (through NTA.API, one at a time or every approved one) or Mark as sent by hand; or Discard. All of it is audited. A failed send can be retried. Nothing is ever sent without a person's click (9.15).
+
+**Registration.** Age and weight category are derived, never chosen. Guardian name and contact are required under 18. Plan must have a price. Discount must be valid today. Pay now in full, or leave an unpaid charge. Edit = Manager; Suspend = Admin with a reason. Expiry is recomputed only for a new athlete, or when start or plan changed.
+
+**Attendance.** Verdict: membership Active and no overdue unpaid charge → Allowed, else Denied with the reason. Re-evaluated at save. **Once a day** per athlete, enforced with a range lock (two desks at once give one check-in). Event fees never deny a check-in (D3). A denied entry is not a check-in. Override: anyone requests, Admin approves or rejects with a reason; one waiting request per athlete per day. Shown as Allowed, Allowed (override), Override pending, Denied; the stored verdict never changes.
+
+**Payments.** Full payment only; change computed by the service. New charges: membership on any active plan (stacks onto an active membership and switches the plan) and walk-in. Promotion and tournament fees are raised only by enlisting an athlete, never by hand. Open charges can always be paid. A price different from the catalog is audited (PriceChange). Every payment is audited (PaymentRecord). Void payment and Void charge are Admin with a reason; voiding the latest membership charge restores the previous period. **Void = it was recorded by mistake. Refund (Admin) = the money was really taken and is given back**; see 9.15.
+
+**Feedback.** About an active Desk Staff or Manager, never an Admin. Anyone logs; Admin moves Pending → Under Review with a note (who and when are recorded, audited) or closes with required notes.
+
+**Athlete Records.** List, cards, full profile (overview, attendance, development history). On Basic the development history says "not available".
+
+**Business Management (Admin).** Operations (override requests, open feedback). Revenue (collected = live payments by date received; discounts, voids, price changes, unpaid now; five breakdowns and every transaction). Catalog (Main-only): plans, promos, fees and inquiry reasons can be switched off; belts and categories can be **added and edited** but not switched off; fees can't be added; belt order unique; ranges can't overlap; a range change re-classifies athletes. Configuration (Main-only): automatic emails. People (Main-only): unique email, password of 8+, can't lock yourself out, last active Admin protected. Audit Logs: branch + club-wide at Main.
+
+**What updates what**
+
+| Event | Effects |
+|---|---|
+| Lead converted | Athlete, membership charge, payment, lead status, audit ×2, revenue, dashboard |
+| Payment recorded | Charge Paid, membership start/plan/expiry (if renewal), revenue, dashboard, profile, next check-in verdict, audit |
+| Check-in let in | Dashboard count, profile sessions, absence emails reset, (Lab 2) promotion progress and retention recovery |
+| Catalog range changed | Athletes re-classified, audit |
+| Plan switched in Provider | After Sync Master and the next sign-in: tabs appear, hide or turn read-only |
+
+---
+
+## Part 8. Defects and traps found on 2026-11-24 [CODE]
+
+**Status after Lab 2: D1–D14, D16 and D17 are fixed in code; D2, D15 and D16 also need the demo reset (9.16) to reach the existing tenants.** D1, D3, D4, D5 and D7 were **reproduced** through the real services on a throwaway LocalDB database: `tools/dev/defect-repro` (`dotnet run`; needs no SQL instance or admin rights). Re-run it after each fix; it prints the expected value. On 2026-11-24 all five print the fixed value.
+
+Fix first:
+- **D1. Renaming a default catalog entry breaks start-up.** `ClubCatalogSeeder` inserts any default whose name is missing, every time Main opens. If an Admin renames "White" to "White Belt", the next start tries to insert "White" again with SortOrder 1, which is unique in the database, so start-up fails. Renamed plans, categories, promos and reasons would be silently re-added. Reproduced: after the rename the login screen says "This branch database could not be opened", because start-up fails on `IX_BeltRanks_SortOrder`; renaming the plan "Monthly" silently adds a second "Monthly". **FIXED in code 2026-11-24:** the six renameable lists (belts, ages, weights, inquiry reasons, plans, promos) are seeded once, only while the list has never had a row (soft-deleted rows count). Fees, email templates and triggers have fixed codes nobody can rename, so they are still topped up by code; the code is their "seed once" marker. A, B and C were checked (read-only) on 2026-11-24: no duplicates.
+- **D2. Demo email addresses look real. FIXED in the seeder (`@example.com`); existing rows go with the demo reset.** The seeder builds `first.last@gmail.com` for leads and athletes (`DemoDataSeeder.cs` lines 159 and 222), and they are opted in to email. See 9.7 for the required safety.
+
+Fixed as part of Lab 2 (text below is the original finding):
+- **D3. Overdue event fees deny class check-in (reproduced).** `AttendanceService.LoadState` counts every overdue unpaid charge. Decision 2 changes this.
+- **D4. Expiry reminders can repeat (reproduced: 3 sign-ins, 3 drafts).** De-duplication uses `MembershipStartDate`. A renewal paid ahead puts that date in the future, so if the trigger's days exceed the days left, a new draft is created at every sign-in. Fix with a source key (9.7).
+- **D5. Several PCs signing in together draft the same email (reproduced: 6 sign-ins, 5 drafts).** There is no unique key on EmailLogs.
+- **D6. Age categories go stale.** `Athlete.AgeCategoryId` changes only when the athlete is saved or a range changes, so a birthday doesn't move anyone. Lists and the Registration filter show the stale value. Derive age live wherever it matters, and refresh stored values at start-up.
+- **D7. Belts can be edited freely (reproduced: White to Black).** A Manager can pick any belt in the athlete form. No promotion record is written and the audit entry has no details. Lab 2 must control this (9.5).
+- **D8. Roster fee rules.** `TournamentRoster.FeeChargeId` is required, so a free event is impossible.
+- **D9. Next belt is not SortOrder + 1.** Orders may have gaps (1–99). Always take the smallest SortOrder greater than the current one. (The mock uses +1; don't copy it.)
+- **D10. `AthleteRules.GetPromotionProgress` says "Allowed" records.** The rest of the app treats an approved override as let in. Count let-ins.
+- **D11. Emails: no address check or audit** on approve, send or discard. Lead drafts are created even when the lead has no email.
+- **D12. "Under Review" in Feedback records nothing** (who, when, why) and is not audited; logging feedback is not audited either. Angga said yes on 2026-11-24; built.
+- **D13.** Comment in `BranchDbContext` says once-a-day check-in is "not confirmed". It is confirmed and enforced in the service.
+- **D14.** Four email templates exist in every club with no trigger, so they are dormant: LeadFollowUp, AtRiskCheckIn, PromotionEligibility, TournamentReminder. The seeder links them automatically once they get built-in kinds.
+- **D15.** Tenants B and C each have 3 promotion-test and 1 tournament charge that belong to no event (as of 2026-11-22). They are valid history. Screens must cope with fee charges that have no event.
+
+- **D16. The demo data can't show promotion eligibility.** The generator makes about 74 check-ins for 29 athletes (2 to 3 each), but the lowest requirement is 20 sessions, so nobody would be eligible in a Tenant B demo. Confirm on B's rows when its instance is up, then settle with Angga (9.14, 11).
+- **D17. Empty competition levels block every roster.** The new `BeltRank.CompetitionLevel` starts null on the existing belts, and a missing level blocks submission (9.6). Needs a starting mapping (9.14, 12).
+
+---
+
+## Part 9. Lab 2 specification
+
+> Built on 2026-11-24. Read **9.15** for what exists and where it differs; 9.1 to 9.13 are kept as the reasoning behind it.
+
+### 9.0 What Angga asked for (2026-11-24), and where it is answered
+
+1. **Promotion test events.** Select many eligible students at once, and record many pass/fail results at once, instead of one form per student. Belt progression follows the catalog order and must update everywhere, including the player's promotion history. See 9.4 and 9.5.
+2. **Tournament rosters.** Enlist many students in one form. Export the official roster to PDF and XLSX for organizers. Derive the full competition class from raw age, gender, weight and belt. Matchmaking is out of scope; the job ends when a valid roster is submitted. See 9.4 and 9.6.
+3. **Fees.** One payment per entry. Events are managed in Development & Retention, payments in Payments, and the event's payment status updates by itself. Angga's concern (3.1): two modules and one-by-one payment entry is extra work. See 9.3: one linked charge, payable from either place, plus bulk collect.
+4. **Email and retention.** Decide what is tracked, what triggers a draft, and how drafts are made, reviewed and really sent. Cover attendance, expiry, event reminders, payment reminders, results and onboarding, with a free sending service. See 9.7 and 9.8.
+5. **Reports.** Six graphs and KPIs that include everything above. See 9.10.
+
+Angga expects to discuss niche and edge cases with you while building. Raise the questions in 9.14 early.
+
+References:
+- The HTML mock, `C:/Users/63960/Desktop/CRMS_MOCK/js/app.js` (renderDevelopment, showPromotionEventProposal, showPromotionResultsProposal, showRosterModal, showRetentionModal, showStockModal, renderReports). It is a guide, not a contract.
+- `C:/Users/63960/Downloads/NTA_CRMS_ProjectBrief_ClaudeCode.md`, sections 5 and 7: the original role and business rules. Its architecture sections are outdated.
+
+### 9.1 Scope and order of work
+
+Suggested order, each step tested before the next:
+0. Baseline: start the four SQL instances (Angga), run both test suites, fix D1.
+1. Email safety (9.7): redirect setting design, demo address tool, seeder uses `@example.com`.
+2. Migration **`Lab2Events`** (9.2) and the shared event-fee rules (9.3), including D3.
+3. Promotion Tests (9.5).
+4. Tournament Rosters and exports (9.6).
+5. Migration **`Lab2Communication`** and the email pipeline (9.7).
+6. At-Risk & Retention (9.8).
+7. Inventory (9.9).
+8. Reports (9.10) and dashboard cards (9.11).
+9. Demo data for Tenant B through the services (ask first), docs, ERD v6.
+
+Two migrations in total keep "Apply cloud schema" to two rounds for A, B and C. Ask Angga about every **[PROPOSED]** item before building it.
+
+### 9.2 Schema changes
+
+**Club-wide (Main writes)**
+- `BeltRank.CompetitionLevel` nvarchar(30) null. Values from a constant list: Novice, Intermediate, Advanced **[PROPOSED list]**. Null = not set. Editable in the Catalog belt form. **[DECIDED: the column]**
+- `WeightCategory.Gender` nvarchar(10) null (Male, Female, null = everyone). Unique index becomes (Name, Gender). The overlap rule applies only between classes whose genders can meet (null meets both). `DeriveWeightCategoryId` takes the gender and prefers a gender-specific class. **[DECIDED: the column]**
+
+**Day-to-day, new tables** (all inherit `BranchEntity`)
+- `PromotionTestEvent`: PromotionTestId, Name (150), EventDate, StartTime?, Venue? (200), FeeAmount ≥ 0, PaymentDueDate?, Status (Open, Completed, Cancelled), Notes?, CreatedBy, CompletedBy?, CompletedAt?, CancelReason?.
+- `PromotionTestParticipant`: ParticipantId, PromotionTestId, AthleteId, FromBeltRankId, TargetBeltRankId, SessionsAtEnlist, RequiredAtEnlist, ExceptionReason? (set when enlisted without enough sessions), FeeChargeId? (unique where not null), UnpaidAllowedBy?, UnpaidReason?, Result (Pending, Passed, Failed, Absent, Withdrawn), ResultNotes?, ResultBy?, ResultAt?, PromotionId? → BeltPromotionRecord. Unique (PromotionTestId, AthleteId) where not deleted. Re-enlisting a withdrawn athlete reuses the row.
+
+**Day-to-day, changed tables**
+- `BeltPromotionRecord`: + PromotionTestId? , SessionsCompleted?, IsReversed (default false), ReversedBy?, ReverseReason?.
+- `TournamentEvent`: + Venue?, StartTime?, Organizer?, RegistrationDeadline?, FeeAmount ≥ 0, Status (Open, Submitted, Completed, Cancelled), Notes?, CreatedBy, SubmittedBy?, SubmittedAt?, CancelReason?.
+- `TournamentRoster`: FeeChargeId becomes **nullable** (unique where not null); + Discipline (Sparring, Poomsae, Both), Status (Listed, Withdrawn), UnpaidAllowedBy?, UnpaidReason?, and the **snapshot written at submission**: AgeAtEvent?, WeightKg?, Gender?, AgeCategoryName?, WeightCategoryName?, BeltRankName?, CompetitionLevel?, DivisionText? (200). No tenant had roster rows on 2026-11-22, so the change is safe; check again before migrating.
+- `Charge`: + Description nvarchar(200) null, e.g. "Tournament: Davao Open". Shown in Payments, receipts, revenue and audit.
+- `Payment`: + BatchId Guid null, shared by payments recorded together.
+- `EmailLog`: + ToAddress?, SourceKey? (150), ApprovedAt?, SentBy?, SendAttempts (default 0), LastError? (500), ProviderMessageId?; status check adds **Sending** and **Failed**; unique index (TemplateType, RecipientType, RecipientId, SourceKey) where SourceKey is not null, regardless of status, so a discarded draft is not re-created.
+- `RetentionFlag`: + ReasonCode (MissedAttendance, ExpiredMembership, Both), OpenedOn, EpisodeKey (100), ResolvedAt?, ResolvedBy?, Outcome?; status adds Resolved and Dismissed; unique (AthleteId, EpisodeKey) where not deleted.
+
+Keep the `IsDeleted` filter in unique indexes, and test "remove then re-add before syncing".
+
+### 9.3 Event fees: one charge per entry is the only source of payment truth
+
+Answer to Angga's topics 3 and 3.1. **Event screens stay in Development & Retention; money stays in Payments; the link is the entry's `FeeChargeId`.**
+
+Flow **[DECIDED]**:
+1. Enlisting an athlete raises one Charge in the same transaction: type PromotionTest or Tournament, Amount = event fee, StandardPrice = event fee, DueDate = payment due date or else event date, Description = event name, Status Unpaid. A fee of 0 raises no charge ("No fee").
+2. The event list shows payment status **read from the charge**: No fee, Unpaid, Overdue, Paid, Waived. Nothing is copied, so it can never disagree with Payments.
+3. Collecting, three ways, all through `PaymentService`:
+   - Payments → Pay on the open charge (already works; show the Description in the label).
+   - Event screen → Pay on one row: opens `RecordPaymentForm` with that charge preselected (`RecordPaymentForm.Open(owner, services, athleteId, chargeId: ...)` already supports this).
+   - Event screen → **Collect fees…**: tick many unpaid athletes, choose payment type and date received, enter one total tendered.
+4. Bulk collect: one transaction creating one Payment per charge with the same BatchId. No partials: total tendered ≥ total due. Each payment's tendered equals its due, except the last, which carries the extra and the change, so tendered − change = due on every row. One PaymentRecord audit per payment. If any charge was just paid elsewhere, the unique index fails the whole batch; tell the user who.
+
+Rules:
+- **Remove PromotionTest and Tournament from "new charge"** in `PaymentService.ChargeableTypes` for every plan; these fees now come only from events. This changes tests (harness section 15) and `DemoDataSeeder.Fee()`.
+- `AttendanceService.LoadState`: overdue event fees no longer deny check-in **[DECIDED]**. Membership and walk-in charges still do.
+- Withdraw: an unpaid charge is voided automatically with the reason. A paid entry stays paid; only an Admin can refund (void payment, then void charge) **[PROPOSED]**.
+- `PaymentService.VoidCharge` refuses a fee that belongs to an active entry ("Withdraw the athlete from the event instead").
+- Waive a fee: Admin, reason required, charge becomes Void, entry shows Waived, audited **[PROPOSED]**.
+- The event fee can be changed only while nobody has paid; unpaid charges are updated and audited **[PROPOSED]**.
+- Cancelling an event voids all unpaid fees and lists paid ones for refund decisions.
+- Unpaid exception **[DECIDED]**: Manager or Admin, reason required, stored on the entry, audited. Without it, an unpaid athlete can't get a result or be in the submitted roster.
+- Balance due, unpaid balances and revenue keep counting event fees. Add a Revenue view "By event" **[PROPOSED]**.
+
+### 9.4 Shared one-to-many picker (used by tests, rosters and bulk collect)
+
+A `UserControl` (`backend/UI/AthletePicker`) with a checkbox grid, search, filters, "Select all shown", "Clear", and a live "12 selected".
+- Keep the selection in a `HashSet<Guid>`, so it survives filtering and reloading. Never select by name.
+- Commit checkbox edits immediately (`CurrentCellDirtyStateChanged` → `CommitEdit`), or the count lags.
+- Services take a list of ids and are **all-or-nothing**: validate every row, return problems per athlete so the grid can show them, save in one transaction.
+- Re-validate on save; the list may be stale.
+
+### 9.5 Promotion Tests
+
+**Eligibility (one query for all athletes, no per-row queries):**
+- Sessions = distinct local days let in (Allowed, or approved override) **after** LastPromotionDate, or from EnrollmentDate if never promoted.
+- Required = current belt's RequiredSessions. Null (top belt) → never eligible.
+- Next belt = smallest SortOrder greater than the current one (D9).
+- Eligible = sessions ≥ required, next belt exists, membership effectively Active, not already in another open test.
+- Display is capped ("20/20", never "26/20"). The count never expires on its own. A promotion resets it because LastPromotionDate moves.
+
+**Create event:** name, date, time, venue, fee (default from the Catalog's promotion-test fee), payment due date, then the picker with eligible athletes listed (current belt → next belt, sessions 22/20, membership). "Show everyone" reveals the rest; enlisting one of them needs a reason **[DECIDED]**. Saving creates event + participants + fee charges + audit in one transaction. More athletes can be added later while the event is Open.
+
+**Event screen:** events on the left (Open, Completed, Cancelled), participants on the right: athlete, belt → next, sessions, payment, result. Buttons: Add athletes, Collect fees, Record results, Withdraw, Cancel event, Export list.
+
+**Record results (one form for everyone):** Passed, Failed or Absent per row, "Mark all passed", live totals. Only on or after the event date. Every participant needs a result. Unpaid rows need the Manager exception. Save once:
+- Lock the event row (UPDLOCK, HOLDLOCK) inside `CreateExecutionStrategy().Execute`; refuse if already Completed, so two Managers can't finalize twice.
+- Re-check that each passed athlete's belt is still FromBeltRankId; otherwise list who changed and stop.
+- **Passed:** `Athlete.BeltRankId = TargetBeltRankId`, `LastPromotionDate = event date`, insert BeltPromotionRecord (from, to, event date, PromotionTestId, sessions), link it, audit, draft the congratulation email.
+- **Failed or Absent:** result and audit only. Sessions are kept **[DECIDED]**, so they appear for the next test.
+- Event becomes Completed.
+
+**Ripple:** lists, cards, profile, filters and reports read `Athlete.BeltRankId`, so they update by themselves. Extend the profile's Development history: promotions with event and result, including failed attempts. Session progress restarts at 0 for promoted athletes.
+
+**Corrections (Admin, reason) [PROPOSED]:** Passed → Failed only if that is the athlete's latest promotion and their belt is still the target: restore the belt and the previous LastPromotionDate, mark the record IsReversed. Failed → Passed applies the promotion if the belt is still the "from" belt.
+
+**Belt edits (D7) [PROPOSED]:** where the plan includes Promotion Tests, the belt is read-only for existing athletes in the edit form **and ignored by the service**. Admin gets "Correct belt…" with a reason (audited). Registration may still choose any belt (transferees). Basic keeps manual editing, with the change written into the audit details. Block changing belt order in the Catalog while an open test uses the affected belts.
+
+### 9.6 Tournament Rosters
+
+Scope **[DECIDED]**: the CRMS ends when a valid roster is submitted and exported. Matchmaking and running the event are out of scope.
+
+**Create event:** name, date, time, venue, organizer, registration deadline, fee. **Add athletes** with the picker: active members only (from the mock), filters for gender, age category, belt, discipline. One entry per athlete **[DECIDED]**; discipline defaults to the athlete's specialization.
+
+**Division, always derived, never typed:**
+- Age = on the **event date** (compute live; do not use the stored AgeCategoryId, D6).
+- Gender word: Men's or Women's; Boys' or Girls' under 18 **[PROPOSED]**.
+- Level = the belt's CompetitionLevel; weight class by weight and gender.
+- Text: `{AgeCategory} {GenderWord} {Level} - {WeightClass}`, e.g. "Adults Men's Advanced - Bantam". Poomsae-only entries omit the weight class **[PROPOSED]**.
+- Anything missing (no class for that weight, no level on the belt) is listed as a problem and blocks submission.
+
+**Roster screen:** division, payment, discipline, problems column, totals (entries, paid, unpaid, fees collected).
+
+**Submit roster:** Manager. Checks every listed entry: complete division, paid or allowed with reason, at least one entry. Writes the snapshot columns, so later birthdays, weigh-ins or promotions never change what was submitted. Locks editing. Reopen = Admin with a reason, audited **[PROPOSED]**.
+
+**Exports** (Part 11 lists the tested libraries):
+- Official PDF and XLSX: club, branch, event, date, venue, organizer, prepared by, date; then # / Athlete / Birthdate / Age / Gender / Belt / Level / Weight / Weight class / Discipline / Division, grouped by division, with totals and a signature line.
+- Before submission the file says "DRAFT, not submitted". After submission it uses the snapshot.
+- Leave out phone numbers, addresses and payment status; many athletes are minors (Data Privacy Act, RA 10173). Offer a separate internal copy with payment status **[PROPOSED]**.
+- File name: `{Club}-{Event}-Roster-{yyyyMMdd}`.
+
+**Ripple:** athlete profile tournament history (event, date, division, status), payments and revenue, reports.
+
+### 9.7 Email pipeline
+
+**Today:** the engine drafts at sign-in and when Emails opens; staff approve; "Mark as Sent" only records. **Target:** detect → draft (no duplicates) → review → send through the API → delivery recorded.
+
+**Safety first (build before any sending) [DECIDED]:**
+- API settings (User Secrets, values set by Angga): `Email:Mode` = Disabled (default), File or Smtp; `Email:Smtp:*` (host, port 587 STARTTLS, user, app password; there is no from-name setting: the display name is always the club's name, the From address is the login); `Email:RedirectAllTo`; `Email:AllowRealRecipients` (default false).
+- **Fail closed:** in Smtp mode, if AllowRealRecipients is false and RedirectAllTo is empty, refuse to send. With a redirect, the subject shows the intended recipient.
+- File mode writes `.eml` files to a folder. **Tests must use File mode, never Smtp.**
+- Replace demo addresses: extend the pattern of `tools/clean-demo-data.ps1` (dry run by default, backups, cloud first, exact row counts). Change only **seeded** leads and athletes (CreatedAt ≤ ActivatedAt + 5 minutes) whose address matches the seeder's `first.last@gmail.com`, to the same local part `@example.com`, in A, B and C, local and cloud. Approved by Angga on 2026-11-24; run it when the instances are up, and show the dry run first. The seeder must use `@example.com` too.
+
+**Sending [DECIDED: Gmail via NTA.API]:**
+- New route `POST api/email/send` (header X-Sync-Key). Body: EmailId, to, name, subject, text. The API decides From (its own account, display name = club name) and Reply-To (`Company.ContactEmail`). It refuses a suspended club [PROPOSED].
+- **Idempotent by EmailId:** the API records the outcome in Master `SystemLogs` (type Email, EmailId, status; no addresses, no body) and answers "already sent" for a repeat.
+- Limits: a daily cap per club. Personal Gmail allows about 500 a day (third-party guides; check Google's page). App Passwords need 2-Step Verification and are revoked when the account password changes.
+- Strip line breaks from subject and names (header injection). Plain text body, max 4000.
+- Desktop: `CloudApi.SendEmailAsync`, `EmailSendingService`. Offline → stays Approved and can be sent later. No background retry.
+
+**States:** Draft → Approved → Sending → Sent, or Failed (reason shown, Retry), or Discarded. One click "Approve and send", plus "Send all approved" **[PROPOSED]**. Mark as Sent stays for emails sent by hand. Every step is audited (EmailApprove, EmailSend, EmailFail, EmailDiscard). If the app closes while Sending, show "unknown, check before retrying"; the API's idempotency makes a retry safe.
+
+**Before sending, re-check:** the recipient still has an address, the athlete is still opted in, and the reason still applies (e.g. the membership was renewed since drafting). If not, warn and suggest Discard.
+
+**De-duplication:** every draft gets a `SourceKey`; the unique index makes duplicates impossible (fixes D4 and D5). Catch the unique violation and treat it as "already drafted". Backfill is not needed: old rows keep a null key, but use the old date check once, so that existing drafts are not re-created.
+
+**Trigger catalog** (`EmailTemplates.Kinds`; each kind declares the features it needs, recipient, day range, placeholders, default text):
+
+| Kind | Fires when | SourceKey | Plan |
+|---|---|---|---|
+| TrialReminderLeadDays (exists) | N days before a trial | trial:{TrialId} | Basic |
+| TrialNoShowFollowUp (exists) | trial marked No-Show | noshow:{TrialId} | Basic |
+| MembershipExpiringDays (exists) | N days before expiry | expiring:{expiry date} | Basic |
+| NoAttendanceDays (exists) | no let-in for N days, active member | absent:{last let-in date} | Basic |
+| Welcome | athlete registered or converted | welcome:{AthleteId} | Standard [PROPOSED] |
+| MembershipExpiredDays | N days after expiry, not renewed | expired:{expiry date} | Standard |
+| PaymentDueDays | N days before an unpaid charge is due | due:{ChargeId} | Standard |
+| PaymentOverdueDays | N days after | overdue:{ChargeId} | Standard |
+| LeadFollowUpDays | lead untouched for N days | followup:{LeadId}:{status} | Standard |
+| PromotionEligible | athlete reaches the required sessions | eligible:{belt}:{last promotion} | Standard |
+| PromotionTestReminderDays | N days before a test, per participant | test:{ParticipantId} | Standard |
+| PromotionPassed / PromotionFailed | results finalized | result:{ParticipantId} | Standard |
+| TournamentReminderDays | N days before, per roster entry | tournament:{RosterId} | Standard |
+| AtRiskCheckIn | a retention flag opens | flag:{FlagId} | Standard |
+
+Basic stays exactly as graded; new kinds are Standard **[PROPOSED]**. Event kinds draft in the same transaction as the event. Day kinds run in `GenerateDue`. Skip recipients with no address (D11) and count them, so the screen can say "3 skipped: no email address". Reuse the four dormant templates (D14). Keep Configuration's preview and placeholder validation.
+
+Minors: many athletes are under 18. Address the email to the guardian's name where one exists **[PROPOSED]**.
+
+### 9.8 At-Risk & Retention
+
+- **Detection** runs at sign-in and when the tab opens, like drafting (no timer). Rules are `RiskRuleConfig` rows, editable in Configuration: active member with no let-in for N days (default 14), and membership expired N days ago without renewal (default 7) **[PROPOSED defaults]**. These are separate from email triggers.
+- One flag per athlete per **episode**. EpisodeKey = last let-in date, or expiry date. Both conditions → one flag with reason Both. Suspended athletes and open event participants who still attend are not flagged for attendance.
+- **Auto-resolve:** when the athlete is let in again, or renews, the flag becomes Resolved with the outcome Returned or Renewed. This gives the recovery rate.
+- **Log action:** Manager; notes required → ActionTaken. Dismiss needs a reason. Every change is audited. A person always decides; nothing is automatic except closing on recovery.
+- Opening a flag drafts the AtRiskCheckIn email (once, by SourceKey). The tab links to that draft and to the athlete's profile.
+- Screen: athlete, reason, last check-in, days absent, expiry, status, age of flag, last action. Filters. Counts by reason.
+
+### 9.9 Inventory
+
+Items (name, category, reorder threshold) and movements. Stock = sum of movements, never typed. In is positive, Discard negative, Adjustment and Correction signed. Reason required except for In **[PROPOSED]**. No movement may make stock negative: check under a lock, so two PCs can't both take the last item. Low stock = stock ≤ threshold. Manager or above; audited. Items are never deleted.
+
+### 9.10 Reports
+
+Admin only **[PROPOSED]** (it contains money, and Revenue is Admin-only). `RevenueService.Get` requires Admin; share its calculation instead of duplicating it.
+
+Filters: period presets and custom range, compared with the previous period of equal length.
+
+**KPIs with definitions [PROPOSED]:** collected; outstanding now (and overdue); active members today; new enrolments; renewals (paid membership charges that are not the athlete's first); renewal rate (memberships whose period ended in the range that have a later membership charge starting within 7 days); let-ins and average per active member per week; lead conversion (leads created in range that are Converted); trial show rate (Attended ÷ Attended + No-Show); at-risk open now and recovered ÷ opened; promotion pass rate (Passed ÷ Passed + Failed); tournament entries submitted. A membership period = Charge.DueDate (period start) + the plan's months.
+
+**Six graphs [DECIDED]:** (1) revenue per month, stacked by type; (2) attendance trend, per day or week; (3) membership status today; (4) funnel: leads → trial booked → trial attended → converted; (5) at-risk opened vs recovered per month; (6) promotion results passed vs failed per test. Plus an outstanding-balance aging table (not due, 1–7, 8–30, 31+ days). Past membership status is not stored; graph 3 is "as of today".
+
+Each graph has its data table. **Export:** PDF (KPIs, charts as images, tables) and XLSX (one sheet per table, real numbers and dates, not text). Totals must equal the Revenue tab for the same period; test that.
+
+### 9.11 Dashboard additions
+Manager and above: at-risk athletes, promotion-eligible athletes, low-stock items, next event. More than four cards already wrap into rows of three.
+
+### 9.12 Demo data for Tenant B
+B is already seeded, so anything new must be added **through the services**, after Angga says yes: one completed test (mixed results), one open test, one submitted and one open tournament, some flags and stock. The demo seeder must also create events instead of loose fee charges.
+
+### 9.13 Acceptance checks to write (minimum)
+- Enlist 12 athletes in one save → 12 participants, 12 charges, one transaction; one invalid athlete → nothing saved, problem named.
+- Pay one fee in Payments → the event shows Paid. Void it → Unpaid again. Bulk-collect 5 with change → 5 payments, tendered − change = due on each, revenue up by exactly the total.
+- Two PCs bulk-collect the same athlete → one succeeds, nothing half-saved.
+- An overdue event fee does not deny check-in; an overdue membership charge still does.
+- Results: passed → next belt by catalog order **with a gap in SortOrder**, history row, sessions restart; failed → belt and sessions unchanged; unpaid without a reason refused; second finalize refused; belt changed in between → refused by name.
+- Reversal restores belt and LastPromotionDate.
+- Roster: submit locks and snapshots; changing weight or belt afterwards does not change the export; missing division blocks; PDF and XLSX open and contain every entry.
+- Email: no duplicates from two PCs or a renewal paid ahead; File mode writes one file per send; repeat send → "already sent"; Smtp without redirect refused; no address → skipped and counted; opted-out athlete refused at send time.
+- Retention: one flag per episode; check-in closes it.
+- Basic (Tenant A) shows none of this and can't call the services. A lapsed Standard club sees it read-only and can still take payments on open charges.
+- New tables sync; remove-then-re-add syncs; 409 before Apply cloud schema.
+- Desk Staff can't open or call the new Development services.
+
+### 9.14 Questions, and Angga's answers (2026-11-24; no answer = the default in brackets was accepted)
+1. Who may press Send? [any role that can open Emails, as today]
+2. New triggers in Standard only? **Yes, Standard and Premium. Basic can only create email templates and triggers for lead concerns.**
+3. Reports for Admin only? [yes]
+4. Refunds for withdrawn paid athletes? **Yes, and plan cancellations too. Event fees are refundable only before the event starts; "you improve on this logic".**
+5. The 4 loose fee charges in B and C: leave as history, or attach to a past demo event? **Remove, start fresh.**
+6. Gender on some demo athletes doesn't match their first names. Angga deferred this in Lab 1, but it now decides Men's/Women's divisions on rosters, so mention it once. **Must match the first name, with high accuracy. All tenant records are disposable; seeders may be revised any time.**
+7. Feedback "Under Review" improvement (D12). **Yes.**
+8. Top up demo transactions to 200? **200 or more in total across the system, not per table.**
+9. At-risk thresholds. **Editable in the Catalog: what triggers it and the value, e.g. no attendance 7 days after the last attendance, expired membership with no renewal.**
+10. Athlete whose membership expires before the event? [warn, allow]
+11. Demo sessions (D16): **diversify the athletes' attendance counts so the demo shows how it works.**
+12. Starting competition levels (D17)? [White and Yellow Novice; Orange, Green and Blue Intermediate; Brown, Red and Black Advanced; editable in the Catalog] **Accepted.**
+
+### 9.15 As built, and where it differs from the spec
+
+**Schema.** One migration, `20261124094047_Lab2StandardTier`, instead of two. It backfills `BeltRanks.CompetitionLevel` by belt name. Extra to 9.2: table `Refund` (one per payment), `Charge.CancelledOn/By/Reason`, `EquipmentItem.IsActive`, `RiskRuleConfig.Name/IsActive`, review columns on `FeedbackComplaint`. A corrected result keeps its `BeltPromotionRecord` and marks it reversed (who, why).
+
+**Services** (`NTA.APPLICATION/Services`): `PromotionTestService`, `TournamentService`, `EventFees` (shared), `RefundService`, `RetentionService`, `InventoryService`, `ReportService`, `EmailSendingService`, `SessionCounter`; models in `Models/EventModels.cs` and `Models/Lab2Models.cs`. Screens in `backend/Views/Development` and `Views/Reports`; dialogs in `backend/Dialogs`.
+
+**Event fees.** One charge per entry (`FeeChargeId`), raised when the athlete is enlisted, in the same transaction. The entry's payment state is never stored: `EventRules.FeeState` reads the charge. States (`EventFeeStates`): No fee, Unpaid, Overdue, Paid, Waived, Refunded, Fee cancelled. Pay one by one (either screen) or **Collect fees** for many in one form (one `BatchId`, change on the total). Raising or voiding an event fee by hand in Payments is refused; withdraw or waive on the event instead.
+
+**Who can be enlisted.** Active members only (a membership that expires before the event warns and allows it). Tests: athletes below the required sessions need a written reason. One open test per athlete.
+
+**Refunds and cancellations.** A refund is its own row on its own date; a payment is never edited, so past revenue never changes.
+- Event fee: in full, only for a withdrawn athlete or a cancelled event, and only before the event starts (date and start time). A cancelled event never took place, so its fees stay refundable. Cancelling after the start time is Admin only.
+- Withdrawing without a refund keeps the fee with the club. An unpaid fee of a withdrawn athlete is voided.
+- Membership: profile → Cancel membership (Admin). It ends today; a period paid ahead is refundable in full, a running one for its unused days; the Admin may give back less. "Only the renewal paid ahead" is a choice.
+- Available on every plan (cancelling is a Basic need); Revenue has a Refunded tile and column, a Net, and a "By event" view from Standard.
+
+**Promotion tests.** Create with many athletes, add more later, allow unpaid with a reason, withdraw, waive, record every result in one form (Passed, Failed, Absent), correct a result (Admin, reverses the belt), cancel, list to PDF and Excel. Passing moves to the next belt by catalog order, writes the history, and sessions restart. A failed athlete keeps belt and sessions. On Standard the belt can't be typed in the athlete form (D7); an Admin has **Correct belt** with a reason.
+
+**Tournaments.** Create with many athletes, divisions always derived (age on the event date, gender, weight, belt level; a Poomsae-only entry has no weight class), discipline per entry, Submit (blocks on a missing division or unpaid fee not allowed; writes the snapshot), Reopen (Admin, reason), official roster to PDF (landscape) and Excel without payments or phone numbers, and an Internal copy. A submitted roster shows Completed once its date passes.
+
+**Email.** Eleven new kinds, all from Standard: welcome, membership expired, payment due, payment overdue, lead follow-up, ready to test, before a test, passed, not passed, before a tournament, at risk (plus the four Lab 1 kinds). Basic keeps its built-in emails and can **add** lead emails only. One draft per reason through `EmailLog.SourceKey` and a unique index (D4, D5). People without an address, or opted out, are skipped and counted. A reason that no longer holds (they paid, they came back) asks before sending. The API never repeats an `EmailId`, caps each club per day, and fails closed. Basic clubs can send too: sending is not a paid feature.
+
+**Retention.** Rules in Catalog → At-risk rules (three: no attendance 7, not renewed 7, unpaid balance 7 switched off). One live flag per athlete, one per episode; it closes by itself when the athlete checks in, renews or pays; a person logs actions or dismisses. Opening a flag drafts the at-risk email.
+
+**Inventory.** Stock is the sum of movements, never typed and never below zero. Items switch off, never disappear.
+
+**Reports.** KPIs with the previous equal period, six graphs with hover values, tables, PDF and Excel (8 sheets). Admin only.
+
+**Colours.** Palette validated for colour-blind safety: teal `#0c8a6c`, amber `#d98a1f`, blue `#2a78d6`, plum `#b8518c`. Used in charts only.
+
+**Demo seeder.** About 1,000 records through the services, deterministic per club: gender always matches the name, 0 to 57 sessions per athlete, `@example.com` addresses; from Standard also tests, tournaments, refunds, at-risk flags and stock. Basic gets none of those.
+
+### 9.17 Audit fixes (approved by Angga 2026-11-27, built 2026-11-29)
+
+An edge-case audit found 17 numbered problems (plus the API's per-email lock list that never shrank). All were reproduced or read in the code, fixed, and covered by tests (`tools/dev/lab2-tests` sections 22–24). Angga's choices: events may be cancelled until **3 days** after their date; payments may be entered up to **7 days** late (older: Admin + reason).
+
+**Membership periods are records now** (migration `MembershipPeriodsAndEventLinks`). Each membership charge stores `PeriodStart`/`PeriodEnd`; the athlete's start, plan and expiry are only a copy of the latest period, rewritten by `Services/MembershipLedger.cs` after a renewal, void, cancellation or correction. A void charge bought nothing; a cancelled period ends on its cancellation date. The backfill sets every existing period from its start + plan length and makes the latest running period end at the athlete's current expiry, so nobody's dates move (rehearsed on Lab 1 data for all three plans and on Lab 2 demo data: the ledger agreed with every athlete).
+
+| # | Problem | Fix |
+|---|---|---|
+| 1 | A Manager's edit of start date or plan granted unpaid time | The athlete form ignores (and greys out) plan and start for existing athletes; Admin **Correct dates…** on the profile moves the latest period (same length, no overlap, reason, audited `MembershipCorrect`) |
+| 2 | Cancel/suspend ignored open test and roster entries | Cancel withdraws from open events that haven't started (unpaid fees cancelled, paid ones refunded; both optional in the dialog); suspend offers the same; Submit and Record results refuse a suspended athlete or one who left (Absent still allowed); the event screens say so |
+| 3 | A cancelled unpaid period stayed owed and blocked later check-ins | Cancelled with the membership unless the Admin ticks "keep as owed" |
+| 4 | Voiding the payment of a cancelled period created a debt | Refused |
+| 5 | An event could be cancelled (and refunded) long after it took place | Until 3 days after its date, then refused (`EventFees.TooLateToCancel`) |
+| 6 | Some mail-server errors crashed the API (500) | Every mail error becomes a readable 502 and is logged; API-wide JSON error handler |
+| 7 | Refunds used the plan's current length | Use the stored period |
+| 8 | An absent athlete's unpaid test fee was stuck | Admin can waive it after the test; Payments can void fees of Absent entries |
+| 9 | A refund vanished from event totals when the athlete was re-added | Fee charges carry `PromotionTestId`/`TournamentId`; earlier fees still count (`EventFees.Earlier`) |
+| 10 | Members who cancelled were flagged at risk | Not flagged; an open flag closes with outcome "Membership cancelled" |
+| 11 | Payments could be dated any time back | Not before the charge / enrolment; more than 7 days back = Admin + reason (in the audit) |
+| 12 | Daily email limit reset at 8:00 am local | Counts the club's day (`Email:UtcOffsetHours`, default 8) |
+| 13 | A cut-off send could be repeated blindly | The API records "Sending" before the attempt; a cut-off attempt asks a person (409 → confirm) |
+| 14 | Test files counted as sent | Logged as "Written", with their own daily count |
+| 15 | Void and refund of one payment at the same moment could both succeed | The payment row is locked in both |
+| 16 | Stored membership status went stale | Refreshed at start-up with the age categories |
+| 17 | People gone for years stayed flagged at risk | New Catalog rule "Stop flagging after" (90 days default, 14–730) |
+| 18 | The API's per-email lock list grew forever | A fixed set of 64 locks |
+
+Deviation from the proposal: for #2 a suspended or departed athlete is **blocked** at submission and results (no Manager override), because the audited ways out already exist: reinstate (one click) or withdraw.
+
+### 9.18 Email replies and the club's contact email (Angga, 2026-11-29)
+
+**Decided scope [DECIDED]:** the CRMS flags athletes by the club's triggers, drafts emails, and sends only what a person reviewed and approved. It **never receives email**. Every email says "reply to" the club's contact email, so members answer in the club's own mailbox, and staff reply from there. What staff learn in that conversation is recorded on At-Risk & Retention → Log action. No inbox, threads or free-form emails inside the CRMS.
+
+**Built (no schema change, no cloud schema step):**
+- Provider Console → Tenants → **Contact email...**: `TenantAdminService.ChangeContactEmail` (valid address, at most 200 characters, provider log `ContactEmailChanged`). Clubs get it after **Sync Master to cloud**. Until then it could only be set when a club was created.
+- The licence answer carries the address (`LicenceResponse.ContactEmail`, from `EmailController.ReplyAddress`, the same value the Reply-To header uses). The club PC keeps it in memory only (`LicenceService.ReplyToAddress`), from activation or sign-in, and from each send (`EmailSendResponse.ReplyTo`), so a change made while staff are signed in shows after their next send.
+- Review window: a line under the recipient, "From: <club>  ·  Replies go to: <address>" (offline since start-up: "shown once this PC reaches the cloud"). The result of a send adds "Replies go to <address>."
+- Tests: Lab 2 section 25 (refused addresses, trimming, provider log, old address until the Master sync, new address after it, Reply-To in the written email, a change while signed in, offline). UI probe: `dlg-email`, `dlg-email-online`, `dlg-provider-contact-email`.
+
+**For a real deployment (NOT built; kept for later) [DECIDED: later]:** one personal Gmail is fine for the school project but not for real clubs (about 500 emails a day for the whole system, a shared reputation, tied to one person's login). Then:
+- the provider gets its own domain and an email-sending service (Amazon SES, SendGrid, Brevo or Postmark) through their SMTP relay, so the MailKit code stays;
+- add an `Email:FromAddress` setting, because those services' logins are not email addresses (today From = `Email:Smtp:User`);
+- NTA.API runs on an online server, with the email settings in that server's configuration (`set-email-secrets.cmd` is for this PC only);
+- clubs still set nothing up (no per-club mail passwords). Optional later upgrade: a club verifies its own domain so mail shows its own address.
+
+### 9.16 What Angga still has to do (click by click in `docs/Lab2_Guide.html`)
+
+1. `reset-demo-data.cmd` (type RESET): backs up, then empties the day-to-day tables of A, B and C, cloud first. It has been dry-run on the real tenants (2026-11-24: A 347/338, B 317/317, C 321/321 rows local/cloud) and **not applied**.
+2. `run-nta.cmd`, open each workstation once: schema update and fresh demo data.
+3. Provider → Tenants → Apply cloud schema for A, B and C, then Sync to cloud in each.
+4. After the 2026-11-29 audit fixes: open each workstation again (local migration) and **Apply cloud schema** again for A, B and C before syncing.
+5. `set-email-secrets.cmd`: test files, or Gmail with one test inbox. Real sending through Gmail has **not** been tried yet (tests use File mode only).
+6. After the contact-email change (9.18): close the app, the API window and the Provider Console, then start `run-nta.cmd` and `run-provider.cmd` again (no migration). To change a club's reply address: Tenants → Contact email... → Save → Sync Master to cloud.
+
+---
+
+## Part 10. Lab 3 outlook (Premium, Tenant C)
+
+Needs plumbing before screens:
+1. **Download:** a new API route giving a branch Main's club-wide rows (users, catalogs, configuration, branch list) changed since a token; the client applies them with `CrmsDatabases.BranchForSync()` (no interceptor).
+2. **Non-Main activation:** remove the guard in `LicenceService` once download exists.
+3. **Consolidation:** Main's local DB has only its own rows; other branches' rows are only in the club's cloud DB. Needs an API read route (aggregates), or read-only copies. Decide with Angga.
+
+Then: Branch Management (BIZ.Branches), a branch filter on Reports and Revenue, `Workstations:3` "Tenant C - Branch 2" (second DB on `.\NTA_TENANTC`). The Provider's Add branch and Issue key already exist. Agreed: creating a branch live is **not** demoed; Branch 2 is prepared beforehand. Build Lab 2 services so that a branch filter can be added later (don't assume one BranchId in queries on the cloud side).
+
+---
+
+## Part 11. Running and testing
+
+- `run-nta.cmd`: Release build, API on :5088, app. `run-provider.cmd`: Provider Console. Close the app and API before rebuilding (locked files). Secrets: `%APPDATA%\Microsoft\UserSecrets\nta-crms-dev\secrets.json`; keys `ConnectionStrings:MasterLocal|MasterCloud|CloudTenantA|B|C`, `Workstations:N:*`, `Seed:*`, `Sync:ApiBaseUrl`.
+- **End-to-end harness** `tools/dev/e2e-harness` (281 checks, all passing on 2026-11-24 after Lab 2, on LocalDB and on `.\NTA_MASTER`). Needs the API built in **Debug**, and `.\NTA_MASTER` running or the environment variable `NTA_TEST_SERVER=(localdb)\MSSQLLocalDB` (no admin rights needed; the UI probe accepts it too). The old 266-check version failed on 2026-11-24 with unchanged app code: it counted on at least 5 lapsed memberships in the date-dependent demo data. It now lapses as many as it needs. Uses throwaway `NTA_T_*` databases and port 5099. `dotnet build-server shutdown`, then `dotnet run`. 5–10 minutes. Go through services in tests; direct inserts bypass the rules.
+- **Lab 2 tests** `tools/dev/lab2-tests` (290 checks after the audit fixes and the contact-email change, incl. a fake mail server for failure paths; all passing on 2026-11-29, LocalDB by default; API in File mode on port 5098; exports opened and checked). Build the API in Debug first.
+- **Demo reset** `reset-demo-data.cmd` → `tools/reset-demo-data.ps1` (dry run without `-Apply`; `-Only B`; backups in `tools/backups`). **Mail settings** `set-email-secrets.cmd`.
+- **Lab 1 source** before Lab 2: `tools/backups/20261124-lab1-source.zip`.
+- **UI probe** `tools/dev/ui-probe` (25 checks, passing on 2026-11-29, every screen and dialog with demo data; set `NTA_UI_SHOTS` to a folder for pictures; it fails on any control cut off in a Lab 2 tab). First build the app to `out/desk` and the Provider to `out/provider` (commands are in its `Program.cs`). About 7 minutes. Any off-screen UI test must run on an STA thread with `Application.Run`; otherwise async loads resume on the wrong thread and give false failures.
+- **Defect reproductions** `tools/dev/defect-repro`: see Part 8.
+- **Designer generators** `tools/dev/designer-generators`: for new screens only. Never regenerate a file edited in Visual Studio.
+- Target: 0 warnings, 0 errors.
+
+**Libraries tested on net10.0-windows on 2026-11-24 (0 warnings, actually run; licences read from the packages):**
+
+| Need | Package | Licence | Notes |
+|---|---|---|---|
+| Charts | **ScottPlot 5.1.59** (core) | MIT | Renders PNG bytes; show in a PictureBox, embed in the PDF. **Do not use ScottPlot.WinForms**: 6 build warnings (old .NET Framework packages). |
+| Excel | **ClosedXML 0.105.1** | MIT | Write and read back verified |
+| PDF | **PDFsharp-MigraDoc 6.2.4, pinned** | MIT | **6.5.0 is AGPL and throws "license is not valid".** Set `GlobalFontSettings.UseWindowsFontsUnderWindows = true`. Use Arial (it has the ₱ sign); "Segoe UI" is not found. |
+| Email | **MailKit 5.0.0** (API only) | MIT | Message building verified; sending not tested |
+
+QuestPDF was not chosen: its Community License changed to version 3.0 on 6 July 2026. Read the current terms before considering it.
+
+---
+
+## Part 12. Gotchas
+
+- 8 GB RAM. Run `dotnet build-server shutdown` after builds. Under load, SQL commands time out; retry before suspecting code.
+- EF retries are on: wrap your own transactions in `db.Database.CreateExecutionStrategy().Execute(...)`, and clear the change tracker at the start of the lambda.
+- Guid keys exist right after `Add`, so audit rows can reference them before saving.
+- WinForms: after code sets `CurrentCell`, `SelectionChanged` shows the old row; use `CurrentCellChanged` and ids. `Control.Visible` is false before a form is shown. Set initial state before binding a preselected value. Read filter controls **before** `LoadAsync`.
+- A right-anchored label in a narrow panel keeps the wrong width once that panel has been 0 wide (every tab is, before it is shown). Dock labels instead.
+- A label or heading with `&` needs `&&` or `UseMnemonic = false`.
+- `NumericUpDown.Text` is stale inside `ValueChanged`; use `Value` there.
+- Anything that loads `NTA_CRMS.dll` by reflection must preload the win-x64 `libSkiaSharp.dll`; the real app finds it by itself.
+- A membership is Expired **on** its expiry date. Local day = `AppClock.ToLocalDate(utc)`.
+- Never identify an athlete by name: use ids. `AthleteOptions()` makes same-name labels unique.
+- Bash heredocs fail on characters like ₱ or →. Write scripts with the Write tool. `sqlcmd -s` takes one character.
+- The audit log's Details column is 1000 characters; truncate long name lists.
+
+---
+
+## Part 13. Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-11-17/18 | Master keeps "Company" naming; secrets only in User Secrets; forms → services → DbContexts; manual sync through the API; designer WinForms accepted by the professor |
+| 2026-11-21 | Architecture v2: branch = one DB, one cloud DB per club, single writer, BranchId, workstation profiles, Provider Console, per-tab features, downgrade not shutdown, per-branch keys |
+| 2026-11-22 | Lab 1 built and reviewed; override request and review; automatic emails; Revenue; once-a-day check-in; renewal on any plan; payment audit; demo data cleaned |
+| 2026-11-23 | Leads tab always shows a newly added lead |
+| 2026-11-24 | Lab 1 approved with perfect ratings. Eight Lab 2 decisions (Part 1). Libraries chosen by testing (Part 11) |
+| 2026-11-24 | Answers to 9.14 (refunds and plan cancellations, loose fees removed, gender must match names, 200+ records in total, at-risk rules in the Catalog, Basic adds lead emails only). Lab 2 built |
+
+## Part 14. Glossary
+
+Tenant or club: a customer. Branch: one location; the first is Main. Workstation: this PC's branch database. Licence: the cached answer from Master about plan and features. Branch key: secret used for activation, licence and sync. Feature code: one tab. Let in: Allowed, or approved override. Entry: a test participant or roster row. Episode: one continuous absence or lapse. Seeded: created by the demo seeder (CreatedAt ≤ ActivatedAt + 5 minutes).

@@ -1,0 +1,724 @@
+<title>NTA CRMS Server Setup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a sticky part index on the left, one long checklist column on the right; stacks on phones. */
+:root {
+  --bg: #f2f4f7; --surface: #ffffff; --sunken: #eceff4; --fg: #17202b; --muted: #566273; --line: #d6dce5;
+  --accent: #0a6a84; --accent-soft: #dff0f5; --accent-ink: #ffffff;
+  --claude: #8a5200; --claude-soft: #f7ead2;
+  --warn: #9f3f0a; --warn-soft: #fbe8da; --ok: #1b7643; --ok-soft: #dff1e6;
+  --folder: #c8922f; --db: #5d6f88;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+  --f-pane: "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1318; --surface: #151c24; --sunken: #1c2530; --fg: #e4e9ef; --muted: #9aa6b4; --line: #2a3542;
+  --accent: #52b6d2; --accent-soft: #12303b; --accent-ink: #06161c;
+  --claude: #e3a64a; --claude-soft: #2f2410;
+  --warn: #f2905a; --warn-soft: #34200f; --ok: #55c487; --ok-soft: #12291c;
+  --folder: #d9a441; --db: #8fa3bf; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1318; --surface: #151c24; --sunken: #1c2530; --fg: #e4e9ef; --muted: #9aa6b4; --line: #2a3542;
+  --accent: #52b6d2; --accent-soft: #12303b; --accent-ink: #06161c;
+  --claude: #e3a64a; --claude-soft: #2f2410;
+  --warn: #f2905a; --warn-soft: #34200f; --ok: #55c487; --ok-soft: #12291c;
+  --folder: #d9a441; --db: #8fa3bf; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; }
+h1, h2, h3, h4 { text-wrap: balance; margin: 0; line-height: 1.25; }
+p { margin: 0; }
+a { color: var(--accent); }
+code, .v { font-family: var(--f-mono); font-size: 0.9em; }
+
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 32px; }
+@media (min-width: 940px) { .wrap { grid-template-columns: 230px minmax(0, 1fr); } }
+
+/* Header */
+.head { grid-column: 1 / -1; display: grid; gap: 10px; max-width: 780px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+h1 { font-size: clamp(28px, 4vw, 38px); font-weight: 700; letter-spacing: -0.015em; }
+.lead { color: var(--muted); max-width: 66ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); align-items: center; }
+
+/* Index */
+nav.index { align-self: start; display: grid; gap: 4px; font-size: 14px; }
+@media (min-width: 940px) { nav.index { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 20px); } }
+nav.index a { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 7px 10px; border-radius: 6px; text-decoration: none; color: var(--fg); }
+nav.index a:hover, nav.index a:focus-visible { background: var(--sunken); outline: none; }
+nav.index .count { font-family: var(--f-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+nav.index a.complete .count { color: var(--ok); }
+nav.index .tools { margin-top: 10px; padding: 0 10px; }
+.linkbtn { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+main { display: grid; gap: 40px; min-width: 0; }
+
+/* Target pictures */
+.targets { display: grid; gap: 16px; }
+@media (min-width: 720px) { .targets { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); } }
+.target { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; display: grid; gap: 10px; align-content: start; }
+.target h3 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.tree { font-family: var(--f-pane); font-size: 14px; list-style: none; margin: 0; padding: 0; }
+.tree ul { list-style: none; margin: 0; padding-left: 20px; }
+.tree li { display: block; }
+.tree .row { display: flex; align-items: center; gap: 7px; padding: 2px 0; white-space: nowrap; }
+.tree svg { width: 16px; height: 16px; flex: none; }
+.i-folder { fill: var(--folder); }
+.i-db { fill: none; stroke: var(--db); stroke-width: 1.6; }
+.i-engine { fill: var(--db); }
+.dblist { display: grid; gap: 8px; }
+.dbrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+.dbrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.dbrow .name { font-weight: 600; }
+.dbrow .tags { grid-column: 3; display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 12px; padding: 1px 7px; border-radius: 4px; background: var(--sunken); color: var(--muted); font-family: var(--f-mono); }
+.small { font-size: 13px; color: var(--muted); }
+
+/* Parts */
+section.part { display: grid; gap: 16px; scroll-margin-top: 20px; }
+.part-head { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.part-num { font-family: var(--f-mono); font-size: 13px; color: var(--accent); font-weight: 500; }
+h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.who { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.who.claude { background: var(--claude-soft); color: var(--claude); }
+.part-intro { color: var(--muted); max-width: 70ch; }
+
+ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+li.step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+li.step > input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ok); cursor: pointer; }
+li.step .body { display: grid; gap: 10px; min-width: 0; }
+.step-title { font-weight: 600; font-size: 16px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+.step-title .n { font-family: var(--f-mono); font-size: 13px; color: var(--muted); font-weight: 500; min-width: 2.2em; }
+li.step.done { background: var(--sunken); }
+li.step.done .step-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--ok); }
+
+ol.clicks { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+ol.clicks > li::marker { color: var(--muted); font-family: var(--f-mono); font-size: 13px; }
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* "Something you click" and "what you type" */
+.ui { font-weight: 600; font-size: 0.93em; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); white-space: nowrap; }
+li.step.done .ui { background: transparent; }
+.sep { color: var(--muted); padding: 0 2px; }
+.val { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: baseline; }
+.val code { background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
+.val code.placeholder { color: var(--muted); font-style: italic; }
+button.copy { font: 500 11px var(--f-body); letter-spacing: 0.02em; color: var(--accent); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
+button.copy:hover { background: var(--accent-soft); }
+button.copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.copy:disabled { opacity: 0.4; cursor: default; background: transparent; }
+
+/* Form-field rows: field label on the left, what to enter on the right */
+.fields { display: grid; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 14px; }
+.fields > div { display: grid; grid-template-columns: minmax(130px, 34%) minmax(0, 1fr); gap: 4px 14px; padding: 7px 12px; border-top: 1px solid var(--line); align-items: baseline; }
+.fields > div:first-child { border-top: 0; }
+.fields .f { color: var(--muted); }
+.fields .caption { grid-column: 1 / -1; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: var(--sunken); }
+@media (max-width: 520px) { .fields > div { grid-template-columns: minmax(0, 1fr); } }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+
+.callout { border-radius: 6px; padding: 10px 12px; font-size: 14px; display: grid; gap: 4px; background: var(--sunken); }
+.callout .label { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.callout.warn { background: var(--warn-soft); }
+.callout.warn .label { color: var(--warn); }
+.callout.claude { background: var(--claude-soft); }
+.callout.claude .label { color: var(--claude); }
+
+.dbinputs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.dbinputs label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.dbinputs input { font: 15px var(--f-mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); width: 100%; }
+.dbinputs input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.msg { font-family: var(--f-mono); font-size: 14px; background: var(--surface); border: 1px dashed var(--line); border-radius: 6px; padding: 10px 12px; }
+@media (prefers-reduced-motion: no-preference) { li.step { transition: background-color 0.15s; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="folder" viewBox="0 0 16 16"><path class="i-folder" d="M1.5 3.5h4.2l1.4 1.5h7.4v8.5H1.5z"/></symbol>
+  <symbol id="db" viewBox="0 0 16 16"><g class="i-db"><ellipse cx="8" cy="3.6" rx="5" ry="1.9"/><path d="M3 3.6v8.8c0 1 2.2 1.9 5 1.9s5-.9 5-1.9V3.6"/></g></symbol>
+  <symbol id="engine" viewBox="0 0 16 16"><g class="i-engine"><ellipse cx="8" cy="3.6" rx="5" ry="1.9"/><path d="M3 4.6c0 1 2.2 1.9 5 1.9s5-.9 5-1.9v7.8c0 1-2.2 1.9-5 1.9s-5-.9-5-1.9z"/></g></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="head">
+    <div class="eyebrow">NTA Athlete CRMS · Architecture v2 · fresh start</div>
+    <h1>Server setup checklist</h1>
+    <p class="lead">Do the parts in order. Each step names the window, the field and the button. Tick a step when it's done; ticks and the database numbers you type are saved in this browser only.</p>
+    <div class="legend">
+      <span><span class="who">You</span> steps you do</span>
+      <span><span class="who claude">Claude</span> steps I do after you message me</span>
+      <span><span class="ui">Button</span> something you click</span>
+      <span class="val"><code>value</code><button class="copy" type="button" disabled>Copy</button></span> what you type
+    </div>
+  </header>
+
+  <nav class="index" aria-label="Parts">
+    <a href="#p1" data-nav="p1"><span>1 · Local SQL instances</span><span class="count"></span></a>
+    <a href="#p2" data-nav="p2"><span>2 · MonsterASP databases</span><span class="count"></span></a>
+    <a href="#p3" data-nav="p3"><span>3 · SSMS clean-up</span><span class="count"></span></a>
+    <a href="#p4" data-nav="p4"><span>4 · SSMS Registered Servers</span><span class="count"></span></a>
+    <a href="#p5" data-nav="p5"><span>5 · Cloud connection strings</span><span class="count"></span></a>
+    <a href="#p6" data-nav="p6"><span>6 · Message Claude</span><span class="count"></span></a>
+    <a href="#p7" data-nav="p7"><span>7 · First run</span><span class="count"></span></a>
+    <div class="tools"><button class="linkbtn" type="button" id="reset">Clear all ticks</button></div>
+  </nav>
+
+  <main>
+    <!-- What it looks like at the end -->
+    <section class="targets" aria-label="What you will have at the end">
+      <div class="target">
+        <h3>SSMS · Registered Servers</h3>
+        <ul class="tree">
+          <li><div class="row"><svg><use href="#engine"/></svg>Database Engine</div>
+            <ul><li><div class="row"><svg><use href="#folder"/></svg>Local Server Groups</div>
+              <ul>
+                <li><div class="row"><svg><use href="#folder"/></svg>CloudDB</div>
+                  <ul>
+                    <li><div class="row"><svg><use href="#db"/></svg>Cloud - MasterDB</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Cloud - Tenant A</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Cloud - Tenant B</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Cloud - Tenant C</div></li>
+                  </ul></li>
+                <li><div class="row"><svg><use href="#folder"/></svg>LocalDB</div>
+                  <ul>
+                    <li><div class="row"><svg><use href="#db"/></svg>Local - MasterDB</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Local - TenantA</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Local - TenantB</div></li>
+                    <li><div class="row"><svg><use href="#db"/></svg>Local - TenantC</div></li>
+                  </ul></li>
+              </ul></li></ul></li>
+        </ul>
+      </div>
+      <div class="target">
+        <h3>MonsterASP · Databases</h3>
+        <div class="dblist">
+          <div class="dbrow"><span class="dot"></span><span class="small">MSSQL</span><span class="name">master_nta</span><span class="tags"><span class="tag">Free</span><span class="tag">EU</span><span class="tag" data-dbtag="master">dbNNNNN</span></span></div>
+          <div class="dbrow"><span class="dot"></span><span class="small">MSSQL</span><span class="name">tenanta_nta</span><span class="tags"><span class="tag">Free</span><span class="tag">EU</span><span class="tag" data-dbtag="tenanta">dbNNNNN</span></span></div>
+          <div class="dbrow"><span class="dot"></span><span class="small">MSSQL</span><span class="name">tenantb_nta</span><span class="tags"><span class="tag">Free</span><span class="tag">EU</span><span class="tag" data-dbtag="tenantb">dbNNNNN</span></span></div>
+          <div class="dbrow"><span class="dot"></span><span class="small">MSSQL</span><span class="name">tenantc_nta</span><span class="tags"><span class="tag">Free</span><span class="tag">EU</span><span class="tag" data-dbtag="tenantc">dbNNNNN</span></span></div>
+        </div>
+        <p class="small">The old db80650, db80651 and db80652 are gone. You never create tables by hand: the apps create them in Part 7.</p>
+      </div>
+    </section>
+
+    <!-- PART 1 -->
+    <section class="part" id="p1">
+      <div class="part-head">
+        <div class="part-num">Part 1</div>
+        <h2>Install the four local SQL Server instances</h2>
+        <div class="meta"><span class="who">You</span><span>about 10 minutes per instance</span></div>
+        <p class="part-intro">One SQL Server for Master and one per tenant, all SQL Server 2025 Express (the version you already have). You run the same installer four times and only the instance name changes.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s1-1" data-step="s1-1"><div class="body">
+          <label class="step-title" for="s1-1"><span class="n">1.1</span>Download the setup files (once)</label>
+          <ol class="clicks">
+            <li>Open <span class="ui">File Explorer</span><span class="sep">›</span><span class="ui">Downloads</span> and double-click <code>SQL2025-SSEI-Expr.exe</code> (it's already there). Click <span class="ui">Yes</span> when Windows asks for permission.</li>
+            <li>Click <span class="ui">Custom</span>. Don't click Basic: Basic always names the instance SQLEXPRESS.</li>
+            <li>Leave <b>MEDIA LOCATION</b> as <span class="val"><code>C:\SQL2025</code><button class="copy" type="button">Copy</button></span> and click <span class="ui">Install</span>.</li>
+            <li>Wait while it downloads and unpacks. The <b>SQL Server Installation Center</b> window opens when it's done.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s1-2" data-step="s1-2"><div class="body">
+          <label class="step-title" for="s1-2"><span class="n">1.2</span>Read how the installation wizard goes</label>
+          <p>In <b>SQL Server Installation Center</b>, click <span class="ui">Installation</span> on the left, then <span class="ui">New SQL Server standalone installation or add features to an existing installation</span>. Then, page by page:</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Wizard page</th><th>What you do</th></tr></thead>
+            <tbody>
+              <tr><td>Global Rules, Product Updates, Install Setup Files</td><td>These run by themselves. Click <span class="ui">Next</span> if it stops on one.</td></tr>
+              <tr><td>Microsoft Update</td><td>Leave it unticked, then <span class="ui">Next</span></td></tr>
+              <tr><td>Install Rules</td><td>A <i>Windows Firewall</i> warning is normal. <span class="ui">Next</span></td></tr>
+              <tr><td>Installation Type</td><td>Choose <b>Perform a new installation of SQL Server 2025</b>, then <span class="ui">Next</span>. Never pick "Add features to an existing instance".</td></tr>
+              <tr><td>License Terms</td><td>Tick <b>I accept the license terms and Privacy Statement</b>, then <span class="ui">Next</span></td></tr>
+              <tr><td>Azure Extension for SQL Server <span class="small">(if it appears)</span></td><td>Untick it, then <span class="ui">Next</span></td></tr>
+              <tr><td>Feature Selection</td><td>Tick only <b>Database Engine Services</b> (untick anything else), then <span class="ui">Next</span></td></tr>
+              <tr><td>Instance Configuration</td><td>Select <b>Named instance</b> and type the instance name from the step below. <b>Instance ID</b> fills itself with the same name; leave it and the SQL Server directory as they are. The <b>Installed instances</b> list (SQLEXPRESS, shared components) is only information. <span class="ui">Next</span></td></tr>
+              <tr><td>Server Configuration</td><td><b>Service Accounts</b> tab, row <b>SQL Server Database Engine</b>, column <b>Startup Type</b>: choose <b>Manual</b>. Leave everything else. <span class="ui">Next</span></td></tr>
+              <tr><td>Database Engine Configuration</td><td><b>Server Configuration</b> tab: keep <b>Windows authentication mode</b>. In <b>Specify SQL Server administrators</b> your Windows account (ending in <code>\63960</code>) must be listed. If the box is empty, click <span class="ui">Add Current User</span>. Then <span class="ui">Next</span> (or <span class="ui">Install</span>).</td></tr>
+              <tr><td>Installation Progress</td><td>Wait a few minutes.</td></tr>
+              <tr><td>Complete</td><td><span class="ui">Close</span></td></tr>
+            </tbody>
+          </table></div>
+          <p class="small">A page that isn't listed here: keep its defaults and click Next. If setup asks for a restart, restart and carry on with the next instance.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s1-3" data-step="s1-3"><div class="body">
+          <label class="step-title" for="s1-3"><span class="n">1.3</span>Install the Master instance</label>
+          <p>Run the wizard from 1.2. On <b>Instance Configuration</b> type <span class="val"><code>NTA_MASTER</code><button class="copy" type="button">Copy</button></span></p>
+        </div></li>
+        <li class="step"><input type="checkbox" id="s1-4" data-step="s1-4"><div class="body">
+          <label class="step-title" for="s1-4"><span class="n">1.4</span>Install the Tenant A instance</label>
+          <p>Back in <b>SQL Server Installation Center</b>, click the same <span class="ui">New SQL Server standalone installation…</span> link again. Instance name: <span class="val"><code>NTA_TENANTA</code><button class="copy" type="button">Copy</button></span></p>
+          <p class="small">Closed the Installation Center? Open <code>C:\SQL2025</code>, then the folder inside it (named like <code>Express_ENU</code>), and double-click <code>SETUP.EXE</code>.</p>
+        </div></li>
+        <li class="step"><input type="checkbox" id="s1-5" data-step="s1-5"><div class="body">
+          <label class="step-title" for="s1-5"><span class="n">1.5</span>Install the Tenant B instance</label>
+          <p>Same again. Instance name: <span class="val"><code>NTA_TENANTB</code><button class="copy" type="button">Copy</button></span></p>
+        </div></li>
+        <li class="step"><input type="checkbox" id="s1-6" data-step="s1-6"><div class="body">
+          <label class="step-title" for="s1-6"><span class="n">1.6</span>Install the Tenant C instance</label>
+          <p>Same again. Instance name: <span class="val"><code>NTA_TENANTC</code><button class="copy" type="button">Copy</button></span></p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s1-7" data-step="s1-7"><div class="body">
+          <label class="step-title" for="s1-7"><span class="n">1.7</span>Check that all four exist</label>
+          <ol class="clicks">
+            <li>Press <span class="ui">Windows + R</span>, type <span class="val"><code>services.msc</code><button class="copy" type="button">Copy</button></span> and press <span class="ui">Enter</span>.</li>
+            <li>Scroll to the S's. You should see <b>SQL Server (NTA_MASTER)</b>, <b>SQL Server (NTA_TENANTA)</b>, <b>SQL Server (NTA_TENANTB)</b> and <b>SQL Server (NTA_TENANTC)</b>, each with Startup Type <b>Manual</b>.</li>
+          </ol>
+          <div class="callout"><span class="label">Starting and stopping later</span>
+            <p>"Manual" means they don't start with Windows, which saves memory on your 8 GB laptop. They're running right after setup. After a restart, start only the ones you need: press <span class="ui">Ctrl + Shift + Esc</span>, open <span class="ui">Services</span> on the left, right-click <code>MSSQL$NTA_MASTER</code> and choose <span class="ui">Start</span>. For Lab 1 you need <b>NTA_MASTER</b> and <b>NTA_TENANTA</b>.</p>
+          </div>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 2 -->
+    <section class="part" id="p2">
+      <div class="part-head">
+        <div class="part-num">Part 2</div>
+        <h2>MonsterASP: replace the old cloud databases</h2>
+        <div class="meta"><span class="who">You</span><span>about 15 minutes</span></div>
+        <p class="part-intro">Sign in at <a href="https://admin.monsterasp.net" target="_blank" rel="noopener">admin.monsterasp.net</a> with your own account. The old databases hold the old design, and nothing in them is needed.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s2-1" data-step="s2-1"><div class="body">
+          <label class="step-title" for="s2-1"><span class="n">2.1</span>Delete the three old databases</label>
+          <ol class="clicks">
+            <li>In the left menu click <span class="ui">Databases</span>.</li>
+            <li>On the row for <b>db80650</b> click <span class="ui">Delete</span> and confirm. Do the same for <b>db80651</b> and <b>db80652</b>. Delete only these three.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s2-2" data-step="s2-2"><div class="body">
+          <label class="step-title" for="s2-2"><span class="n">2.2</span>Create four new databases</label>
+          <p>Do this four times:</p>
+          <ol class="clicks">
+            <li><span class="ui">Add database</span></li>
+            <li><span class="ui">Select FREE database</span></li>
+            <li><span class="ui">SQL Server 2025</span>. A <b>MSSQL database settings</b> panel appears: leave <b>Collation</b> and <b>User language</b> as they are and click <span class="ui">Continue</span>.</li>
+            <li><span class="ui">Select EU datacenter</span> (USA isn't offered on the Free plan).</li>
+            <li><span class="ui">Create Database</span>. It appears in the list after a few moments, named <code>dbNNNNN</code>. Its login is created with it automatically.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s2-3" data-step="s2-3"><div class="body">
+          <label class="step-title" for="s2-3"><span class="n">2.3</span>Rename them</label>
+          <p>Click <span class="ui">Rename</span> on each row and give the four databases these names. If the window also has a description box, you can write the role there too (for example "Master: tenants, plans, keys").</p>
+          <div class="fields">
+            <div><span class="f">1st database</span><span class="val"><code>master_nta</code><button class="copy" type="button">Copy</button></span></div>
+            <div><span class="f">2nd database</span><span class="val"><code>tenanta_nta</code><button class="copy" type="button">Copy</button></span></div>
+            <div><span class="f">3rd database</span><span class="val"><code>tenantb_nta</code><button class="copy" type="button">Copy</button></span></div>
+            <div><span class="f">4th database</span><span class="val"><code>tenantc_nta</code><button class="copy" type="button">Copy</button></span></div>
+          </div>
+          <p class="small">The part after the underscore can be anything you like. The apps only use the dbNNNNN numbers.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s2-4" data-step="s2-4"><div class="body">
+          <label class="step-title" for="s2-4"><span class="n">2.4</span>Type each database's number here</label>
+          <p>Copy the <code>dbNNNNN</code> tag shown under each name. Parts 4 and 5 then show the exact server names for you.</p>
+          <div class="dbinputs">
+            <label for="db-master">master_nta<input id="db-master" data-db="master" placeholder="db12345" autocomplete="off" spellcheck="false"></label>
+            <label for="db-tenanta">tenanta_nta<input id="db-tenanta" data-db="tenanta" placeholder="db12346" autocomplete="off" spellcheck="false"></label>
+            <label for="db-tenantb">tenantb_nta<input id="db-tenantb" data-db="tenantb" placeholder="db12347" autocomplete="off" spellcheck="false"></label>
+            <label for="db-tenantc">tenantc_nta<input id="db-tenantc" data-db="tenantc" placeholder="db12348" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <p class="small">These numbers aren't secret. Never type a password into this page.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s2-5" data-step="s2-5"><div class="body">
+          <label class="step-title" for="s2-5"><span class="n">2.5</span>Turn on remote access for each database</label>
+          <p>Remote access is off for a new database. Without it, neither SSMS nor the apps can connect. For each of the four:</p>
+          <ol class="clicks">
+            <li>Click <span class="ui">Manage</span> on its row.</li>
+            <li>Open <span class="ui">Users</span>.</li>
+            <li>In the <b>Remote access</b> panel, switch remote access to <b>Enabled</b>.</li>
+            <li>Click <span class="ui">Test connection</span> in the same panel. The <b>Server</b> row shows the public address, <code>dbNNNNN.public.databaseasp.net</code>.</li>
+          </ol>
+          <div class="callout warn"><span class="label">Careful</span>
+            <p>MonsterASP blocks your internet address for 24 hours after several failed logins. If a login fails anywhere below, check the password before you try again.</p>
+          </div>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 3 -->
+    <section class="part" id="p3">
+      <div class="part-head">
+        <div class="part-num">Part 3</div>
+        <h2>SSMS: clear out the old setup</h2>
+        <div class="meta"><span class="who">You</span><span>about 10 minutes</span></div>
+        <p class="part-intro">Removes the two old local databases and the old connections, so only the new layout is left.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s3-1" data-step="s3-1"><div class="body">
+          <label class="step-title" for="s3-1"><span class="n">3.1</span>Delete the two old local databases</label>
+          <ol class="clicks">
+            <li>In SSMS, in <b>Object Explorer</b>, click <span class="ui">Connect</span><span class="sep">›</span><span class="ui">Database Engine…</span></li>
+            <li>Pick your old <code>…\SQLEXPRESS</code> entry and click <span class="ui">Connect</span>.</li>
+            <li>Expand <span class="ui">Databases</span>. Right-click <b>NTA_Dev_TenantShared</b><span class="sep">›</span><span class="ui">Delete</span>.</li>
+            <li>In the <b>Delete Object</b> window, tick <b>Close existing connections</b> at the bottom and click <span class="ui">OK</span>.</li>
+            <li>Do the same for <b>NTA_Dev_Branch_Main</b>. Leave any other databases alone.</li>
+            <li>Right-click the <code>…\SQLEXPRESS</code> server at the top of the tree<span class="sep">›</span><span class="ui">Disconnect</span>.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s3-2" data-step="s3-2"><div class="body">
+          <label class="step-title" for="s3-2"><span class="n">3.2</span>Remove the old connections from the Connect window</label>
+          <ol class="clicks">
+            <li>If <code>db80652.public.databaseasp.net</code> is in Object Explorer, right-click it<span class="sep">›</span><span class="ui">Disconnect</span>.</li>
+            <li>Open <span class="ui">Connect</span><span class="sep">›</span><span class="ui">Database Engine…</span></li>
+            <li>Under <b>Favorites</b>, hover over each old entry and click its pin icon to unpin it.</li>
+            <li>Under <b>Recent Connections</b>, right-click each old entry and choose the remove option if your SSMS has one. If it doesn't, leave them: they're only history and do no harm.</li>
+            <li>Click <span class="ui">Cancel</span>.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s3-3" data-step="s3-3"><div class="body">
+          <label class="step-title" for="s3-3"><span class="n">3.3</span>Stop the old SQLEXPRESS instance</label>
+          <ol class="clicks">
+            <li>Press <span class="ui">Windows + R</span>, type <span class="val"><code>services.msc</code><button class="copy" type="button">Copy</button></span>, press <span class="ui">Enter</span>.</li>
+            <li>Double-click <b>SQL Server (SQLEXPRESS)</b>.</li>
+            <li>Set <b>Startup type</b> to <b>Manual</b>, click <span class="ui">Stop</span>, then <span class="ui">OK</span>. Click <span class="ui">Yes</span> if Windows asks for permission.</li>
+          </ol>
+          <p class="small">NTA no longer uses it. You can start it again from the same window if another subject needs it.</p>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 4 -->
+    <section class="part" id="p4">
+      <div class="part-head">
+        <div class="part-num">Part 4</div>
+        <h2>SSMS: Registered Servers</h2>
+        <div class="meta"><span class="who">You</span><span>about 15 minutes</span></div>
+        <p class="part-intro">Builds the two folders from the picture at the top: CloudDB and LocalDB, with four servers each.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s4-1" data-step="s4-1"><div class="body">
+          <label class="step-title" for="s4-1"><span class="n">4.1</span>Open the Registered Servers pane</label>
+          <ol class="clicks">
+            <li><span class="ui">View</span><span class="sep">›</span><span class="ui">Registered Servers</span> (or press <span class="ui">Ctrl + Alt + G</span>).</li>
+            <li>On the pane's small toolbar, keep the first icon (<b>Database Engine</b>) selected.</li>
+            <li>Expand <b>Database Engine</b><span class="sep">›</span><b>Local Server Groups</b>. If old groups or servers are listed there, right-click each<span class="sep">›</span><span class="ui">Delete</span>.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s4-2" data-step="s4-2"><div class="body">
+          <label class="step-title" for="s4-2"><span class="n">4.2</span>Create the two folders</label>
+          <ol class="clicks">
+            <li>Right-click <b>Local Server Groups</b><span class="sep">›</span><span class="ui">New Server Group…</span></li>
+            <li><b>Group name</b>: <span class="val"><code>CloudDB</code><button class="copy" type="button">Copy</button></span><span class="sep">›</span><span class="ui">OK</span></li>
+            <li>Again: <b>Group name</b>: <span class="val"><code>LocalDB</code><button class="copy" type="button">Copy</button></span><span class="sep">›</span><span class="ui">OK</span></li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s4-3" data-step="s4-3"><div class="body">
+          <label class="step-title" for="s4-3"><span class="n">4.3</span>Register the four local servers</label>
+          <p>Right-click <b>LocalDB</b><span class="sep">›</span><span class="ui">New Server Registration…</span> and fill the <b>General</b> tab:</p>
+          <div class="fields">
+            <div><span class="f">Server name</span><span>from the table below</span></div>
+            <div><span class="f">Authentication</span><span>Windows Authentication</span></div>
+            <div><span class="f">Encryption</span><span>Mandatory</span></div>
+            <div><span class="f">Trust server certificate</span><span>ticked (local servers use a self-signed certificate)</span></div>
+            <div><span class="f">Registered server name</span><span>from the table below. It copies the server name by itself, so replace it.</span></div>
+          </div>
+          <p>Click <span class="ui">Test</span>. When it says the test succeeded, click <span class="ui">OK</span>, then <span class="ui">Save</span>. Repeat for each row:</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Registered server name</th><th>Server name</th></tr></thead>
+            <tbody>
+              <tr><td><span class="val"><code>Local - MasterDB</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>.\NTA_MASTER</code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Local - TenantA</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>.\NTA_TENANTA</code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Local - TenantB</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>.\NTA_TENANTB</code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Local - TenantC</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>.\NTA_TENANTC</code><button class="copy" type="button">Copy</button></span></td></tr>
+            </tbody>
+          </table></div>
+          <p class="small">Test fails if that instance is stopped (see "Starting and stopping later" in Part 1). The dot means "this PC".</p>
+          <div class="callout"><span class="label">If the window looks different</span>
+            <p>If your <b>New Server Registration</b> window looks like the Connect window in your screenshot, the same fields are there: <b>Server Name</b>, <b>Authentication</b>, <b>Encrypt</b>, <b>Trust Server Certificate</b>. Type the registered name into <b>Name</b> under <b>Custom Properties</b>.</p>
+          </div>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s4-4" data-step="s4-4"><div class="body">
+          <label class="step-title" for="s4-4"><span class="n">4.4</span>Register the four cloud servers</label>
+          <p>Right-click <b>CloudDB</b><span class="sep">›</span><span class="ui">New Server Registration…</span> and fill the <b>General</b> tab:</p>
+          <div class="fields">
+            <div><span class="f">Server name</span><span>from the table below</span></div>
+            <div><span class="f">Authentication</span><span>SQL Server Authentication</span></div>
+            <div><span class="f">Login</span><span>from the table below. It's the login on the database's <b>Users</b> page, normally the same as the database name.</span></div>
+            <div><span class="f">Password</span><span>In MonsterASP: <span class="ui">Manage</span><span class="sep">›</span><span class="ui">Users</span><span class="sep">›</span><span class="ui">Connection string</span><span class="sep">›</span><span class="ui">Show with password</span>. Copy only the text between <code>Password=</code> and the next <code>;</code></span></div>
+            <div><span class="f">Remember password</span><span>ticked</span></div>
+            <div><span class="f">Encryption</span><span>Mandatory</span></div>
+            <div><span class="f">Trust server certificate</span><span>ticked</span></div>
+            <div><span class="f">Registered server name</span><span>from the table below</span></div>
+            <div><span class="f">Connect to database <span class="small">(optional, Connection Properties tab, if your window has it)</span></span><span>the database name, so SSMS opens straight into your database</span></div>
+          </div>
+          <p>Click <span class="ui">Test</span>, then <span class="ui">Save</span>. Repeat for each row:</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Registered server name</th><th>Server name</th><th>Login / database</th></tr></thead>
+            <tbody>
+              <tr><td><span class="val"><code>Cloud - MasterDB</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="master:host"></code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="master:name"></code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Cloud - Tenant A</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenanta:host"></code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenanta:name"></code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Cloud - Tenant B</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenantb:host"></code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenantb:name"></code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td><span class="val"><code>Cloud - Tenant C</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenantc:host"></code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code data-dbval="tenantc:name"></code><button class="copy" type="button">Copy</button></span></td></tr>
+            </tbody>
+          </table></div>
+          <p class="small">Server names show "dbNNNNN" until you type the numbers in step 2.4.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s4-5" data-step="s4-5"><div class="body">
+          <label class="step-title" for="s4-5"><span class="n">4.5</span>Compare with the picture</label>
+          <p>The pane should now match the Registered Servers picture at the top. To open one, right-click it<span class="sep">›</span><span class="ui">Object Explorer</span>. The databases are still empty; the apps fill them in Part 7.</p>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 5 -->
+    <section class="part" id="p5">
+      <div class="part-head">
+        <div class="part-num">Part 5</div>
+        <h2>Save the cloud connection strings</h2>
+        <div class="meta"><span class="who">You</span><span>about 5 minutes</span></div>
+        <p class="part-intro">The apps read the four cloud connection strings from your User Secrets. A small helper saves them, so the passwords never go through the chat or your command history.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s5-1" data-step="s5-1"><div class="body">
+          <label class="step-title" for="s5-1"><span class="n">5.1</span>Start the helper</label>
+          <p>In File Explorer open <span class="val"><code>C:\Users\63960\source\repos</code><button class="copy" type="button">Copy</button></span> and double-click <b>set-cloud-secrets.cmd</b>. A black window opens.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s5-2" data-step="s5-2"><div class="body">
+          <label class="step-title" for="s5-2"><span class="n">5.2</span>Paste the four Remote access strings</label>
+          <p>It asks four times, in this order: <b>master</b>, <b>tenanta</b>, <b>tenantb</b>, <b>tenantc</b>. For each one:</p>
+          <ol class="clicks">
+            <li>In MonsterASP: <span class="ui">Databases</span><span class="sep">›</span><span class="ui">Manage</span> on that database<span class="sep">›</span><span class="ui">Users</span><span class="sep">›</span><span class="ui">Connection string</span> (next to the login)<span class="sep">›</span><span class="ui">Show with password</span>.</li>
+            <li>Copy the <b>Remote access</b> string. It starts with <code>Server=dbNNNNN.public.databaseasp.net</code>.</li>
+            <li>In the black window, right-click (or press <span class="ui">Ctrl + V</span>) to paste. Nothing visible appears while you paste. Press <span class="ui">Enter</span>.</li>
+            <li>It tests the connection and prints <b>Connected OK</b> and <b>Saved</b>. If something is wrong it says what (for example, you copied the Local access string), and you paste again.</li>
+          </ol>
+          <p class="small">Pressing Enter on an empty line skips that database.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s5-3" data-step="s5-3"><div class="body">
+          <label class="step-title" for="s5-3"><span class="n">5.3</span>Check the summary</label>
+          <p>At the end it lists <code>MasterCloud</code>, <code>CloudTenantA</code>, <code>CloudTenantB</code> and <code>CloudTenantC</code> as <b>saved</b>. Press any key to close.</p>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 6 -->
+    <section class="part" id="p6">
+      <div class="part-head">
+        <div class="part-num">Part 6</div>
+        <h2>Message Claude</h2>
+        <div class="meta"><span class="who">You</span><span class="who claude">Claude</span><span>about 5 minutes</span></div>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s6-1" data-step="s6-1"><div class="body">
+          <label class="step-title" for="s6-1"><span class="n">6.1</span>Send me this</label>
+          <p class="msg">Setup parts 1–5 are done.</p>
+          <p class="small">Add anything that went wrong or looked different from this guide. Never include passwords.</p>
+        </div></li>
+        <li class="step"><input type="checkbox" id="s6-2" data-step="s6-2"><div class="body">
+          <label class="step-title" for="s6-2"><span class="n">6.2</span>Wait for my go-ahead</label>
+          <div class="callout claude"><span class="label">What I do then</span>
+            <ul class="plain">
+              <li>Cap each of the four instances at 512 MB of memory (160 MB turned out too low for SQL Server 2025).</li>
+              <li>Save the local settings: the local Master connection, the three workstations (<code>Tenant A - Main</code>, <code>Tenant B - Main</code>, <code>Tenant C - Main</code>) and demo data on.</li>
+              <li>Remove the six settings left over from the old design (TenantShared, Branch, MasterCrm, CloudShared, CloudBranchMain, Sync:ApiKey).</li>
+              <li>Build everything and check that all eight databases answer.</li>
+            </ul>
+          </div>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- PART 7 -->
+    <section class="part" id="p7">
+      <div class="part-head">
+        <div class="part-num">Part 7</div>
+        <h2>First run: set up the three tenants</h2>
+        <div class="meta"><span class="who">You</span><span>after my go-ahead · about 30 minutes</span></div>
+        <p class="part-intro">Close Visual Studio and any browser tabs you don't need first, to free memory. Make sure <b>NTA_MASTER</b> and <b>NTA_TENANTA</b> are running. Lab 1 only needs Tenant A; you can do B and C now or later.</p>
+      </div>
+      <ol class="steps">
+        <li class="step"><input type="checkbox" id="s7-1" data-step="s7-1"><div class="body">
+          <label class="step-title" for="s7-1"><span class="n">7.1</span>Open the Provider Console and create your account</label>
+          <ol class="clicks">
+            <li>In the repo folder, double-click <b>run-provider.cmd</b>. It builds, then opens <b>Provider Console — sign in</b>.</li>
+            <li>The first time, it says "First run: create the provider (super-admin) account." Fill <b>Email</b>, <b>Password</b> and <b>Confirm password</b>, then click <span class="ui">Create account</span>.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-2" data-step="s7-2"><div class="body">
+          <label class="step-title" for="s7-2"><span class="n">7.2</span>Check the Library</label>
+          <p>On the <span class="ui">Library</span> tab, click each tier under <b>TIERS</b> and check <b>Monthly price (PHP)</b>: Basic 0, Standard 999, Premium 2,799. Don't change anything.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-3" data-step="s7-3"><div class="body">
+          <label class="step-title" for="s7-3"><span class="n">7.3</span>Create Tenant A</label>
+          <p><span class="ui">Tenants</span> tab<span class="sep">›</span><span class="ui">New tenant…</span> and fill:</p>
+          <div class="fields">
+            <div><span class="f">Code (e.g. TENANT-A)</span><span class="val"><code>TENANT-A</code><button class="copy" type="button">Copy</button></span></div>
+            <div><span class="f">Club name</span><span>your choice</span></div>
+            <div><span class="f">Contact email</span><span>any address</span></div>
+            <div><span class="f">Plan</span><span>Basic — PHP 0/month</span></div>
+            <div><span class="f">Paid until</span><span>greyed out for Basic</span></div>
+            <div><span class="f">Main branch name</span><span>leave <b>Main Branch</b></span></div>
+            <div><span class="f">Main branch address</span><span>any address</span></div>
+            <div><span class="f">Cloud database (connection-string name)</span><span class="val"><code>CloudTenantA</code><button class="copy" type="button">Copy</button></span></div>
+          </div>
+          <ol class="clicks">
+            <li>Click <span class="ui">Create tenant</span>.</li>
+            <li>It asks "Apply the schema to its cloud database and issue the Main branch's key now?" Click <span class="ui">Yes</span> and wait.</li>
+            <li>In <b>Branch key issued</b>, click <span class="ui">Copy key</span>, paste it into Notepad as "Tenant A key", then click <span class="ui">Done</span>. The key is shown only once.</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-4" data-step="s7-4"><div class="body">
+          <label class="step-title" for="s7-4"><span class="n">7.4</span>Create Tenants B and C</label>
+          <p>Same as 7.3 with these differences:</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Field</th><th>Tenant B</th><th>Tenant C</th></tr></thead>
+            <tbody>
+              <tr><td>Code</td><td><span class="val"><code>TENANT-B</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>TENANT-C</code><button class="copy" type="button">Copy</button></span></td></tr>
+              <tr><td>Plan</td><td>Standard — PHP 999/month</td><td>Premium — PHP 2,799/month</td></tr>
+              <tr><td>Paid until</td><td colspan="2">a date after your last lab presentation, so the plan doesn't lapse during a demo</td></tr>
+              <tr><td>Cloud database</td><td><span class="val"><code>CloudTenantB</code><button class="copy" type="button">Copy</button></span></td><td><span class="val"><code>CloudTenantC</code><button class="copy" type="button">Copy</button></span></td></tr>
+            </tbody>
+          </table></div>
+          <p class="small">Save each key in Notepad as "Tenant B key" and "Tenant C key".</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-5" data-step="s7-5"><div class="body">
+          <label class="step-title" for="s7-5"><span class="n">7.5</span>Publish to the cloud Master</label>
+          <p>Click <span class="ui">Sync Master to cloud</span> at the top right. The label beside it shows the cloud Master's status. You can close the Provider Console afterwards.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-6" data-step="s7-6"><div class="body">
+          <label class="step-title" for="s7-6"><span class="n">7.6</span>Activate Tenant A and sign in</label>
+          <ol class="clicks">
+            <li>Double-click <b>run-nta.cmd</b>. It opens a minimized window, <b>NTA API (leave open)</b>, and the sign-in screen.</li>
+            <li><b>Workstation</b>: <b>Tenant A - Main</b>. It says "Not activated yet — this workstation needs its branch key."</li>
+            <li>Click <span class="ui">Activate…</span>, paste the Tenant A key into <b>Branch key</b>, and click <span class="ui">Activate</span>.</li>
+            <li>It sets up the database, the catalogs, the demo staff logins and 200 demo transactions. This takes about a minute.</li>
+            <li>Sign in with <b>Email</b> <span class="val"><code>admin@nta.local</code><button class="copy" type="button">Copy</button></span> and your dev password (the <code>Seed:DevUserPassword</code> you set earlier).</li>
+          </ol>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-7" data-step="s7-7"><div class="body">
+          <label class="step-title" for="s7-7"><span class="n">7.7</span>Back up Tenant A to the cloud</label>
+          <p>Click <span class="ui">Sync to cloud</span> in the sidebar. In SSMS, open <b>Cloud - Tenant A</b><span class="sep">›</span><b>Databases</b><span class="sep">›</span>your database<span class="sep">›</span><b>Tables</b>. The tables and rows are there now.</p>
+        </div></li>
+
+        <li class="step"><input type="checkbox" id="s7-8" data-step="s7-8"><div class="body">
+          <label class="step-title" for="s7-8"><span class="n">7.8</span>Tenants B and C</label>
+          <p>Start <code>MSSQL$NTA_TENANTB</code> (and <code>MSSQL$NTA_TENANTC</code>) if they're stopped. Then repeat 7.6 and 7.7 with <b>Tenant B - Main</b> and <b>Tenant C - Main</b> and their keys.</p>
+          <p class="small">A key is needed only once per workstation. To replace a lost key: Provider Console<span class="sep">›</span><span class="ui">Tenants</span><span class="sep">›</span>the tenant<span class="sep">›</span><span class="ui">Branches</span><span class="sep">›</span><span class="ui">Issue new key…</span> The old key stops working.</p>
+        </div></li>
+      </ol>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  var KEY = 'nta-setup-v2';
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  state.done = state.done || {};
+  state.db = state.db || {};
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[data-step]'));
+  function refresh() {
+    boxes.forEach(function (cb) { cb.closest('li.step').classList.toggle('done', cb.checked); });
+    document.querySelectorAll('section.part').forEach(function (sec) {
+      var all = sec.querySelectorAll('input[data-step]');
+      var done = 0;
+      all.forEach(function (c) { if (c.checked) done++; });
+      var link = document.querySelector('[data-nav="' + sec.id + '"]');
+      if (!link) return;
+      link.querySelector('.count').textContent = done + '/' + all.length;
+      link.classList.toggle('complete', all.length > 0 && done === all.length);
+    });
+  }
+  boxes.forEach(function (cb) {
+    cb.checked = !!state.done[cb.dataset.step];
+    cb.addEventListener('change', function () { state.done[cb.dataset.step] = cb.checked; save(); refresh(); });
+  });
+
+  function dbName(which) {
+    var m = String(state.db[which] || '').match(/(\d{3,})/);
+    return m ? 'db' + m[1] : null;
+  }
+  function renderDb() {
+    document.querySelectorAll('[data-dbval]').forEach(function (el) {
+      var parts = el.dataset.dbval.split(':');
+      var n = dbName(parts[0]);
+      var base = n || 'dbNNNNN';
+      el.textContent = parts[1] === 'host' ? base + '.public.databaseasp.net' : base;
+      el.classList.toggle('placeholder', !n);
+      var btn = el.parentElement.querySelector('button.copy');
+      if (btn) btn.disabled = !n;
+    });
+    document.querySelectorAll('[data-dbtag]').forEach(function (el) { el.textContent = dbName(el.dataset.dbtag) || 'dbNNNNN'; });
+  }
+  document.querySelectorAll('input[data-db]').forEach(function (inp) {
+    inp.value = state.db[inp.dataset.db] || '';
+    inp.addEventListener('input', function () { state.db[inp.dataset.db] = inp.value.trim(); save(); renderDb(); });
+  });
+
+  function flash(btn, text) {
+    var old = btn.dataset.label || btn.textContent;
+    btn.dataset.label = old;
+    btn.textContent = text;
+    setTimeout(function () { btn.textContent = old; }, 1400);
+  }
+  function selectText(el) {
+    try { var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch (e) {}
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('button.copy');
+    if (!btn || btn.disabled) return;
+    var code = btn.parentElement.querySelector('code');
+    if (!code) return;
+    var text = code.textContent;
+    try {
+      navigator.clipboard.writeText(text).then(function () { flash(btn, 'Copied'); },
+        function () { selectText(code); flash(btn, 'Ctrl+C'); });
+    } catch (err) { selectText(code); flash(btn, 'Ctrl+C'); }
+  });
+
+  var reset = document.getElementById('reset');
+  var armed = null;
+  reset.addEventListener('click', function () {
+    if (!armed) {
+      reset.textContent = 'Click again to clear every tick';
+      armed = setTimeout(function () { reset.textContent = 'Clear all ticks'; armed = null; }, 3000);
+      return;
+    }
+    clearTimeout(armed); armed = null;
+    state.done = {}; save();
+    boxes.forEach(function (cb) { cb.checked = false; });
+    reset.textContent = 'Clear all ticks';
+    refresh();
+  });
+
+  renderDb();
+  refresh();
+})();
+</script>

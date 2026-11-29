@@ -1,0 +1,164 @@
+using System.ComponentModel;
+
+namespace NTA.APPLICATION.Models;
+
+// ============================================================================ At-risk & retention
+
+public static class RetentionViews
+{
+    /// <summary>Open and being handled.</summary>
+    public const string Live = "Live";
+    public const string All = "All";
+}
+
+public sealed class RetentionFilter
+{
+    /// <summary>RetentionViews.Live (default), RetentionViews.All, or one RetentionFlagStatuses code.</summary>
+    public string Status { get; set; } = RetentionViews.Live;
+    /// <summary>A RiskRuleTypes.AtRisk code, or null for all.</summary>
+    public string? Reason { get; set; }
+    public string? Search { get; set; }
+}
+
+public sealed class RetentionFlagItem
+{
+    [Browsable(false)] public Guid FlagId { get; init; }
+    [Browsable(false)] public Guid AthleteId { get; init; }
+    [Browsable(false)] public bool IsLive { get; init; }
+    /// <summary>The email drafted for this absence or lapse, if any.</summary>
+    [Browsable(false)] public Guid? EmailId { get; init; }
+    [Browsable(false)] public string Details { get; init; } = "";
+
+    public string Athlete { get; init; } = "";
+    public string Reason { get; init; } = "";
+    [DisplayName("Last check-in")] public string LastCheckIn { get; init; } = "";
+    [DisplayName("Days absent")] public string DaysAbsent { get; init; } = "";
+    [DisplayName("Membership")] public string Membership { get; init; } = "";
+    [DisplayName("Flagged")] public string Flagged { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string Email { get; init; } = "";
+    [DisplayName("Last action")] public string LastAction { get; init; } = "";
+}
+
+/// <summary>One detection run.</summary>
+public sealed record RetentionRun(int Opened, int Resolved);
+
+public sealed record RetentionCounts(int Open, int ActionTaken, Dictionary<string, int> ByReason);
+
+// ============================================================================ Inventory
+
+public sealed class InventoryFilter
+{
+    public string? Search { get; set; }
+    public string? Category { get; set; }
+    public bool LowOnly { get; set; }
+    public bool IncludeInactive { get; set; }
+}
+
+public sealed class InventoryItemRow
+{
+    [Browsable(false)] public Guid ItemId { get; init; }
+    [Browsable(false)] public bool IsActive { get; init; }
+    [Browsable(false)] public bool IsLow { get; init; }
+    [Browsable(false)] public int StockValue { get; init; }
+
+    public string Item { get; init; } = "";
+    public string Category { get; init; } = "";
+    [DisplayName("In stock")] public string Stock { get; init; } = "";
+    [DisplayName("Reorder at")] public string Threshold { get; init; } = "";
+    public string Notice { get; init; } = "";
+    [DisplayName("Last movement")] public string LastMovement { get; init; } = "";
+}
+
+public sealed class InventoryItemModel
+{
+    public Guid? ItemId { get; set; }
+    public string Name { get; set; } = "";
+    public string? Category { get; set; }
+    public int ReorderThreshold { get; set; }
+    /// <summary>New items only: the first count, recorded as a Stock in movement.</summary>
+    public int OpeningStock { get; set; }
+}
+
+public sealed class StockMovementModel
+{
+    public Guid ItemId { get; set; }
+    public string? MovementType { get; set; }
+    /// <summary>In and Discard: how many (positive). Adjustment and Correction: signed.</summary>
+    public int Quantity { get; set; }
+    public string? Reason { get; set; }
+    public DateOnly MovementDate { get; set; }
+}
+
+public sealed class StockMovementRow
+{
+    public string Date { get; init; } = "";
+    public string Type { get; init; } = "";
+    public string Quantity { get; init; } = "";
+    [DisplayName("Stock after")] public string StockAfter { get; init; } = "";
+    public string Reason { get; init; } = "";
+    [DisplayName("Recorded by")] public string RecordedBy { get; init; } = "";
+}
+
+// ============================================================================ Reports
+
+public sealed class ReportFilter
+{
+    public DateOnly From { get; set; }
+    public DateOnly To { get; set; }
+
+    /// <summary>The period of equal length just before this one.</summary>
+    public (DateOnly From, DateOnly To) Previous
+    {
+        get
+        {
+            var days = To.DayNumber - From.DayNumber + 1;
+            return (From.AddDays(-days), From.AddDays(-1));
+        }
+    }
+}
+
+/// <summary>One key figure. Previous is null for figures that are "as of today".</summary>
+public sealed record ReportKpi(string Group, string Name, string Value, string? Previous, string Note, string Definition, decimal Number);
+
+public sealed record ReportSeries(string Name, double[] Values);
+
+/// <summary>One graph: labels along the axis and one or more series. Every graph is also a table.</summary>
+public sealed class ReportChart
+{
+    public string Title { get; init; } = "";
+    public string Subtitle { get; init; } = "";
+    public ReportChartKind Kind { get; init; }
+    public string[] Labels { get; init; } = [];
+    public List<ReportSeries> Series { get; init; } = new();
+    /// <summary>Values are pesos.</summary>
+    public bool IsMoney { get; init; }
+    /// <summary>Shown instead of an empty graph.</summary>
+    public string EmptyText { get; init; } = "Nothing recorded in this period.";
+    public string LabelHeader { get; init; } = "";
+
+    public bool IsEmpty => Labels.Length == 0 || Series.Count == 0 || Series.All(s => s.Values.All(v => v == 0));
+}
+
+public enum ReportChartKind { StackedColumns, GroupedColumns, Line, HorizontalBars }
+
+public sealed record AgingRow(string Bucket, int Charges, decimal Amount);
+
+public sealed class ReportData
+{
+    public string Club { get; init; } = "";
+    public string Branch { get; init; } = "";
+    public string Period { get; init; } = "";
+    public string ComparedWith { get; init; } = "";
+    public string PreparedBy { get; init; } = "";
+    public string PreparedOn { get; init; } = "";
+    public DateOnly From { get; init; }
+    public DateOnly To { get; init; }
+    public List<ReportKpi> Kpis { get; init; } = new();
+    public List<ReportChart> Charts { get; init; } = new();
+    public List<AgingRow> Aging { get; init; } = new();
+    /// <summary>The money behind the period, equal to the Revenue tab for the same dates.</summary>
+    public decimal Collected { get; init; }
+    public decimal Refunded { get; init; }
+    public string FileName { get; init; } = "";
+}

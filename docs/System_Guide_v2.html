@@ -1,0 +1,769 @@
+<meta charset="utf-8">
+<title>NTA CRMS System Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a sticky rail of topic tabs on the left, one reading column on the right; on phones the rail becomes a scrolling strip. */
+:root {
+  --bg: #f1f4f4; --surface: #ffffff; --sunken: #e9eeee; --fg: #152128; --muted: #55646b; --line: #d4dcdd;
+  --accent: #176d61; --accent-soft: #dcefeb; --accent-ink: #ffffff;
+  --note: #8a5a00; --note-soft: #f8ecd2;
+  --p-domain: #3d4a52; --p-infra: #7a3f8f; --p-app: #176d61; --p-desk: #245f9e; --p-api: #9a6200; --p-prov: #a8384f;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1517; --surface: #142024; --sunken: #1b2a2f; --fg: #e2eaeb; --muted: #9db0b4; --line: #29393e;
+  --accent: #55c2b0; --accent-soft: #123631; --accent-ink: #04201b;
+  --note: #e6b45a; --note-soft: #33270f;
+  --p-domain: #a9b9c2; --p-infra: #c99be0; --p-app: #55c2b0; --p-desk: #7fb1ec; --p-api: #e6b45a; --p-prov: #ee8aa0;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0d1517; --surface: #142024; --sunken: #1b2a2f; --fg: #e2eaeb; --muted: #9db0b4; --line: #29393e;
+  --accent: #55c2b0; --accent-soft: #123631; --accent-ink: #04201b;
+  --note: #e6b45a; --note-soft: #33270f;
+  --p-domain: #a9b9c2; --p-infra: #c99be0; --p-app: #55c2b0; --p-desk: #7fb1ec; --p-api: #e6b45a; --p-prov: #ee8aa0;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
+.eyebrow { font-family: var(--f-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 34px); line-height: 1.2; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 70ch; margin: 0; }
+h2 { font-size: 23px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+h3 { font-size: 17px; margin: 26px 0 8px; text-wrap: balance; }
+p { margin: 0 0 12px; max-width: 72ch; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; max-width: 72ch; }
+li { margin-bottom: 5px; }
+strong { font-weight: 600; }
+code, .path { font-family: var(--f-mono); font-size: 13px; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; }
+nav.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: flex; flex-direction: column; gap: 2px; }
+nav.rail .group { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 12px 12px 4px; }
+nav.rail button { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border-radius: 6px; color: var(--fg); font-size: 14px; }
+nav.rail button .n { font-family: var(--f-mono); font-size: 12px; color: var(--muted); min-width: 1.6em; }
+nav.rail button:hover { background: var(--sunken); }
+nav.rail button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+nav.rail button[aria-selected="true"] .n { color: var(--accent-ink); }
+nav.rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 26px clamp(16px, 3vw, 34px) 30px; min-width: 0; }
+.panel-head { display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 18px; }
+.panel-head .sub { color: var(--muted); margin: 0; max-width: 72ch; }
+
+/* project chips: the same colour for a project everywhere in the guide */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-mono); font-size: 12.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1.5px solid currentColor; white-space: nowrap; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.c-domain { color: var(--p-domain); } .c-infra { color: var(--p-infra); } .c-app { color: var(--p-app); }
+.c-desk { color: var(--p-desk); } .c-api { color: var(--p-api); } .c-prov { color: var(--p-prov); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
+
+/* diagrams built from boxes and arrows (no images, readable in both themes) */
+.diagram { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 14px 0 18px; overflow-x: auto; }
+.diagram .cap { font-family: var(--f-mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; row-gap: 10px; }
+.node { background: var(--surface); border: 1.5px solid var(--line); border-left-width: 5px; border-radius: 6px; padding: 8px 11px; min-width: 128px; max-width: 230px; font-size: 13.5px; line-height: 1.35; }
+.node b { display: block; font-size: 13.5px; }
+.node small { color: var(--muted); font-size: 12px; display: block; }
+.node.b-domain { border-left-color: var(--p-domain); } .node.b-infra { border-left-color: var(--p-infra); } .node.b-app { border-left-color: var(--p-app); }
+.node.b-desk { border-left-color: var(--p-desk); } .node.b-api { border-left-color: var(--p-api); } .node.b-prov { border-left-color: var(--p-prov); }
+.node.b-db { border-left-color: var(--muted); border-style: solid; }
+.arrow { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 8px; min-width: 64px; color: var(--muted); font-size: 11.5px; text-align: center; line-height: 1.25; }
+.arrow::after { content: "\2192"; font-size: 20px; color: var(--accent); line-height: 1; }
+.lane + .lane { margin-top: 16px; }
+.lane-title { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.stack { display: flex; flex-direction: column; gap: 6px; align-items: stretch; max-width: 560px; }
+.stack .down { text-align: center; color: var(--accent); font-size: 18px; line-height: 1; }
+.stack .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.stack .row .node { flex: 1 1 200px; max-width: none; }
+
+/* callouts, tables, cards */
+.note { background: var(--note-soft); border: 1px solid var(--line); border-left: 4px solid var(--note); border-radius: 6px; padding: 10px 14px; margin: 12px 0 16px; max-width: 76ch; }
+.note p:last-child, .note ul:last-child { margin-bottom: 0; }
+.tip { background: var(--accent-soft); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 10px 14px; margin: 12px 0 16px; max-width: 76ch; }
+.tip p:last-child { margin-bottom: 0; }
+.tablebox { overflow-x: auto; margin: 10px 0 18px; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 620px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--sunken); font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: none; }
+td .path { white-space: normal; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.card { border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--surface); min-width: 0; }
+.card h4 { margin: 0 0 6px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.card p, .card ul { font-size: 14px; }
+.card ul { padding-left: 18px; margin-bottom: 4px; }
+.card.t-domain { border-top-color: var(--p-domain); } .card.t-infra { border-top-color: var(--p-infra); } .card.t-app { border-top-color: var(--p-app); }
+.card.t-desk { border-top-color: var(--p-desk); } .card.t-api { border-top-color: var(--p-api); } .card.t-prov { border-top-color: var(--p-prov); }
+.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps > li { counter-increment: s; position: relative; padding-left: 36px; margin-bottom: 10px; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-family: var(--f-mono); font-size: 12px; display: grid; place-items: center; }
+.kv { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 16px; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0 16px; }
+.verdict .v { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.verdict .v h4 { margin: 0 0 6px; font-size: 15px; }
+.tag { font-family: var(--f-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+footer { color: var(--muted); font-size: 13px; margin-top: 26px; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  nav.rail { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 6px; }
+  nav.rail .group { display: none; }
+  nav.rail button { white-space: nowrap; border: 1px solid var(--line); background: var(--surface); }
+  .arrow { min-width: 100%; padding: 4px 0; flex-direction: row; gap: 6px; }
+  .arrow::after { content: "\2193"; }
+  .node { max-width: none; flex: 1 1 100%; }
+  .kv { grid-template-columns: minmax(0, 1fr); }
+  .kv dt { margin-top: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) { section.panel { animation: rise .18s ease-out; } @keyframes rise { from { transform: translateY(4px); } to { transform: none; } } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">NTA Athlete CRMS · architecture v2 · as built on Nov 22, 2026</span>
+    <h1>How the NTA CRMS works</h1>
+    <p class="lede">The big picture of the system: what each of the seven projects does, how clubs, branches, plans and roles decide what appears on screen, how data travels, and which folder to open for each idea. No line-by-line code; every topic points you to the files that handle it.</p>
+    <div class="legend" aria-label="Project colours used in this guide">
+      <span class="chip c-domain">NTA.DOMAIN</span><span class="chip c-infra">NTA.INFRASTRUCTURE</span><span class="chip c-app">NTA.APPLICATION</span>
+      <span class="chip c-desk">backend (NTA_CRMS)</span><span class="chip c-api">NTA.API</span><span class="chip c-prov">NTA.PROVIDER</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="rail" role="tablist" aria-label="Guide topics" aria-orientation="vertical">
+      <div class="group">Start here</div>
+      <button role="tab" id="t-overview" aria-controls="overview" data-tab="overview"><span class="n">1</span>Big picture</button>
+      <button role="tab" id="t-projects" aria-controls="projects" data-tab="projects"><span class="n">2</span>The 7 projects</button>
+      <div class="group">Who sees what</div>
+      <button role="tab" id="t-tenants" aria-controls="tenants" data-tab="tenants"><span class="n">3</span>Clubs, branches &amp; databases</button>
+      <button role="tab" id="t-access" aria-controls="access" data-tab="access"><span class="n">4</span>Plans, roles &amp; the 3 locks</button>
+      <button role="tab" id="t-provider" aria-controls="provider" data-tab="provider"><span class="n">5</span>Provider Console</button>
+      <button role="tab" id="t-workstations" aria-controls="workstations" data-tab="workstations"><span class="n">6</span>Workstations &amp; the demo</button>
+      <div class="group">How it runs</div>
+      <button role="tab" id="t-routing" aria-controls="routing" data-tab="routing"><span class="n">7</span>Routing &amp; data flow</button>
+      <button role="tab" id="t-logic" aria-controls="logic" data-tab="logic"><span class="n">8</span>Business logic map</button>
+      <button role="tab" id="t-database" aria-controls="database" data-tab="database"><span class="n">9</span>Database &amp; migrations</button>
+      <div class="group">Reference</div>
+      <button role="tab" id="t-finder" aria-controls="finder" data-tab="finder"><span class="n">10</span>Where to find things</button>
+      <button role="tab" id="t-why" aria-controls="why" data-tab="why"><span class="n">11</span>Why it's built this way</button>
+      <button role="tab" id="t-next" aria-controls="next" data-tab="next"><span class="n">12</span>Lab 3: what's left</button>
+    </nav>
+
+    <main>
+<!-- ================================================================ 1 -->
+<section class="panel" role="tabpanel" id="overview" aria-labelledby="t-overview">
+  <div class="panel-head"><h2>Big picture</h2><p class="sub">One app for every club, one database per branch, one cloud copy per club, and one control panel for you.</p></div>
+
+  <p>Every club installs the <strong>same desktop app</strong> (the CRMS). Each branch PC keeps its <strong>own local database</strong>, so the desk works even when the internet is down. When staff press <strong>Sync to cloud</strong>, the branch sends its new and changed records to that club's <strong>cloud database</strong> through the <strong>NTA API</strong>. You, the provider, run the <strong>Provider Console</strong>. It holds the <strong>Master database</strong>, which lists every club, what plan it pays for, which features each plan unlocks, and the keys each branch uses to identify itself.</p>
+
+  <div class="diagram" role="img" aria-label="Provider side: Provider Console writes the local Master, then Sync Master to cloud copies it to the cloud Master. Club side: the CRMS app saves to its local branch database, Sync to cloud sends rows through NTA.API into the club's cloud database. NTA.API reads keys and licences from the cloud Master.">
+    <div class="cap">The whole system on one page</div>
+    <div class="lane">
+      <div class="lane-title">Your side (provider)</div>
+      <div class="flow">
+        <div class="node b-prov"><b>Provider Console</b><small>NTA.PROVIDER · you sign in as super admin</small></div>
+        <div class="arrow">saves to</div>
+        <div class="node b-db"><b>Master DB, local</b><small>.\NTA_MASTER → NTA_Master</small></div>
+        <div class="arrow">"Sync Master to cloud"</div>
+        <div class="node b-db"><b>Master DB, cloud</b><small>MonsterASP master_nta</small></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-title">Club side (every branch PC)</div>
+      <div class="flow">
+        <div class="node b-desk"><b>CRMS desktop app</b><small>backend · NTA_CRMS.exe</small></div>
+        <div class="arrow">saves to</div>
+        <div class="node b-db"><b>Branch DB, local</b><small>e.g. .\NTA_TENANTA → NTA_TenantA_Main</small></div>
+        <div class="arrow">"Sync to cloud"</div>
+        <div class="node b-api"><b>NTA.API</b><small>checks the branch key, then writes</small></div>
+        <div class="arrow">writes to</div>
+        <div class="node b-db"><b>Club's cloud DB</b><small>e.g. tenanta_nta</small></div>
+      </div>
+    </div>
+    <p style="margin:12px 0 0;font-size:13px;color:var(--muted)">NTA.API also <strong>reads the cloud Master</strong>, to learn whose key it is and what plan that club has (the "licence").</p>
+  </div>
+
+  <h3>The three questions answered at every sign-in</h3>
+  <ol>
+    <li><strong>Which club is this, and what plan does it have?</strong> The app asks Master through the API, and keeps a copy for offline days.</li>
+    <li><strong>Is this the club's Main branch, or another branch?</strong> Some screens (Catalog, Configuration, People, Branch Management) exist only at Main.</li>
+    <li><strong>What is this person's role?</strong> Desk Staff, Manager or Admin. Business Management is for Admins only.</li>
+  </ol>
+  <p>The answers to these three questions are called the <strong>three locks</strong>. Together they decide every tab, button and number a person sees. Tab 4 explains them.</p>
+
+  <h3>What's installed on your PC for development and the demo</h3>
+  <dl class="kv">
+    <dt>Seven projects</dt><dd>one solution: <code>backend/backend.slnx</code> (tab 2)</dd>
+    <dt>Four local SQL servers</dt><dd><code>.\NTA_MASTER</code>, <code>.\NTA_TENANTA</code>, <code>.\NTA_TENANTB</code>, <code>.\NTA_TENANTC</code> (SQL Server 2025 Express, 512 MB each)</dd>
+    <dt>Four cloud databases</dt><dd>MonsterASP: master_nta, tenanta_nta, tenantb_nta, tenantc_nta</dd>
+    <dt>Three demo clubs</dt><dd>Tenant A <em>Hwarang</em> on Basic (₱0), Tenant B <em>Kaizen</em> on Standard (₱999), Tenant C <em>Katma</em> on Premium (₱2,799)</dd>
+    <dt>Start-up scripts</dt><dd><code>run-nta.cmd</code> (builds, starts the API on port 5088 and the CRMS app), <code>run-provider.cmd</code> (Provider Console), <code>set-cloud-secrets.cmd</code>, <code>set-email-secrets.cmd</code>, <code>reset-demo-data.cmd</code></dd>
+    <dt>Secrets</dt><dd>User Secrets id <code>nta-crms-dev</code>; never in the code</dd>
+  </dl>
+</section>
+
+<!-- ================================================================ 2 -->
+<section class="panel" role="tabpanel" id="projects" aria-labelledby="t-projects" hidden>
+  <div class="panel-head"><h2>The 7 projects in Solution Explorer</h2><p class="sub">Each project has one job. They sit in layers: the screens never touch the database directly; they call services, which use the database layer, which follows the rules in Domain.</p></div>
+
+  <div class="diagram" role="img" aria-label="Layer stack: the desktop app and the Provider Console use NTA.APPLICATION, which uses NTA.INFRASTRUCTURE, which uses NTA.DOMAIN. NTA.API uses NTA.INFRASTRUCTURE directly.">
+    <div class="cap">Who uses whom (arrows point down to what a project relies on)</div>
+    <div class="stack">
+      <div class="row"><div class="node b-desk"><b>backend (NTA_CRMS)</b><small>club desktop app</small></div><div class="node b-prov"><b>NTA.PROVIDER</b><small>your admin panel</small></div></div>
+      <div class="down">&darr;</div>
+      <div class="row"><div class="node b-app"><b>NTA.APPLICATION</b><small>services + models: the logic the screens call</small></div><div class="node b-app"><b>NTA.DOCUMENTS</b><small>charts, PDF and Excel; desktop app only</small></div></div>
+      <div class="down">&darr;</div>
+      <div class="row"><div class="node b-infra"><b>NTA.INFRASTRUCTURE</b><small>database contexts, migrations, sync engine</small></div><div class="node b-api"><b>NTA.API</b><small>cloud door; uses Infrastructure directly</small></div></div>
+      <div class="down">&darr;</div>
+      <div class="row"><div class="node b-domain"><b>NTA.DOMAIN</b><small>the rulebook: table shapes, constants, pure rules. Relies on nothing.</small></div></div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card t-domain">
+      <h4><span class="chip c-domain">NTA.DOMAIN</span> The rulebook</h4>
+      <p>What the data looks like and the rules that need no database. Nothing here knows about screens or SQL.</p>
+      <ul>
+        <li><code>Entities/master</code>: Master tables (Company, subscriptions, branches, keys, tiers, features).</li>
+        <li><code>Entities/club</code>: club-wide tables that Main writes (users, plans, belts, templates…).</li>
+        <li><code>Entities/branch</code>: day-to-day tables (athletes, leads, attendance, payments…) and <code>BranchLicense.cs</code>.</li>
+        <li><code>Entities/common/DomainConstants.cs</code>: every status, role, charge type and audit action.</li>
+        <li><code>Licensing/Features.cs</code> (the 22 feature codes) and <code>Entitlements.cs</code> (plan and branch locks).</li>
+        <li><code>Services/OperationalRules.cs</code> and <code>AthleteRules.cs</code>: pricing, change, renewals, check-in verdicts, event fees, divisions, refunds, at-risk and stock rules.</li>
+      </ul>
+    </div>
+    <div class="card t-infra">
+      <h4><span class="chip c-infra">NTA.INFRASTRUCTURE</span> The database layer</h4>
+      <p>Turns the Domain shapes into SQL Server tables and keeps the safety rules on every save.</p>
+      <ul>
+        <li><code>data/BranchDbContext.cs</code>: one branch database (all 31 tables, lengths, indexes, checks).</li>
+        <li><code>data/MasterCrmDbContext.cs</code>: the Master database.</li>
+        <li><code>data/AuditSaveChangesInterceptor.cs</code>: stamps BranchId and timestamps, soft-deletes, enforces the single-writer rule.</li>
+        <li><code>data/CrmsDatabases.cs</code>: hands out short-lived database connections.</li>
+        <li><code>Migrations/Branch</code>, <code>Migrations/Master</code>: schema history.</li>
+        <li><code>sync/SyncEngine.cs</code>: copies changed rows between databases.</li>
+      </ul>
+    </div>
+    <div class="card t-app">
+      <h4><span class="chip c-app">NTA.APPLICATION</span> Services and models</h4>
+      <p>The logic the screens call. Every action a user takes ends up in one of these services, which checks the three locks first.</p>
+      <ul>
+        <li><code>Services/</code>: one service per area (Lead, Trial, Athlete, Attendance, Payment, Refund, Revenue, PromotionTest, Tournament, Retention, Inventory, Report, EmailSending, Catalog…).</li>
+        <li><code>Models/</code>: the middle-men between screens and database (form models, list rows, results).</li>
+        <li><code>Common/UserSession.cs</code>: who is signed in, where, under which licence.</li>
+        <li><code>Licensing/LicenceService.cs</code>, <code>Sync/CloudSyncService.cs</code>, <code>Cloud/CloudApi.cs</code>.</li>
+        <li><code>Seeding/</code> (default catalogs, demo data) and <code>Provider/</code> (Provider Console logic).</li>
+      </ul>
+    </div>
+    <div class="card t-desk">
+      <h4><span class="chip c-desk">backend (NTA_CRMS)</span> The club's desktop app</h4>
+      <p>WinForms screens. Each tab and dialog has a designer file. The code behind a screen only displays data and calls services.</p>
+      <ul>
+        <li><code>LoginForm.cs</code>, <code>MainForm.cs</code> (sidebar, menu routes, locks on the menu).</li>
+        <li><code>Views/&lt;Module&gt;/&lt;Tab&gt;.cs</code>: the tabs inside each module.</li>
+        <li><code>Dialogs/</code>: pop-up forms (Record Payment, Check In, Athlete profile…).</li>
+        <li><code>UI/</code>: <code>UiKit.cs</code> (look and feel), <code>DataTabBase.cs</code>, <code>AppServices.cs</code>.</li>
+        <li><code>Infrastructure/</code>: <code>AppConfig.cs</code>, <code>Workstation.cs</code>, DPAPI key protection.</li>
+      </ul>
+    </div>
+    <div class="card t-api">
+      <h4><span class="chip c-api">NTA.API</span> The cloud door</h4>
+      <p>A small web service. The desktop app never connects to a cloud database itself; it always goes through here.</p>
+      <ul>
+        <li><code>Controllers/LicenceController.cs</code>: <code>GET api/licence</code>.</li>
+        <li><code>Controllers/SyncController.cs</code>: <code>POST api/sync/push</code>.</li>
+        <li><code>Controllers/EmailController.cs</code>: <code>POST api/email/send</code>; the mail password lives only here.</li>
+        <li><code>BranchKeyAuthenticator.cs</code>: turns the <code>X-Sync-Key</code> header into "club X, branch Y".</li>
+        <li><code>Program.cs</code>: reads the cloud Master; cloud passwords live only in its configuration.</li>
+      </ul>
+    </div>
+    <div class="card t-app">
+      <h4><span class="chip c-app">NTA.DOCUMENTS</span> Charts and exports</h4>
+      <p>Draws the Reports graphs and writes the PDF and Excel files. Only the desktop app uses it.</p>
+      <ul>
+        <li><code>ChartRenderer.cs</code>: the graphs (ScottPlot).</li>
+        <li><code>Exports.cs</code>: tournament roster, promotion test list and report, to PDF (MigraDoc) and Excel (ClosedXML).</li>
+      </ul>
+    </div>
+    <div class="card t-prov">
+      <h4><span class="chip c-prov">NTA.PROVIDER</span> Your admin panel</h4>
+      <p>Where you onboard clubs, set plans and prices, switch features per plan, issue branch keys and update cloud schemas.</p>
+      <ul>
+        <li><code>ProviderMainForm.cs</code>: Library and Tenants pages, Sync Master to cloud.</li>
+        <li><code>Views/LibraryView.cs</code>, <code>Views/TenantsView.cs</code>.</li>
+        <li><code>Dialogs/</code>: New tenant, Change plan, Add branch, Key issued.</li>
+        <li>Its logic is in <span class="chip c-app">NTA.APPLICATION</span> <code>Provider/</code>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tip"><p><strong>Rule of thumb:</strong> if it's a <em>rule</em>, look in Domain. If it's an <em>action</em> (save, check in, pay), look in Application/Services. If it's about <em>tables or sync</em>, look in Infrastructure. If it's about <em>what's on screen</em>, look in backend or Provider.</p></div>
+</section>
+
+<!-- ================================================================ 3 -->
+<section class="panel" role="tabpanel" id="tenants" aria-labelledby="t-tenants" hidden>
+  <div class="panel-head"><h2>Clubs, branches &amp; databases</h2><p class="sub">"Multi-tenant" means many clubs use the same software, each with its own data. Here is how the data is split and kept safe.</p></div>
+
+  <h3>Words used in this system</h3>
+  <dl class="kv">
+    <dt>Tenant (club)</dt><dd>A customer of yours: a taekwondo club. Stored in Master as a <em>Company</em>.</dd>
+    <dt>Branch</dt><dd>One location of a club. The first branch is always the <strong>Main</strong> branch, and that never changes.</dd>
+    <dt>Branch database</dt><dd>Each branch has exactly one database, on its own PC. Every branch database has the same 31 tables, whatever the plan.</dd>
+    <dt>Club cloud database</dt><dd>One per club. It holds the records of all of that club's branches, told apart by <code>BranchId</code>.</dd>
+    <dt>Master database</dt><dd>Yours. It lists clubs, subscriptions, branches, keys, plans and features. A local copy and a cloud copy.</dd>
+  </dl>
+
+  <h3>Two kinds of tables inside every branch database</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Kind</th><th>Tables</th><th>Who may write them</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Club-wide</strong> (12)</td><td>Users, Branches, MembershipPlans, Promos, ChargeFees, BeltRanks, AgeCategories, WeightCategories, InquiryReasonTypes, RiskRuleConfigs, EmailTemplateConfigs, TenantAuditLogs</td><td>Only the <strong>Main</strong> branch. Other branches keep read-only copies, so every branch uses the same prices, belts and staff list.</td></tr>
+      <tr><td><strong>Day-to-day</strong> (18)</td><td>Leads, TrialSessions, EmailLogs, Athletes, AttendanceRecords, Charges, Payments, Refunds, FeedbackComplaints, AuditLogs, PromotionTestEvents, PromotionTestParticipants, BeltPromotionRecords, TournamentEvents, TournamentRosters, RetentionFlags, EquipmentItems, EquipmentMovements</td><td>Only the branch that <strong>owns</strong> the row. Each row carries a <code>BranchId</code>, stamped automatically when it is first saved.</td></tr>
+      <tr><td><strong>This PC only</strong> (1)</td><td>BranchLicenses</td><td>Never synced. Holds the branch's identity, the cached licence and its key (encrypted for this Windows account).</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The single-writer rule</h3>
+  <p>Each row has exactly one place that may change it. Main changes prices; Branch 2 changes Branch 2's attendance. Because no two places ever edit the same row, syncing never has to merge conflicting edits. The rule is checked twice:</p>
+  <ol>
+    <li><strong>On every save</strong>, by the save interceptor in <span class="chip c-infra">NTA.INFRASTRUCTURE</span> <code>data/AuditSaveChangesInterceptor.cs</code>.</li>
+    <li><strong>In the cloud</strong>, by the API. It works out the branch from the key, never from what the request claims (<code>sync/SyncEngine.cs</code>, method <code>Apply</code>).</li>
+  </ol>
+  <p>Markers in <code>Entities/common/ISyncable.cs</code> say which kind each table is: <code>IMainOwned</code> (club-wide) or <code>IBranchOwned</code> (day-to-day).</p>
+
+  <h3>How a branch backs up (Sync to cloud)</h3>
+  <ul>
+    <li>Sync is a <strong>button</strong>. There are no timers and no background polling.</li>
+    <li>A row needs sending when it was never synced, or was changed after its last sync (<code>SyncedAt</code> vs <code>UpdatedAt</code>).</li>
+    <li>Deleting is a flag (<code>IsDeleted</code>), so a deletion can travel to the cloud like any edit.</li>
+    <li>Parents are sent before children (athletes before their payments), so links never break.</li>
+    <li>A row edited while a sync is running stays pending and goes up next time. Nothing is lost when offline.</li>
+    <li>Main sends club-wide tables plus its own records. Other branches send only their own records. Receiving Main's club-wide data at another branch is part of Lab 3.</li>
+  </ul>
+
+  <h3>The three demo clubs</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Club</th><th>Plan</th><th>Main branch name</th><th>Local server · database</th><th>Cloud database</th></tr></thead>
+    <tbody>
+      <tr><td>TENANT-A · Hwarang</td><td>Basic</td><td>Main Branch</td><td><code>.\NTA_TENANTA</code> · NTA_TenantA_Main</td><td>tenanta_nta</td></tr>
+      <tr><td>TENANT-B · Kaizen</td><td>Standard</td><td>Kiazen TKD Main</td><td><code>.\NTA_TENANTB</code> · NTA_TenantB_Main</td><td>tenantb_nta</td></tr>
+      <tr><td>TENANT-C · Katma</td><td>Premium</td><td>RCG Katma Main</td><td><code>.\NTA_TENANTC</code> · NTA_TenantC_Main</td><td>tenantc_nta</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tenant C will also get "Branch 2" for Lab 3, as a second database on the <code>.\NTA_TENANTC</code> server.</p>
+</section>
+
+<!-- ================================================================ 4 -->
+<section class="panel" role="tabpanel" id="access" aria-labelledby="t-access" hidden>
+  <div class="panel-head"><h2>Plans, roles &amp; the three locks</h2><p class="sub">Every tab in the app is a "feature" with a code. Three checks decide whether a person sees it and whether they can change anything in it.</p></div>
+
+  <div class="diagram" role="img" aria-label="A feature passes lock 1 (does the plan include it), lock 2 (is it allowed at this branch), and lock 3 (does the role allow it). The result is usable, view only, hidden or locked.">
+    <div class="cap">Every tab, every button, every save</div>
+    <div class="flow">
+      <div class="node b-domain"><b>Feature</b><small>e.g. PAY.Payments, DEV.PromotionTests</small></div>
+      <div class="arrow">lock 1</div>
+      <div class="node b-prov"><b>Plan (tier)</b><small>Does the club's plan include it? Set in the Provider's Library.</small></div>
+      <div class="arrow">lock 2</div>
+      <div class="node b-desk"><b>Branch type</b><small>Main-only features are hidden at other branches.</small></div>
+      <div class="arrow">lock 3</div>
+      <div class="node b-app"><b>Role</b><small>Desk Staff &lt; Manager &lt; Admin.</small></div>
+      <div class="arrow">gives</div>
+      <div class="node"><b>What the person gets</b><small>Full · view only · hidden · locked</small></div>
+    </div>
+  </div>
+
+  <h3>Lock 1: the plan (tier)</h3>
+  <ul>
+    <li>There are 22 feature codes, one per tab, listed in <span class="chip c-domain">NTA.DOMAIN</span> <code>Licensing/Features.cs</code> with each one's default lowest plan.</li>
+    <li>Master's Library decides the real switches per plan (tables TierDefinitions, Features, TierFeatures). You change them in the Provider Console.</li>
+    <li>At sign-in the club's licence (plan, paid-until date, unlocked features) is fetched and cached in <code>BranchLicenses</code>, so the same rules apply offline.</li>
+    <li><strong>Downgrade, not shutdown:</strong> after the paid-until date there are 14 days of grace with everything working. After that the club falls back to Basic: paid tabs become view-only and no data is ever deleted. A suspended club is view-only.</li>
+    <li>Basic ⊂ Standard ⊂ Premium. Basic covers the data-collection modules, Athlete Records, the dashboard, Business Management and Revenue. Standard adds promotion tests, tournaments, at-risk and retention, inventory and Reports. Premium adds Branch Management and consolidated reports.</li>
+  </ul>
+
+  <h3>Lock 2: Main branch or not</h3>
+  <p>Catalog, Configuration, People, Branch Management and Branch Consolidation are Main-only: only Main writes club-wide data. The flag is <code>MainOnly</code> on each feature.</p>
+
+  <h3>Lock 3: role (RBAC)</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Role</th><th>Typical rights (examples, enforced in the services)</th></tr></thead>
+    <tbody>
+      <tr><td>Desk Staff</td><td>Leads, trials, registration, check-ins, record payments, log feedback, ask for an override.</td></tr>
+      <tr><td>Manager</td><td>Everything Desk Staff can do, plus edit existing athlete records and (from Standard) run promotion tests, tournaments, at-risk follow-ups and inventory.</td></tr>
+      <tr><td>Admin</td><td>Everything, plus: all of Business Management (Operations, Revenue, Catalog, Configuration, People, Audit Logs), approving or rejecting overrides, voiding payments and charges, refunds and membership cancellations, waiving an event fee, correcting a test result or a belt, reopening a submitted roster, resolving complaints, Reports, and the dashboard's money cards.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Roles stack: Admin includes Manager, and Manager includes Desk Staff (<code>UserRoles.Rank</code> in <code>DomainConstants.cs</code>).</p>
+
+  <h3>How the three locks become what's on screen</h3>
+  <ol class="steps">
+    <li><strong>The menu.</strong> <span class="chip c-desk">backend</span> <code>MainForm.cs</code> lists every module and its tabs, each tab with a feature code and an optional minimum role. A module the plan doesn't include shows as <em>locked</em>; one blocked by branch or role is <em>hidden</em>.</li>
+    <li><strong>The tabs.</strong> <code>Views/ModuleView.cs</code> shows only the tabs this person may see. A tab that isn't built yet shows "coming soon".</li>
+    <li><strong>The buttons and numbers.</strong> Each service checks again before reading or writing (<span class="chip c-app">NTA.APPLICATION</span> <code>Services/ServiceBase.cs</code>: <code>CanRead</code>, <code>DenyWrite</code>, <code>Deny(role)</code>, <code>CanReadAsManager</code>, <code>CanReadAsAdmin</code>). Even if a screen showed a button by mistake, the save would still be refused.</li>
+  </ol>
+  <div class="note"><p><strong>Example.</strong> A Manager signs in at Tenant B (Standard, Main). Business Management and Reports are hidden (role). Promotion Tests appears (the plan includes it and Managers may open it; Desk Staff would not see it). Revenue cards don't appear on the dashboard (Admins only). If the subscription had lapsed 20 days ago, Promotion Tests would still open, but view-only.</p></div>
+  <p>Where it lives: <code>Licensing/Entitlements.cs</code> (locks 1 and 2, answers Full / ReadOnly / None) and <code>Common/UserSession.cs</code> (<code>CanRead</code>, <code>CanWrite</code>, <code>HasAtLeast</code>).</p>
+</section>
+
+<!-- ================================================================ 5 -->
+<section class="panel" role="tabpanel" id="provider" aria-labelledby="t-provider" hidden>
+  <div class="panel-head"><h2>Provider Console (the admin panel)</h2><p class="sub">Your control room for licensing. It doesn't install anything at a club; it decides what each club's copy of the app is allowed to do.</p></div>
+
+  <h3>Library page: plans and features</h3>
+  <ul>
+    <li>The three plans with their monthly price and branch limit (Basic ₱0 · 1 branch, Standard ₱999 · 1 branch, Premium ₱2,799 · branch limit set by you).</li>
+    <li>A switch for every feature on every plan. Turning one on or off is how a plan's contents change, with no code change and no database change.</li>
+    <li>At start-up the console adds any new feature from <code>Features.cs</code> (insert-if-missing). Your switches are never overwritten.</li>
+  </ul>
+
+  <h3>Tenants page: clubs and branches</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Button</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>New tenant…</td><td>Creates the club, its Main branch, its subscription and its cloud database link (the name of the secret that holds that database's password).</td></tr>
+      <tr><td>Change plan / renew…</td><td>Starts a new subscription period on a plan. A downgrade is refused if the club has more active branches than the new plan allows.</td></tr>
+      <tr><td>Suspend</td><td>Every copy of that club's app turns view-only at the next sign-in. Backups are still accepted.</td></tr>
+      <tr><td>Add branch… / Deactivate branch</td><td>Registers or switches off a branch in Master.</td></tr>
+      <tr><td>Issue new key… / Revoke key</td><td>A branch key is shown <strong>once</strong>. It acts as the activation key, the sync key and the licence key. Issuing a new one revokes the old one. Master stores only a fingerprint (SHA-256) of it.</td></tr>
+      <tr><td>Apply cloud schema</td><td>Brings the club's cloud database up to the newest table design (migrations). Needed after an app update that changes tables.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How a change you make reaches a club</h3>
+  <div class="diagram" role="img" aria-label="You change a plan in the Provider Console, press Sync Master to cloud, the club's app asks GET api/licence at its next online sign-in, saves the licence locally, and the menu and locks follow it.">
+    <div class="flow">
+      <div class="node b-prov"><b>You change a switch, plan or status</b><small>saved in the local Master</small></div>
+      <div class="arrow">"Sync Master to cloud"</div>
+      <div class="node b-db"><b>Cloud Master updated</b></div>
+      <div class="arrow">next online sign-in</div>
+      <div class="node b-api"><b>GET api/licence</b><small>plan, paid-until, features</small></div>
+      <div class="arrow">cached</div>
+      <div class="node b-desk"><b>Club's app follows it</b><small>menus, tabs, read-only, offline too</small></div>
+    </div>
+  </div>
+  <p>The console signs you in as a <strong>super admin</strong>. These accounts live only in your local Master and are never synced.</p>
+  <p>Files: <span class="chip c-prov">NTA.PROVIDER</span> (screens), and the logic in <span class="chip c-app">NTA.APPLICATION</span> <code>Provider/TenantAdminService.cs</code>, <code>LibraryService.cs</code>, <code>MasterSeeder.cs</code>, <code>MasterSyncService.cs</code>, <code>ProviderAuthService.cs</code>.</p>
+</section>
+
+<!-- ================================================================ 6 -->
+<section class="panel" role="tabpanel" id="workstations" aria-labelledby="t-workstations" hidden>
+  <div class="panel-head"><h2>Workstations &amp; the one-laptop demo</h2><p class="sub">In real life every club has its own PCs. The workstation switcher lets one laptop play all of them.</p></div>
+
+  <p>A <strong>workstation</strong> is "this PC's branch database". A real club PC has exactly one. The demo laptop has several, listed in User Secrets as <code>Workstations:0</code>, <code>Workstations:1</code>, <code>Workstations:2</code>, each with a <em>Name</em> and a <em>ConnectionString</em>. When there is more than one, the sign-in screen shows a <strong>Workstation</strong> dropdown.</p>
+
+  <div class="tablebox"><table>
+    <thead><tr><th>Each workstation has its own…</th><th>…so it behaves like</th></tr></thead>
+    <tbody>
+      <tr><td>SQL Server instance and database (e.g. <code>.\NTA_TENANTB</code> → NTA_TenantB_Main)</td><td>a separate PC at a separate club</td></tr>
+      <tr><td>activation and branch key (in its own <code>BranchLicenses</code> row)</td><td>a separately licensed install</td></tr>
+      <tr><td>cached licence (plan, Main or not)</td><td>a club on its own plan: Tenant A shows Basic screens, Tenant C shows Premium</td></tr>
+      <tr><td>staff accounts (each club's own Users table)</td><td>different people at a different club</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>What happens when you pick a workstation</h3>
+  <ol class="steps">
+    <li>In the background, while the sign-in screen is open: the app creates or updates that database (migrations), reads its identity and licence, tops up the default catalogs at Main, and on the demo laptop fills an empty database with demo data.</li>
+    <li>Sign-in: the app asks Master for the current licence (waiting briefly; offline uses the cached one), then checks the email and password against that branch's own Users table.</li>
+    <li>The main window opens with the menu that licence, branch and role allow.</li>
+  </ol>
+  <div class="tip"><p><strong>Why this matters for grading:</strong> you can show one club on Basic and another on Premium, change a plan in the Provider Console, sync Master, sign in again and watch the screens change, all on one laptop. In the real world that would take one laptop per club.</p></div>
+  <p>Files: <span class="chip c-desk">backend</span> <code>Infrastructure/AppConfig.cs</code> (reads the profiles), <code>Infrastructure/Workstation.cs</code> (start-up steps), <code>LoginForm.cs</code> (the dropdown), <code>Program.cs</code>. Secrets file: <code>%APPDATA%\Microsoft\UserSecrets\nta-crms-dev\secrets.json</code>, set with <code>set-cloud-secrets.cmd</code>.</p>
+  <div class="note"><p>For Lab 3, a fourth profile, "Tenant C - Branch 2", will point to a second database on the <code>.\NTA_TENANTC</code> server.</p></div>
+</section>
+
+<!-- ================================================================ 7 -->
+<section class="panel" role="tabpanel" id="routing" aria-labelledby="t-routing" hidden>
+  <div class="panel-head"><h2>Routing &amp; data flow</h2><p class="sub">How a click becomes a saved row, how the menu finds its screens, and how sign-in and sync travel.</p></div>
+
+  <h3>A. From a click to the database (every screen works this way)</h3>
+  <div class="diagram" role="img" aria-label="A tab calls a service through AppServices, the service checks the locks and opens a short-lived database context, the interceptor stamps and guards the save, and the result returns as a model to the screen.">
+    <div class="flow">
+      <div class="node b-desk"><b>Tab or dialog</b><small>Views/… or Dialogs/…</small></div>
+      <div class="arrow">calls</div>
+      <div class="node b-desk"><b>AppServices</b><small>UI/AppServices.cs, one of each service</small></div>
+      <div class="arrow">runs</div>
+      <div class="node b-app"><b>Service method</b><small>checks the locks, validates, computes</small></div>
+      <div class="arrow">saves via</div>
+      <div class="node b-infra"><b>BranchDbContext</b><small>+ the save interceptor</small></div>
+      <div class="arrow">writes</div>
+      <div class="node b-db"><b>Local SQL</b></div>
+    </div>
+    <p style="margin:12px 0 0;font-size:13px;color:var(--muted)">On the way back the service returns a <strong>model</strong>: a list of rows for a grid, or an <code>OperationResult</code> that says OK or lists the errors to show. Lists load in the background, so a slow query never freezes the window (<code>UI/DataTabBase.cs</code>).</p>
+  </div>
+
+  <h3>B. Menu routing inside the app</h3>
+  <ol>
+    <li><code>MainForm.cs</code> holds a table of <strong>routes</strong>: each sidebar button maps to a module title and its tabs. Each tab has a caption, a feature code, a "create this screen" step and an optional minimum role.</li>
+    <li>Clicking a sidebar button opens that module (<code>Views/ModuleView.cs</code>) with the tabs this person may see.</li>
+    <li>Selecting a tab fills its filters once, then reloads its data every time it's shown.</li>
+    <li>Dashboard cards jump to a module by feature code (<code>OpenFeature</code>), e.g. "Unpaid balances" opens Payments.</li>
+  </ol>
+
+  <h3>C. Sign-in</h3>
+  <div class="diagram"><div class="flow">
+    <div class="node b-desk"><b>LoginForm</b><small>pick workstation, email, password</small></div>
+    <div class="arrow">online?</div>
+    <div class="node b-api"><b>GET api/licence</b><small>else: cached licence</small></div>
+    <div class="arrow">then</div>
+    <div class="node b-app"><b>AuthService</b><small>password check (PBKDF2) in local Users</small></div>
+    <div class="arrow">builds</div>
+    <div class="node b-app"><b>UserSession</b><small>person + branch + licence</small></div>
+    <div class="arrow">opens</div>
+    <div class="node b-desk"><b>MainForm</b></div>
+  </div></div>
+
+  <h3>D. Sync to cloud</h3>
+  <div class="diagram"><div class="flow">
+    <div class="node b-desk"><b>Sync button</b><small>UI/SyncCoordinator.cs</small></div>
+    <div class="arrow"></div>
+    <div class="node b-app"><b>CloudSyncService</b><small>collects pending rows per table</small></div>
+    <div class="arrow">X-Sync-Key</div>
+    <div class="node b-api"><b>POST api/sync/push</b><small>key → club + branch</small></div>
+    <div class="arrow">checks</div>
+    <div class="node b-api"><b>Cloud schema up to date?</b><small>if not: "Apply cloud schema" message, nothing lost</small></div>
+    <div class="arrow">applies</div>
+    <div class="node b-infra"><b>SyncEngine.Apply</b><small>single-writer checks, newest edit wins</small></div>
+    <div class="arrow">then</div>
+    <div class="node b-app"><b>Marked as synced</b><small>back on the PC</small></div>
+  </div></div>
+
+  <h3>E. The API's routes</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Route</th><th>Who calls it</th><th>What it answers</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET api/licence</code></td><td>The app at activation and every online sign-in</td><td>Club, branch, Main or not, plan, paid-until date, the plan's features and the Basic fallback set, branch limit, suspended or not.</td></tr>
+      <tr><td><code>POST api/sync/push</code></td><td>The Sync button, one table at a time</td><td>Saves the rows into the club's cloud database, or refuses with a reason staff can read.</td></tr>
+      <tr><td><code>POST api/email/send</code></td><td>The Send button, one approved email at a time</td><td>Sends it (or writes a test file), never twice, at most the daily limit per club. With no safe setting it refuses: every email goes to one test inbox, or nothing is sent.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The Provider Console does <strong>not</strong> use the API. It is the owner of Master and writes the cloud Master directly.</p>
+</section>
+
+<!-- ================================================================ 8 -->
+<section class="panel" role="tabpanel" id="logic" aria-labelledby="t-logic" hidden>
+  <div class="panel-head"><h2>Business logic map</h2><p class="sub">Where each rule of the club's daily work lives. Services are in NTA.APPLICATION/Services; pure rules are in NTA.DOMAIN/Services/OperationalRules.cs or AthleteRules.cs.</p></div>
+
+  <div class="tablebox"><table>
+    <thead><tr><th>What happens</th><th>Service (the action)</th><th>Rule helpers</th><th>Screens</th></tr></thead>
+    <tbody>
+      <tr><td>Leads, follow-ups, lost reasons</td><td><code>LeadService</code></td><td>LeadRules</td><td>Leads tab, LeadEditForm</td></tr>
+      <tr><td>Free trial booking, outcome, no-show</td><td><code>TrialService</code></td><td>trial overdue rule</td><td>Trial Bookings tab</td></tr>
+      <tr><td>Lead → athlete conversion (with the first payment)</td><td><code>LeadService.ConvertToAthlete</code> + <code>RegistrationPayment</code> (in AthleteService.cs)</td><td>AthleteRules</td><td>Leads tab → AthleteEditForm</td></tr>
+      <tr><td>Registration: age and weight category, guardian for minors, expiry</td><td><code>AthleteService.Register</code>, <code>AthleteFormMapper</code></td><td>AthleteRules, MembershipRules</td><td>Registration tab, AthleteEditForm</td></tr>
+      <tr><td>Payment: amount due, discount, change, no partial payments</td><td><code>PaymentService.RecordPayment</code></td><td>PricingRules, PaymentRules (ComputeChange, IsFullySettled)</td><td>Payments tab, RecordPaymentForm</td></tr>
+      <tr><td>Renewal on any plan, stacked on an active membership</td><td><code>PaymentService.RecordPayment</code></td><td>MembershipRules.RenewalPeriod</td><td>RecordPaymentForm</td></tr>
+      <tr><td>Void a payment or a charge (Admin), with the previous period restored</td><td><code>PaymentService.VoidPayment / VoidCharge</code></td><td>ChargeRules</td><td>Payments tab</td></tr>
+      <tr><td>Check-in allowed or denied, once a day</td><td><code>AttendanceService.CheckIn / Preview</code></td><td>CheckInRules.Evaluate</td><td>Attendance tab, CheckInForm</td></tr>
+      <tr><td>Override: request (anyone), approve or reject (Admin)</td><td><code>AttendanceService.RequestOverride / ReviewOverride</code></td><td>CheckInRules.DisplayStatus</td><td>CheckInForm, Operations tab, OverrideReviewForm</td></tr>
+      <tr><td>Automatic email drafts (15 kinds; one draft per reason, ever)</td><td><code>EmailAutomationService</code>, <code>EmailTemplates</code>, <code>ConfigurationService</code></td><td>trigger kinds, placeholders, <code>EmailLog.SourceKey</code></td><td>Configuration tab, AutomaticEmailForm</td></tr>
+      <tr><td>Reviewing drafts, then sending them for real</td><td><code>EmailQueueService</code>, <code>EmailSendingService</code></td><td>API <code>EmailSettings</code> (fails closed)</td><td>Emails tab, EmailReviewForm</td></tr>
+      <tr><td>Promotion tests: enlist many, collect fees, record all results, next belt</td><td><code>PromotionTestService</code>, <code>SessionCounter</code></td><td>AthleteRules.NextBelt, EventRules</td><td>Promotion Tests tab, EventForm, AddAthletesForm, RecordResultsForm</td></tr>
+      <tr><td>Tournament rosters: enlist many, derived divisions, submit, export</td><td><code>TournamentService</code></td><td>DivisionRules</td><td>Tournament Rosters tab, EventForm, AddAthletesForm</td></tr>
+      <tr><td>Event fees: one charge per entry, paid one by one or many at once</td><td><code>EventFees</code>, <code>PaymentService.CollectFees</code></td><td>EventRules.FeeState, IsRefundable</td><td>both event tabs, CollectFeesForm, Payments tab</td></tr>
+      <tr><td>Refunds and membership cancellations (Admin)</td><td><code>RefundService</code></td><td>RefundRules</td><td>event tabs, Payments tab, athlete profile, CancelMembershipForm</td></tr>
+      <tr><td>At-risk athletes: flagged, followed up, closed by themselves</td><td><code>RetentionService</code></td><td>RetentionRules + Catalog → At-risk rules</td><td>At-Risk &amp; Retention tab</td></tr>
+      <tr><td>Inventory: stock is the sum of its movements</td><td><code>InventoryService</code></td><td>StockRules</td><td>Inventory tab</td></tr>
+      <tr><td>Reports: KPIs, six graphs, PDF and Excel</td><td><code>ReportService</code></td><td><span class="chip c-app">NTA.DOCUMENTS</span></td><td>Reports</td></tr>
+      <tr><td>Feedback and complaints</td><td><code>FeedbackService</code></td><td>—</td><td>Feedback tab, LogFeedbackForm, ResolveFeedbackForm</td></tr>
+      <tr><td>Dashboard cards and recent check-ins</td><td><code>DashboardService</code></td><td>—</td><td>Dashboard</td></tr>
+      <tr><td>Revenue: collected, discounts, voids, price changes, unpaid</td><td><code>RevenueService</code></td><td>—</td><td>Business Management → Revenue</td></tr>
+      <tr><td>Athlete records and profile</td><td><code>AthleteRecordService</code></td><td>—</td><td>Athlete Records tab, AthleteProfileForm</td></tr>
+      <tr><td>Catalog (plans, promos, fees, belts with competition level, categories, inquiry reasons, at-risk rules)</td><td><code>CatalogService</code></td><td>no overlapping ranges</td><td>Catalog tab, CatalogItemForm</td></tr>
+      <tr><td>Staff accounts</td><td><code>PeopleService</code></td><td>last-Admin protection</td><td>People tab, StaffEditForm, PasswordResetForm</td></tr>
+      <tr><td>Admin work queue</td><td><code>OperationsService</code></td><td>—</td><td>Operations tab</td></tr>
+      <tr><td>Audit trail</td><td><code>ServiceBase.Audit / ClubAudit</code>, <code>AuditLogService</code></td><td>written in the same save as the change</td><td>Audit Logs tab</td></tr>
+      <tr><td>Sign-in, activation, licence</td><td><code>AuthService</code>, <code>LicenceService</code></td><td>Entitlements</td><td>LoginForm, ActivationForm</td></tr>
+      <tr><td>Default catalogs, demo data</td><td><code>Seeding/ClubCatalogSeeder</code>, <code>Seeding/DemoDataSeeder</code></td><td>demo data goes through the real services</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tip"><p>Words shown to people (status names, action names, email names) come from one place: <span class="chip c-app">NTA.APPLICATION</span> <code>Common/ListOption.cs</code> (the <code>Labels</code> class).</p></div>
+</section>
+
+<!-- ================================================================ 9 -->
+<section class="panel" role="tabpanel" id="database" aria-labelledby="t-database" hidden>
+  <div class="panel-head"><h2>Database &amp; migrations</h2><p class="sub">Two table designs, Branch and Master. The app keeps every database up to date by itself; cloud databases get the same changes from the Provider Console.</p></div>
+
+  <h3>The two designs</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Design</th><th>Used by</th><th>Tables</th><th>Defined in</th></tr></thead>
+    <tbody>
+      <tr><td>Branch</td><td>every branch database (local) and every club cloud database</td><td>12 club-wide + 18 day-to-day + BranchLicenses (local only). Drawn in <code>docs/ERD_v6.md</code>.</td><td><code>BranchDbContext.cs</code></td></tr>
+      <tr><td>Master</td><td>local Master and cloud Master</td><td>Companies, CompanyDatabases, CompanySubscriptions, BranchDirectories, CompanySyncCredentials, SystemLogs, TierDefinitions, Features, TierFeatures (+ super-admin accounts, local only)</td><td><code>MasterCrmDbContext.cs</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Every synced table also has <code>CreatedAt</code>, <code>UpdatedAt</code>, <code>IsDeleted</code> and <code>SyncedAt</code>, and day-to-day tables have <code>BranchId</code>. These are filled in automatically; no screen ever types them.</p>
+
+  <h3>Migrations so far</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>Migration</th><th>What changed</th></tr></thead>
+    <tbody>
+      <tr><td><code>InitialBranch</code> / <code>InitialMaster</code></td><td>The v2 starting point.</td></tr>
+      <tr><td><code>AddEmailTemplateText</code></td><td>Email subject and message stored per template.</td></tr>
+      <tr><td><code>OverrideRequestsAndEmailAutomation</code></td><td>Override request and review on check-ins; automatic emails with their own triggers.</td></tr>
+      <tr><td><code>RevenueTracking</code></td><td>Each charge remembers its plan and the catalog price; payments indexed by date.</td></tr>
+      <tr><td><code>Lab2StandardTier</code></td><td>Promotion tests, refunds, tournament divisions and snapshots, competition levels, gender on weight classes, email sending, at-risk episodes, inventory switches.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How a table change ships</h3>
+  <ol class="steps">
+    <li>Change the entity in <span class="chip c-domain">NTA.DOMAIN</span> <code>Entities/…</code> and its settings in <code>BranchDbContext.cs</code>.</li>
+    <li>In <code>NTA.INFRASTRUCTURE</code> run <code>dotnet ef migrations add &lt;Name&gt; --context BranchDbContext --output-dir Migrations/Branch</code>.</li>
+    <li><strong>Local databases</strong> update themselves the next time their workstation opens.</li>
+    <li><strong>Cloud databases</strong>: Provider Console → Tenants → pick the club → <em>Apply cloud schema</em>.</li>
+    <li>Until step 4, the API politely refuses that club's sync with instructions. Every change stays saved on the PC.</li>
+  </ol>
+  <div class="note"><p>When a migration fills in data for existing rows (a "backfill"), it runs the same way on the local and the cloud copy, so both stay identical without a re-sync.</p></div>
+  <p>In SSMS: <strong>Registered Servers → LocalDB / CloudDB</strong>. Always start a query with <code>USE NTA_TenantA_Main;</code> (or B/C) so it doesn't run against <code>master</code>.</p>
+</section>
+
+<!-- ================================================================ 10 -->
+<section class="panel" role="tabpanel" id="finder" aria-labelledby="t-finder" hidden>
+  <div class="panel-head"><h2>Where to find things</h2><p class="sub">"I want to…" and the folder or file to open. Paths start at <code>C:\Users\63960\source\repos\</code>.</p></div>
+
+  <div class="tablebox"><table>
+    <thead><tr><th>I want to…</th><th>Open</th></tr></thead>
+    <tbody>
+      <tr><td>see a screen in the drag-and-drop designer</td><td>Tabs: <code>backend/Views/&lt;Module&gt;/&lt;Tab&gt;.cs</code>. Pop-ups: <code>backend/Dialogs/&lt;Name&gt;Form.cs</code>. Provider: <code>NTA.PROVIDER/Views</code>, <code>NTA.PROVIDER/Dialogs</code>. Double-click the .cs in Solution Explorer or press <strong>Shift+F7</strong>. The layout itself is in the matching <code>.Designer.cs</code>.</td></tr>
+      <tr><td>change what a screen does when clicked</td><td>The screen's <code>.cs</code> (not the .Designer.cs), then the service method it calls.</td></tr>
+      <tr><td>change colours, buttons, grid style</td><td><code>backend/UI/UiKit.cs</code></td></tr>
+      <tr><td>add or move a menu item or tab</td><td><code>backend/MainForm.cs</code> (the routes table)</td></tr>
+      <tr><td>find the models between UI and database</td><td><code>NTA.APPLICATION/Models/</code>: LeadModels, AthleteModels, PaymentFeedbackModels, BusinessModels, EventModels, Lab2Models</td></tr>
+      <tr><td>find business logic</td><td><code>NTA.APPLICATION/Services/</code> and <code>NTA.DOMAIN/Services/</code> (tab 8)</td></tr>
+      <tr><td>see a table's columns</td><td><code>NTA.DOMAIN/Entities/</code>; lengths, indexes and checks in <code>NTA.INFRASTRUCTURE/data/BranchDbContext.cs</code></td></tr>
+      <tr><td>see status names, roles, charge types</td><td><code>NTA.DOMAIN/Entities/common/DomainConstants.cs</code></td></tr>
+      <tr><td>see feature codes and plan defaults</td><td><code>NTA.DOMAIN/Licensing/Features.cs</code></td></tr>
+      <tr><td>see the plan and lapse rules</td><td><code>NTA.DOMAIN/Licensing/Entitlements.cs</code></td></tr>
+      <tr><td>see migrations</td><td><code>NTA.INFRASTRUCTURE/Migrations/Branch</code> and <code>/Master</code></td></tr>
+      <tr><td>see how sync copies rows</td><td><code>NTA.INFRASTRUCTURE/sync/SyncEngine.cs</code>; client: <code>NTA.APPLICATION/Sync/CloudSyncService.cs</code>; server: <code>NTA.API/Controllers/SyncController.cs</code></td></tr>
+      <tr><td>see API connections</td><td><code>NTA.APPLICATION/Cloud/CloudApi.cs</code> (the app's only door) and <code>NTA.API/</code></td></tr>
+      <tr><td>change connection strings or keys</td><td>User Secrets <code>nta-crms-dev</code> (Visual Studio: right-click the project → Manage User Secrets), or <code>set-cloud-secrets.cmd</code>. <code>appsettings.json</code> holds no secrets.</td></tr>
+      <tr><td>start everything</td><td><code>run-nta.cmd</code> (API + app), <code>run-provider.cmd</code></td></tr>
+      <tr><td>use helper tools</td><td><code>tools/</code>: <code>set-cloud-secrets.ps1</code>, <code>set-email-secrets.ps1</code>, <code>reset-demo-data.ps1</code>, <code>fix-sql-memory.cmd</code>, <code>clean-demo-data.ps1</code> (backups in <code>tools/backups</code>)</td></tr>
+      <tr><td>read the plans and guides</td><td><code>docs/</code>: Implementation_Plan_v2.md, Setup_Guide_v2.html, Lab2_Guide.html, ERD_v6.md, this guide, HANDOVER.md</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Recipe: adding a new screen (the pattern for Lab 3)</h3>
+  <ol class="steps">
+    <li><strong>Feature code</strong> (if it's a new tab): add it to <code>Features.cs</code> with its module, lowest plan and Main-only flag. The Provider Console adds it to the Library at start-up; then press Sync Master to cloud.</li>
+    <li><strong>Table</strong> (if new data): entity in Domain (inherit <code>BranchEntity</code> or <code>ClubEntity</code>), settings in <code>BranchDbContext</code>, then a migration.</li>
+    <li><strong>Models</strong> in <code>NTA.APPLICATION/Models</code>: a filter, a list row, a form model.</li>
+    <li><strong>Service</strong> in <code>NTA.APPLICATION/Services</code>: inherit <code>ServiceBase</code>; check <code>CanRead</code> / <code>DenyWrite</code> / role first; write audit rows in the same save.</li>
+    <li><strong>Screen</strong>: a UserControl in <code>backend/Views/&lt;Module&gt;</code> inheriting <code>DataTabBase</code>; style it with <code>UiKit</code>.</li>
+    <li><strong>Wire it up</strong>: add the service to <code>UI/AppServices.cs</code> and replace the "coming soon" entry in <code>MainForm.cs</code> with the new screen.</li>
+  </ol>
+</section>
+
+<!-- ================================================================ 11 -->
+<section class="panel" role="tabpanel" id="why" aria-labelledby="t-why" hidden>
+  <div class="panel-head"><h2>Why it's built this way</h2><p class="sub">The few decisions everything else rests on, and the problem each one solves.</p></div>
+  <div class="tablebox"><table>
+    <thead><tr><th>Decision</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Offline first</strong>: every branch saves to its own local database</td><td>The front desk must keep working when the internet drops. The cloud is the backup and the place branches meet.</td></tr>
+      <tr><td><strong>One app, one table design for every plan</strong></td><td>An upgrade is a switch, not an installation. A downgrade hides tabs but keeps every record.</td></tr>
+      <tr><td><strong>One writer per row</strong> (Main for club-wide, the owning branch for day-to-day)</td><td>Two places never edit the same row, so syncing never has to merge conflicts.</td></tr>
+      <tr><td><strong>BranchId stamped automatically</strong></td><td>Branch records can never be mixed up, and combining branches for Premium reports is just "group by branch".</td></tr>
+      <tr><td><strong>Locks checked in the services</strong>, not only in the menu</td><td>A screen bug can't let someone do what their plan, branch or role forbids.</td></tr>
+      <tr><td><strong>Screens never touch the database</strong></td><td>Logic lives in services and can be tested without the UI. The automated checks run more than 500 scenarios straight against the services.</td></tr>
+      <tr><td><strong>The app talks to the cloud only through the API</strong></td><td>Cloud database passwords never sit on a club PC. A branch key only works for its own branch, and Master stores only a fingerprint of it.</td></tr>
+      <tr><td><strong>Licence cached on the PC</strong></td><td>The same rules apply offline, and a lapsed subscription takes effect on schedule even without internet.</td></tr>
+      <tr><td><strong>Sync copies rows using the table definitions themselves</strong></td><td>A new table or column syncs without writing new sync code.</td></tr>
+      <tr><td><strong>Soft delete</strong> (a flag, not a real delete)</td><td>A deletion can reach the cloud like any edit, and history is kept.</td></tr>
+      <tr><td><strong>Audit rows saved together with the change</strong></td><td>There is never a change without its audit entry, or an audit entry for a change that failed.</td></tr>
+      <tr><td><strong>Manual sync, no timers</strong></td><td>Predictable on low-memory PCs, and staff decide when to back up.</td></tr>
+      <tr><td><strong>Plain visuals</strong></td><td>Statuses are plain text and grey chips; colour is kept for buttons and dashboard cards so it means "act here".</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Glossary</h3>
+  <dl class="kv">
+    <dt>Feature code</dt><dd>A tab's ID, like <code>PAY.Payments</code>. Plans switch features on and off.</dd>
+    <dt>Licence</dt><dd>Master's answer for one branch: club, plan, paid-until date, features. Cached on the PC.</dd>
+    <dt>Branch key</dt><dd>A secret per branch, used to activate, sync and refresh the licence.</dd>
+    <dt>Activation</dt><dd>The one-time step that connects a fresh install to its club and branch.</dd>
+    <dt>Migration</dt><dd>A recorded change to the table design, applied in order to every database.</dd>
+    <dt>Seeding</dt><dd>Filling in starting data: default catalogs at Main, demo transactions on the demo laptop.</dd>
+    <dt>Main-only</dt><dd>A feature only the Main branch can open (it writes club-wide data).</dd>
+    <dt>Grace period</dt><dd>14 days after the paid-until date when everything still works.</dd>
+  </dl>
+</section>
+
+<!-- ================================================================ 12 -->
+<section class="panel" role="tabpanel" id="next" aria-labelledby="t-next" hidden>
+  <div class="panel-head"><h2>Lab 3: what's left</h2><p class="sub">Lab 2 (Standard) is built. Lab 3 needs three new pieces of plumbing on top of the foundation, which was designed for them.</p></div>
+
+  <div class="verdict">
+    <div class="v"><h4>Already in place</h4><ul>
+      <li>Every Basic and Standard screen; "coming soon" placeholders for the Premium ones.</li>
+      <li>The three locks, the lapse rules and the role checks.</li>
+      <li>BranchId on every record, the single-writer rule, per-branch keys, branch limits per plan.</li>
+      <li>The Provider can already add branches and issue their keys.</li>
+      <li>The migration and Apply cloud schema routine.</li>
+    </ul></div>
+    <div class="v"><h4>Lab 2 (Standard): built November 24, 2026</h4><ul>
+      <li>Promotion Tests, Tournament Rosters, At-Risk &amp; Retention, Inventory, Reports.</li>
+      <li>Event fees, refunds and membership cancellations.</li>
+      <li>Emails that are really sent, after a person reviews them.</li>
+      <li>Steps to try it: <code>docs/Lab2_Guide.html</code>.</li>
+    </ul></div>
+    <div class="v"><h4>Lab 3 (Premium): new plumbing first</h4><ul>
+      <li><strong>Download for other branches</strong>: a new API route and client step so Branch 2 receives Main's staff, catalogs and settings. Today the API only receives.</li>
+      <li><strong>Branch activation</strong>: today a non-Main key is refused on purpose, until the download exists.</li>
+      <li><strong>Branch Management screen</strong> at Main, and deciding how it and Master's branch list stay in step.</li>
+      <li><strong>Consolidated reports and branch filter</strong>: Main must read other branches' records, which are only in the cloud. That needs a read route in the API.</li>
+      <li>The "Tenant C - Branch 2" workstation and database.</li>
+    </ul></div>
+  </div>
+  <div class="note"><p><strong>In short:</strong> Lab 3 starts with a short design-and-build step for the three plumbing pieces above. After that, its screens follow the same recipe as everything else (tab 10).</p></div>
+  <p>Still on the to-do list: an optional Provider dashboard (clubs per plan, revenue, sync health).</p>
+</section>
+    </main>
+  </div>
+  <footer>Written for the NTA CRMS team, November 22, 2026; updated for Lab 2 on November 24, 2026. Companion docs in <code>docs/</code>: Setup_Guide_v2.html (servers and secrets), Implementation_Plan_v2.md (step status), HANDOVER.md (full technical handover).</footer>
+</div>
+
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('nav.rail [role="tab"]'));
+  var ids = tabs.map(function (t) { return t.getAttribute('data-tab'); });
+  function show(id, focus) {
+    if (ids.indexOf(id) < 0) id = ids[0];
+    tabs.forEach(function (t) {
+      var on = t.getAttribute('data-tab') === id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      if (on && focus) t.focus();
+    });
+    try { localStorage.setItem('nta-guide-tab', id); } catch (e) {}
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () {
+      var id = t.getAttribute('data-tab');
+      if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+      show(id);
+      window.scrollTo({ top: 0 });
+    });
+    t.addEventListener('keydown', function (e) {
+      var k = e.key, j = -1;
+      if (k === 'ArrowDown' || k === 'ArrowRight') j = (i + 1) % tabs.length;
+      if (k === 'ArrowUp' || k === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+      if (j >= 0) { e.preventDefault(); tabs[j].click(); tabs[j].focus(); }
+    });
+  });
+  window.addEventListener('hashchange', function () { show(location.hash.slice(1)); });
+  var start = location.hash.slice(1);
+  if (ids.indexOf(start) < 0) { try { start = localStorage.getItem('nta-guide-tab') || ids[0]; } catch (e) { start = ids[0]; } }
+  show(start);
+})();
+</script>

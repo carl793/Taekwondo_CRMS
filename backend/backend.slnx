@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="../NTA.API/NTA.API.csproj" Id="25031d6e-2543-4504-9efd-86217c1cf0fe" />
+  <Project Path="../NTA.APPLICATION/NTA.APPLICATION.csproj" />
+  <Project Path="../NTA.DOCUMENTS/NTA.DOCUMENTS.csproj" />
+  <Project Path="../NTA.DOMAIN/NTA.DOMAIN.csproj" Id="bfa7b971-a34e-449a-ba4d-519790020431" />
+  <Project Path="../NTA.INFRASTRUCTURE/NTA.INFRASTRUCTURE.csproj" Id="ea9978ec-a55f-46ea-aeea-624c453a3632" />
+  <Project Path="../NTA.PROVIDER/NTA.PROVIDER.csproj" />
+  <Project Path="NTA_CRMS.csproj" Id="953e6249-16e8-41e0-b5e3-4c66704042e4" />
+</Solution>

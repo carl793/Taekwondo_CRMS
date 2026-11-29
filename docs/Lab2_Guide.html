@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 2 Guide</title>
+<style>
+:root { --bg:#f2f4f7; --surface:#fff; --sunken:#eceff4; --fg:#17202b; --muted:#566273; --line:#d6dce5; --accent:#0a6a84; --warn:#9f3f0a; --warn-soft:#fbe8da; --ok:#1b7643; --ok-soft:#dff1e6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0e1318; --surface:#151c24; --sunken:#1c2530; --fg:#e4e9ef; --muted:#9aa6b4; --line:#2a3542; --accent:#52b6d2; --warn:#f2905a; --warn-soft:#34200f; --ok:#55c487; --ok-soft:#12291c; color-scheme:dark; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 "Segoe UI", system-ui, sans-serif; padding:28px 16px 64px; }
+.wrap { max-width:1080px; margin:0 auto; display:grid; gap:28px; }
+@media (min-width:940px) { .wrap { grid-template-columns:220px minmax(0,1fr); } }
+header { grid-column:1/-1; max-width:760px; }
+h1 { margin:0 0 8px; font-size:32px; line-height:1.2; }
+h2 { margin:0 0 4px; font-size:21px; }
+h3 { margin:18px 0 6px; font-size:16px; }
+p { margin:0 0 10px; }
+.muted { color:var(--muted); }
+code { font-family:Consolas, ui-monospace, monospace; font-size:.92em; background:var(--sunken); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
+nav { align-self:start; display:grid; gap:2px; font-size:14px; }
+@media (min-width:940px) { nav { position:sticky; top:20px; } }
+nav a { color:var(--fg); text-decoration:none; padding:6px 10px; border-radius:6px; display:flex; justify-content:space-between; gap:8px; }
+nav a:hover, nav a:focus-visible { background:var(--sunken); }
+nav .count { color:var(--muted); font-variant-numeric:tabular-nums; }
+nav button { font:inherit; font-size:13px; color:var(--muted); background:none; border:0; text-align:left; text-decoration:underline; cursor:pointer; padding:8px 10px; }
+main { display:grid; gap:24px; min-width:0; }
+section { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:20px 22px; }
+ol.steps { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:2px; }
+ol.steps li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:10px; padding:7px 0; border-top:1px solid var(--line); }
+ol.steps li:first-child { border-top:0; }
+ol.steps input { margin:4px 0 0; width:16px; height:16px; accent-color:var(--accent); }
+ol.steps li.done > div { color:var(--muted); }
+.see { display:block; color:var(--muted); font-size:14px; }
+.see::before { content:"You should see: "; font-weight:600; }
+.note { border-left:4px solid var(--warn); background:var(--warn-soft); padding:10px 14px; border-radius:4px; margin:10px 0; }
+.good { border-left:4px solid var(--ok); background:var(--ok-soft); padding:10px 14px; border-radius:4px; margin:10px 0; }
+.tablebox { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:14px; }
+th, td { text-align:left; vertical-align:top; padding:7px 10px; border-bottom:1px solid var(--line); }
+th { color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Lab 2: set up, then try everything</h1>
+  <p class="muted">Standard plan, demo club Tenant B (Kaizen). Do parts 1 to 4 once, in order. Parts 5 to 12 check the features. Ticks are saved in this browser.</p>
+</header>
+<nav id="nav"></nav>
+<main>
+
+<section id="p1"><h2>1. Empty the old demo records</h2>
+<p class="muted">Removes the day-to-day records of Tenants A, B and C (local and cloud), so fresh ones can be created. Staff accounts, catalogs, email settings, licences and the club audit log stay. A backup is written first.</p>
+<ol class="steps">
+<li><div>Close the CRMS app, the API window and Visual Studio.</div></li>
+<li><div>Check that the four SQL servers are running: press <b>Win + R</b>, type <code>services.msc</code>, and look for <b>SQL Server (NTA_MASTER)</b>, <b>(NTA_TENANTA)</b>, <b>(NTA_TENANTB)</b> and <b>(NTA_TENANTC)</b>. Each must say <b>Running</b>.</div></li>
+<li><div>Open the folder <code>C:\Users\63960\source\repos</code> and double-click <code>reset-demo-data.cmd</code>.<span class="see">a list per club, such as "Tenant A - Main: Hwarang ... Local: 347 row(s) to remove ... Cloud: 338 row(s) to remove".</span></div></li>
+<li><div>Read the list. Type <b>RESET</b> in capital letters and press <b>Enter</b>. Anything else stops without changing anything.<span class="see">"backed up" for each club, then "row(s) removed", then "Done."</span></div></li>
+</ol>
+<div class="note">If it stops with a message, nothing in that database was changed. Send me the message. Running it again is safe. Backups are in <code>tools\backups</code> (one folder per run), and each local server also keeps a <code>.bak</code> file.</div>
+</section>
+
+<section id="p2"><h2>2. Open the new app once per club</h2>
+<p class="muted">The app updates each local database by itself, then creates about 1,000 demo records through the real screens' rules.</p>
+<ol class="steps">
+<li><div>Double-click <code>run-nta.cmd</code>. Wait for the sign-in window.</div></li>
+<li><div>Choose <b>Tenant A - Main</b>. Wait for the message about demo data (up to a minute or two the first time).<span class="see">"Demo data created: ... transactions (...)".</span></div></li>
+<li><div>Sign in as <code>admin@nta.local</code> with your dev password, look at the Dashboard, then <b>Log out</b>.</div></li>
+<li><div>Do the same for <b>Tenant B - Main</b>.<span class="see">in the sidebar, Development &amp; Retention and Reports can now be opened.</span></div></li>
+<li><div>Do the same for <b>Tenant C - Main</b>.</div></li>
+</ol>
+</section>
+
+<section id="p3"><h2>3. Update the cloud, then back up</h2>
+<ol class="steps">
+<li><div>Double-click <code>run-provider.cmd</code> and sign in.</div></li>
+<li><div>Open <b>Tenants</b>, select <b>TENANT-A</b>, and press <b>Apply cloud schema</b>. Wait for the confirmation.</div></li>
+<li><div>Do the same for <b>TENANT-B</b>, then <b>TENANT-C</b>.</div></li>
+<li><div>In the CRMS app, sign in to <b>Tenant A - Main</b> as Admin and press <b>Sync to cloud</b> (top right).<span class="see">"Cloud backup" shows nothing left to back up. The first one takes a while: everything is new.</span></div></li>
+<li><div>Do the same in <b>Tenant B - Main</b> and <b>Tenant C - Main</b>.</div></li>
+</ol>
+<div class="note">If you sync before applying the schema, the app says "Apply cloud schema". Nothing is lost; apply it and sync again.</div>
+</section>
+
+<section id="p4"><h2>4. Choose how emails are sent</h2>
+<p class="muted">Nothing can be sent until you choose. The app never sends by itself: a person presses Send.</p>
+<ol class="steps">
+<li><div>Double-click <code>set-email-secrets.cmd</code>.</div></li>
+<li><div>For the first try choose <b>1</b> (test files). Emails become files in <b>Documents → NTA CRMS test mail</b>; nothing leaves the PC.</div></li>
+<li><div>Close the API window and start <code>run-nta.cmd</code> again, so it reads the setting.</div></li>
+<li><div>Later, for real sending, run it again and choose <b>2</b>. You type the Gmail address, its <b>App Password</b> (hidden) and <b>one test inbox</b>. Every email goes to that inbox only, whoever it is addressed to.<span class="see">the subject of each email starts with who it was really for.</span></div></li>
+</ol>
+<div class="note">A Gmail App Password needs 2-Step Verification on that Google account: Google Account → Security → App passwords. I have tested test files only; the first Gmail send is yours to try.</div>
+</section>
+
+<section id="p5"><h2>5. Promotion Tests</h2>
+<p class="muted">Tenant B, as a Manager (<code>manager@nta.local</code>). Admin is needed only where it says so.</p>
+<ol class="steps">
+<li><div><b>Development &amp; Retention → Promotion Tests → New test...</b> Give it a name and a date next week. Tick several athletes in the same form. Save.<span class="see">the test in the list, one line per athlete, each with the next belt, sessions and Unpaid.</span></div></li>
+<li><div>Add athletes: try one without enough sessions.<span class="see">a reason is required for that athlete.</span></div></li>
+<li><div><b>Collect fees...</b> Leave several ticked, type one total tendered, <b>Record payments</b>.<span class="see">one change amount for the group, and all of them Paid. Payments shows one payment per athlete.</span></div></li>
+<li><div><b>Payments &amp; Feedback → Payments</b>: pay one remaining fee there.<span class="see">the test shows that athlete as Paid, without touching the test.</span></div></li>
+<li><div>Select an unpaid athlete → <b>Allow unpaid...</b> with a reason.</div></li>
+<li><div><b>Record results...</b> Use <b>Mark all passed</b>, then change one to Failed and one to Absent. Save.<span class="see">passed athletes have the new belt, and their session count starts again; failed and absent ones keep belt and sessions. The test is Completed.</span></div></li>
+<li><div>Open a passed athlete in <b>Athlete Records → Development history</b>.<span class="see">the promotion, with the test and the sessions counted.</span></div></li>
+<li><div>As <b>Admin</b>: select a passed athlete → <b>Correct result...</b> to Failed, with a reason.<span class="see">the old belt is back, and the history line says it was corrected.</span></div></li>
+<li><div><b>List (PDF)</b> and <b>List (Excel)</b>.</div></li>
+</ol>
+</section>
+
+<section id="p6"><h2>6. Tournament Rosters</h2>
+<ol class="steps">
+<li><div><b>Tournament Rosters → New tournament...</b> Tick several athletes. Save.<span class="see">the division of each athlete is worked out (age on the event date, gender, weight, belt level).</span></div></li>
+<li><div>Select an athlete → <b>Discipline...</b> → Poomsae.<span class="see">the division loses its weight class (poomsae has none).</span></div></li>
+<li><div><b>Submit roster...</b> while fees are unpaid.<span class="see">it refuses and names each athlete and the problem.</span></div></li>
+<li><div><b>Collect fees...</b>, or <b>Allow unpaid...</b> with a reason, then submit again.<span class="see">Submitted, with who and when.</span></div></li>
+<li><div><b>Roster (PDF)</b> and <b>Roster (Excel)</b>: the official copy has no payments or phone numbers. <b>Internal copy</b> has them.</div></li>
+<li><div>Edit that athlete's weight in Registration, then export again.<span class="see">the submitted roster does not change.</span></div></li>
+<li><div>As <b>Admin</b>: <b>Reopen...</b> with a reason.</div></li>
+</ol>
+</section>
+
+<section id="p7"><h2>7. Refunds and cancellations</h2>
+<p class="muted">Admin, always with a reason. A refund is a new record on today's date; the original payment is never changed.</p>
+<ol class="steps">
+<li><div>Upcoming test or tournament: select a <b>paid</b> athlete → <b>Withdraw...</b> → tick <b>Refund now</b>.<span class="see">Withdrawn, Refunded. Revenue shows it under Refunded and lowers Net, not Collected.</span></div></li>
+<li><div>Withdraw another paid athlete <b>without</b> the tick.<span class="see">the fee stays with the club.</span></div></li>
+<li><div>Try to refund an entry of an event that already started (the November test).<span class="see">refused: fees are refundable only before the event starts.</span></div></li>
+<li><div><b>Cancel event...</b> on an upcoming event with paid entries.<span class="see">unpaid fees are cancelled, paid ones can be refunded.</span></div></li>
+<li><div>Athlete Records → open an active athlete → <b>Cancel membership...</b><span class="see">what would be given back: unused days of the running period, and all of a renewal paid ahead. You may give back less.</span></div></li>
+</ol>
+</section>
+
+<section id="p8"><h2>8. At-Risk &amp; Retention</h2>
+<ol class="steps">
+<li><div><b>At-Risk &amp; Retention</b> tab.<span class="see">athletes with the reason, last check-in, days absent and the email drafted for them.</span></div></li>
+<li><div>Select one → <b>Log action...</b><span class="see">status Action taken, with your name.</span></div></li>
+<li><div>Check that athlete in (<b>Athletes → Attendance</b>), or renew them if the membership expired.<span class="see">the flag closes by itself.</span></div></li>
+<li><div><b>Dismiss...</b> another with a reason.<span class="see">it does not come back for the same absence.</span></div></li>
+<li><div>As <b>Admin</b>: <b>Business Management → Catalog → At-risk rules → Edit</b>. Change "No attendance" from 7 to 14 days. Open the tab again.<span class="see">the rule line at the top says 14 days.</span></div></li>
+<li><div>Switch on <b>Unpaid balance</b> in the same list if you want it. It starts switched off.</div></li>
+</ol>
+</section>
+
+<section id="p9"><h2>9. Inventory</h2>
+<ol class="steps">
+<li><div><b>Add item...</b> with an opening stock.</div></li>
+<li><div><b>Record movement...</b> Discard more than there is.<span class="see">refused: stock can't go below zero.</span></div></li>
+<li><div>Discard a valid number with a reason.<span class="see">stock goes down, the movement is listed, and "Reorder needed" appears at the threshold. The Dashboard's Low stock card follows.</span></div></li>
+</ol>
+</section>
+
+<section id="p10"><h2>10. Emails</h2>
+<ol class="steps">
+<li><div><b>Leads &amp; Inquiries → Emails</b>. Open a draft.<span class="see">the address, the text, and a warning if the reason no longer holds (for example, they already paid).</span></div></li>
+<li><div><b>Approve and send</b>.<span class="see">Sent, with who and when. In test-file mode there is a new file in Documents → NTA CRMS test mail.</span></div></li>
+<li><div>Open the same email again.<span class="see">it can't be sent twice.</span></div></li>
+<li><div><b>Send all approved</b>.<span class="see">how many were sent and how many were skipped, and why.</span></div></li>
+<li><div>As <b>Admin</b>: <b>Business Management → Configuration → Add email</b>. Look at the triggers offered.<span class="see">15 kinds on Standard, including payments, tests, tournaments and at risk.</span></div></li>
+</ol>
+</section>
+
+<section id="p11"><h2>11. Reports, Dashboard, Feedback</h2>
+<ol class="steps">
+<li><div>As <b>Admin</b>: <b>Reports</b>. Change the period. Point at the graphs.<span class="see">figures compared with the equal period before, six graphs with values on hover.</span></div></li>
+<li><div><b>Export PDF...</b> and <b>Export Excel...</b></div></li>
+<li><div><b>Business Management → Revenue → Show → By event</b>.<span class="see">income per test and tournament.</span></div></li>
+<li><div><b>Operations</b>: press <b>Under review</b> on a feedback entry.<span class="see">a note is asked for; who and when are kept.</span></div></li>
+</ol>
+</section>
+
+<section id="p12"><h2>12. Basic is unchanged (Tenant A)</h2>
+<ol class="steps">
+<li><div>Sign in to <b>Tenant A - Main</b> as Admin.<span class="see">Development &amp; Retention shows Athlete Records only; Reports is locked.</span></div></li>
+<li><div><b>Configuration → Add email</b>.<span class="see">lead triggers only.</span></div></li>
+<li><div>Register, check in, pay, renew, void: as in Lab 1.</div></li>
+</ol>
+</section>
+
+<section id="rules"><h2>Quick rules</h2>
+<div class="tablebox"><table>
+<thead><tr><th>Situation</th><th>Use</th><th>Who</th></tr></thead>
+<tbody>
+<tr><td>A payment was typed by mistake</td><td>Void payment (it never happened)</td><td>Admin</td></tr>
+<tr><td>The money was really taken and goes back</td><td>Refund (withdrawn athlete or cancelled event, before it starts)</td><td>Admin</td></tr>
+<tr><td>An athlete leaves the event, fee unpaid</td><td>Withdraw (the fee is cancelled)</td><td>Manager</td></tr>
+<tr><td>An athlete takes part for free</td><td>Waive fee</td><td>Admin</td></tr>
+<tr><td>An athlete takes part now and pays later</td><td>Allow unpaid, with a reason</td><td>Manager</td></tr>
+<tr><td>An athlete leaves the club</td><td>Cancel membership (profile)</td><td>Admin</td></tr>
+<tr><td>A wrong result was saved</td><td>Correct result</td><td>Admin</td></tr>
+<tr><td>A wrong belt on the record</td><td>Correct belt (profile)</td><td>Admin</td></tr>
+</tbody></table></div>
+<div class="good" style="margin-top:14px">An unpaid event fee never stops a class check-in. It stops the event: no result and no place on the submitted roster, unless a Manager allows it.</div>
+</section>
+
+</main>
+</div>
+<script>
+(function () {
+  var key = 'nta-lab2-guide', state = {};
+  try { state = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
+  var nav = document.getElementById('nav');
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section'));
+  sections.forEach(function (s) {
+    var a = document.createElement('a');
+    a.href = '#' + s.id;
+    var count = document.createElement('span');
+    count.className = 'count';
+    a.appendChild(document.createTextNode(s.querySelector('h2').textContent));
+    a.appendChild(count);
+    nav.appendChild(a);
+    Array.prototype.slice.call(s.querySelectorAll('ol.steps li')).forEach(function (li, i) {
+      var id = s.id + '-' + i, box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = !!state[id];
+      box.setAttribute('aria-label', 'Done');
+      li.insertBefore(box, li.firstChild);
+      box.addEventListener('change', function () {
+        state[id] = box.checked;
+        try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {}
+        paint();
+      });
+    });
+    s._count = count;
+  });
+  function paint() {
+    sections.forEach(function (s) {
+      var boxes = s.querySelectorAll('ol.steps input'), done = s.querySelectorAll('ol.steps input:checked').length;
+      s._count.textContent = boxes.length ? done + '/' + boxes.length : '';
+      Array.prototype.slice.call(boxes).forEach(function (b) { b.parentNode.className = b.checked ? 'done' : ''; });
+    });
+  }
+  var clear = document.createElement('button');
+  clear.type = 'button';
+  clear.textContent = 'Clear all ticks';
+  clear.addEventListener('click', function () {
+    state = {};
+    try { localStorage.removeItem(key); } catch (e) {}
+    Array.prototype.slice.call(document.querySelectorAll('ol.steps input')).forEach(function (b) { b.checked = false; });
+    paint();
+  });
+  nav.appendChild(clear);
+  paint();
+})();
+</script>
+</body>
+</html>

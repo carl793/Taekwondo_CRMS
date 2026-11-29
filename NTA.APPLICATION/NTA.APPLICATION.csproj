@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NTA.DOMAIN\NTA.DOMAIN.csproj" />
+    <ProjectReference Include="..\NTA.INFRASTRUCTURE\NTA.INFRASTRUCTURE.csproj" />
+  </ItemGroup>
+
+</Project>
