@@ -1,5 +1,6 @@
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -21,6 +22,11 @@ public partial class CheckInForm : Form
     {
         _services = services;
         InitializeComponent();
+        Skin.Attach(this);
+        PageHelp.Attach(btnHelp, "Allowed or Denied is decided by the system from the membership status and any overdue charges, " +
+            "and the check-in time is stamped automatically. An athlete is let in once a day." + Environment.NewLine +
+            "A denied entry is still recorded as Denied. Staff can ask an Admin for an override, with a note; the Admin approves or " +
+            "rejects it in Business Management → Operations.");
         UiKit.Primary(btnCheckIn);
         UiKit.Secondary(btnClose, btnOverride);
         UiKit.MakeSearchable(cboAthlete);

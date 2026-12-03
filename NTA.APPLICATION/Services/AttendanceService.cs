@@ -54,7 +54,18 @@ public sealed class AttendanceService : ServiceBase
                 Status = CheckInRules.DisplayStatus(r.Status, r.OverrideStatus),
                 DenialReason = r.Status == AttendanceStatuses.Denied ? Labels.DenialReason(r.DenialReason) : "",
                 Override = OverrideText(r.OverrideStatus, r.OverrideRequestedBy, r.OverrideRequestNote, r.OverrideBy, r.OverrideReason, lookups),
-                RecordedBy = lookups.UserName(r.RecordedBy)
+                RecordedBy = lookups.UserName(r.RecordedBy),
+                Note = string.Join(" · ", new[]
+                {
+                    r.Status == AttendanceStatuses.Denied ? Labels.DenialReason(r.DenialReason) : "",
+                    r.OverrideStatus switch
+                    {
+                        OverrideStatuses.Requested => "override waiting",
+                        OverrideStatuses.Approved => "let in by override",
+                        OverrideStatuses.Rejected => "override rejected",
+                        _ => ""
+                    }
+                }.Where(part => part.Length > 0))
             }).ToList();
     }
 

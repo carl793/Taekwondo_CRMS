@@ -1,5 +1,6 @@
 using NTA.APPLICATION.Services;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -14,6 +15,7 @@ public partial class PasswordResetForm : Form
         _services = services;
         _userId = userId;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;

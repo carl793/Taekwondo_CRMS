@@ -8,6 +8,7 @@ public sealed class AthleteFilter
     public Guid? BeltRankId { get; set; }
     public string? MembershipStatus { get; set; }
     public Guid? AgeCategoryId { get; set; }
+    public Guid? WeightCategoryId { get; set; }
 }
 
 /// <summary>Row on the Registration list (spec 3.1).</summary>
@@ -23,6 +24,10 @@ public sealed class AthleteListItem
     [DisplayName("Membership Status")] public string MembershipStatus { get; init; } = "";
     [DisplayName("Membership Expiry")] public string MembershipExpiry { get; init; } = "";
     public string Contact { get; init; } = "";
+    /// <summary>The membership plan's name.</summary>
+    public string Plan { get; init; } = "";
+    /// <summary>Enrollment date.</summary>
+    public string Enrolled { get; init; } = "";
 }
 
 /// <summary>
@@ -106,7 +111,8 @@ public sealed class AttendanceListItem
     [Browsable(false)] public Guid AttendanceId { get; init; }
     /// <summary>Denied, and staff asked an Admin to let the athlete in: an Admin can approve or reject.</summary>
     [Browsable(false)] public bool OverrideRequested { get; init; }
-    [Browsable(false)] public string RequestedBy { get; init; } = "";
+    /// <summary>Who asked for the override (a column on Business Management → Operations).</summary>
+    [DisplayName("Requested by")] public string RequestedBy { get; init; } = "";
     [Browsable(false)] public string RequestNote { get; init; } = "";
 
     [DisplayName("Athlete Name")] public string AthleteName { get; init; } = "";
@@ -115,6 +121,8 @@ public sealed class AttendanceListItem
     [DisplayName("Denial Reason")] public string DenialReason { get; init; } = "";
     [DisplayName("Override")] public string Override { get; init; } = "";
     [DisplayName("Recorded By")] public string RecordedBy { get; init; } = "";
+    /// <summary>The denial reason and the override's state in one line ("Expired membership · override waiting").</summary>
+    public string Note { get; init; } = "";
 }
 
 /// <summary>What the system will decide if this athlete checks in now (shown before saving).</summary>

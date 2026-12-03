@@ -56,9 +56,14 @@ public sealed class AthleteRecordService : ServiceBase
                 WeightCategory = lookups.WeightCategoryName(x.Athlete.WeightCategoryId),
                 MembershipStatus = x.Status,
                 ValidUntil = AppClock.FormatDate(x.Athlete.MembershipExpiryDate),
-                LastCheckIn = lastCheckIn.TryGetValue(x.Athlete.AthleteId, out var last) ? AppClock.FormatDate(last) : "—"
+                LastCheckIn = lastCheckIn.TryGetValue(x.Athlete.AthleteId, out var last) ? AppClock.FormatDate(last) : "—",
+                Category = Category(lookups.AgeCategoryName(x.Athlete.AgeCategoryId), lookups.WeightCategoryName(x.Athlete.WeightCategoryId))
             }).ToList();
     }
+
+    /// <summary>"Teens · Fin"; one part when the other is not set; "—" when neither is.</summary>
+    private static string Category(string age, string weight) =>
+        string.Join(" · ", new[] { age, weight }.Where(p => p is { Length: > 0 } && p != "—")) is { Length: > 0 } both ? both : "—";
 
     public OperationResult<AthleteProfile> Profile(Guid athleteId)
     {

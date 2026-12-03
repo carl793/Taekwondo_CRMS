@@ -1,4 +1,5 @@
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -8,6 +9,7 @@ public partial class DateReasonForm : Form
     private DateReasonForm(string title, string prompt, string dateLabel, DateOnly value)
     {
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblPrompt.Text = prompt;
         lblDate.Text = dateLabel;

@@ -22,247 +22,170 @@ partial class AttendanceTab
         flpCards = new FlowLayoutPanel();
         pnlFooter = new Panel();
         lblCount = new Label();
-        lblOverrideNote = new Label();
+        pnlView = new Panel();
+        flpView = new FlowLayoutPanel();
+        btnOverride = new Button();
         pnlToolbar = new Panel();
         txtSearch = new TextBox();
         cboStatus = new ComboBox();
-        lblFrom = new Label();
-        dtpFrom = new DateTimePicker();
-        lblTo = new Label();
-        dtpTo = new DateTimePicker();
-        btnTable = new Button();
-        btnCards = new Button();
+        btnDates = new Button();
         btnCheckIn = new Button();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        pnlCard.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
+        pnlCard.SuspendLayout();
         pnlFooter.SuspendLayout();
+        pnlView.SuspendLayout();
         pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlCard
-        // 
+        //
         pnlCard.BackColor = Color.White;
         pnlCard.BorderStyle = BorderStyle.FixedSingle;
         pnlCard.Controls.Add(grid);
         pnlCard.Controls.Add(flpCards);
         pnlCard.Controls.Add(pnlFooter);
+        pnlCard.Controls.Add(pnlView);
         pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
         pnlCard.Dock = DockStyle.Fill;
         pnlCard.Location = new Point(0, 8);
         pnlCard.Name = "pnlCard";
-        pnlCard.Padding = new Padding(16, 12, 16, 6);
+        pnlCard.Padding = new Padding(20, 12, 20, 6);
         pnlCard.Size = new Size(1080, 552);
         pnlCard.TabIndex = 0;
-        // 
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 112);
+        grid.Location = new Point(20, 108);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 388);
-        grid.TabIndex = 0;
-        grid.CellContentClick += grid_CellContentClick;
-        grid.CellDoubleClick += grid_CellDoubleClick;
+        grid.Size = new Size(1038, 404);
+        grid.TabIndex = 2;
         grid.SelectionChanged += grid_SelectionChanged;
-        // 
+        //
         // flpCards
-        // 
+        //
         flpCards.AutoScroll = true;
         flpCards.Dock = DockStyle.Fill;
-        flpCards.Location = new Point(16, 112);
+        flpCards.Location = new Point(20, 108);
         flpCards.Name = "flpCards";
-        flpCards.Padding = new Padding(0, 4, 0, 4);
-        flpCards.Size = new Size(1046, 388);
-        flpCards.TabIndex = 1;
+        flpCards.Padding = new Padding(4, 10, 4, 4);
+        flpCards.Size = new Size(1038, 404);
+        flpCards.TabIndex = 3;
         flpCards.Visible = false;
-        // 
+        //
         // pnlFooter
-        // 
+        //
         pnlFooter.Controls.Add(lblCount);
-        pnlFooter.Controls.Add(lblOverrideNote);
         pnlFooter.Dock = DockStyle.Bottom;
-        pnlFooter.Location = new Point(16, 500);
+        pnlFooter.Location = new Point(20, 512);
         pnlFooter.Name = "pnlFooter";
-        pnlFooter.Size = new Size(1046, 44);
-        pnlFooter.TabIndex = 2;
-        // 
+        pnlFooter.Size = new Size(1038, 32);
+        pnlFooter.TabIndex = 4;
+        //
         // lblCount
-        // 
+        //
         lblCount.AutoSize = true;
         lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 12);
+        lblCount.Location = new Point(2, 9);
         lblCount.Name = "lblCount";
         lblCount.Size = new Size(0, 15);
         lblCount.TabIndex = 0;
-        // 
-        // lblOverrideNote
-        // 
-        lblOverrideNote.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        lblOverrideNote.ForeColor = Color.FromArgb(98, 112, 120);
-        lblOverrideNote.Location = new Point(446, 12);
-        lblOverrideNote.Name = "lblOverrideNote";
-        lblOverrideNote.Size = new Size(600, 20);
-        lblOverrideNote.TabIndex = 1;
-        lblOverrideNote.Text = "A denied check-in stays recorded as Denied. An Admin override must record its reason.";
-        lblOverrideNote.TextAlign = ContentAlignment.TopRight;
-        // 
+        //
+        // pnlView
+        //
+        pnlView.Controls.Add(flpView);
+        pnlView.Controls.Add(btnOverride);
+        pnlView.Dock = DockStyle.Top;
+        pnlView.Location = new Point(20, 60);
+        pnlView.Name = "pnlView";
+        pnlView.Size = new Size(1038, 48);
+        pnlView.TabIndex = 1;
+        //
+        // flpView
+        //
+        flpView.AutoSize = true;
+        flpView.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpView.Location = new Point(0, 4);
+        flpView.Name = "flpView";
+        flpView.Padding = new Padding(5);
+        flpView.Size = new Size(10, 10);
+        flpView.TabIndex = 0;
+        flpView.WrapContents = false;
+        //
+        // btnOverride
+        //
+        btnOverride.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnOverride.Location = new Point(884, 7);
+        btnOverride.Name = "btnOverride";
+        btnOverride.Size = new Size(154, 34);
+        btnOverride.TabIndex = 1;
+        btnOverride.Text = "Review override";
+        btnOverride.Click += btnOverride_Click;
+        //
         // pnlToolbar
-        // 
+        //
         pnlToolbar.Controls.Add(txtSearch);
         pnlToolbar.Controls.Add(cboStatus);
-        pnlToolbar.Controls.Add(lblFrom);
-        pnlToolbar.Controls.Add(dtpFrom);
-        pnlToolbar.Controls.Add(lblTo);
-        pnlToolbar.Controls.Add(dtpTo);
-        pnlToolbar.Controls.Add(btnTable);
-        pnlToolbar.Controls.Add(btnCards);
+        pnlToolbar.Controls.Add(btnDates);
         pnlToolbar.Controls.Add(btnCheckIn);
         pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 68);
+        pnlToolbar.Location = new Point(20, 12);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 44);
-        pnlToolbar.TabIndex = 3;
-        // 
+        pnlToolbar.Size = new Size(1038, 48);
+        pnlToolbar.TabIndex = 0;
+        //
         // txtSearch
-        // 
-        txtSearch.Location = new Point(0, 8);
+        //
+        txtSearch.Location = new Point(3, 12);
         txtSearch.Name = "txtSearch";
         txtSearch.PlaceholderText = "Search athlete";
-        txtSearch.Size = new Size(200, 23);
+        txtSearch.Size = new Size(210, 23);
         txtSearch.TabIndex = 0;
         txtSearch.TextChanged += FilterChanged;
-        // 
+        //
         // cboStatus
-        // 
+        //
         cboStatus.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboStatus.Location = new Point(210, 8);
+        cboStatus.Location = new Point(229, 12);
         cboStatus.Name = "cboStatus";
-        cboStatus.Size = new Size(150, 23);
+        cboStatus.Size = new Size(190, 23);
         cboStatus.TabIndex = 1;
         cboStatus.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblFrom
-        // 
-        lblFrom.AutoSize = true;
-        lblFrom.ForeColor = Color.FromArgb(98, 112, 120);
-        lblFrom.Location = new Point(372, 11);
-        lblFrom.Name = "lblFrom";
-        lblFrom.Size = new Size(35, 15);
-        lblFrom.TabIndex = 2;
-        lblFrom.Text = "From";
-        // 
-        // dtpFrom
-        // 
-        dtpFrom.Checked = false;
-        dtpFrom.Format = DateTimePickerFormat.Short;
-        dtpFrom.Location = new Point(410, 8);
-        dtpFrom.Name = "dtpFrom";
-        dtpFrom.ShowCheckBox = true;
-        dtpFrom.Size = new Size(130, 23);
-        dtpFrom.TabIndex = 3;
-        dtpFrom.ValueChanged += FilterChanged;
-        // 
-        // lblTo
-        // 
-        lblTo.AutoSize = true;
-        lblTo.ForeColor = Color.FromArgb(98, 112, 120);
-        lblTo.Location = new Point(548, 11);
-        lblTo.Name = "lblTo";
-        lblTo.Size = new Size(18, 15);
-        lblTo.TabIndex = 4;
-        lblTo.Text = "to";
-        // 
-        // dtpTo
-        // 
-        dtpTo.Checked = false;
-        dtpTo.Format = DateTimePickerFormat.Short;
-        dtpTo.Location = new Point(568, 8);
-        dtpTo.Name = "dtpTo";
-        dtpTo.ShowCheckBox = true;
-        dtpTo.Size = new Size(130, 23);
-        dtpTo.TabIndex = 5;
-        dtpTo.ValueChanged += FilterChanged;
-        // 
-        // btnTable
-        // 
-        btnTable.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnTable.Location = new Point(776, 4);
-        btnTable.Name = "btnTable";
-        btnTable.Size = new Size(70, 32);
-        btnTable.TabIndex = 6;
-        btnTable.Text = "Table";
-        btnTable.Click += btnTable_Click;
-        // 
-        // btnCards
-        // 
-        btnCards.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnCards.Location = new Point(846, 4);
-        btnCards.Name = "btnCards";
-        btnCards.Size = new Size(70, 32);
-        btnCards.TabIndex = 7;
-        btnCards.Text = "Cards";
-        btnCards.Click += btnCards_Click;
-        // 
+        //
+        // btnDates
+        //
+        btnDates.Location = new Point(437, 12);
+        btnDates.Name = "btnDates";
+        btnDates.Size = new Size(180, 23);
+        btnDates.TabIndex = 2;
+        btnDates.Text = "Any date";
+        btnDates.TextAlign = ContentAlignment.MiddleLeft;
+        //
         // btnCheckIn
-        // 
+        //
         btnCheckIn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnCheckIn.Location = new Point(926, 4);
+        btnCheckIn.Location = new Point(918, 7);
         btnCheckIn.Name = "btnCheckIn";
-        btnCheckIn.Size = new Size(120, 32);
-        btnCheckIn.TabIndex = 8;
+        btnCheckIn.Size = new Size(120, 34);
+        btnCheckIn.TabIndex = 6;
         btnCheckIn.Text = "Check in";
         btnCheckIn.Click += btnCheckIn_Click;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 56);
-        pnlHeader.TabIndex = 4;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.Size = new Size(98, 21);
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Attendance";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.AutoSize = true;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(1, 28);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(487, 15);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "Use Table for check-in history, or Cards to pick a student and open the same check-in view.";
-        // 
+        //
         // AttendanceTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         Controls.Add(pnlCard);
         Name = "AttendanceTab";
         Size = new Size(1080, 560);
-        pnlCard.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)grid).EndInit();
+        pnlCard.ResumeLayout(false);
         pnlFooter.ResumeLayout(false);
         pnlFooter.PerformLayout();
+        pnlView.ResumeLayout(false);
+        pnlView.PerformLayout();
         pnlToolbar.ResumeLayout(false);
         pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
         ResumeLayout(false);
     }
 
@@ -272,19 +195,13 @@ partial class AttendanceTab
     private DataGridView grid;
     private FlowLayoutPanel flpCards;
     private Panel pnlFooter;
+    private Label lblCount;
+    private Panel pnlView;
+    private FlowLayoutPanel flpView;
+    private Button btnOverride;
     private Panel pnlToolbar;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
     private TextBox txtSearch;
     private ComboBox cboStatus;
-    private Label lblFrom;
-    private DateTimePicker dtpFrom;
-    private Label lblTo;
-    private DateTimePicker dtpTo;
-    private Button btnTable;
-    private Button btnCards;
+    private Button btnDates;
     private Button btnCheckIn;
-    private Label lblCount;
-    private Label lblOverrideNote;
 }

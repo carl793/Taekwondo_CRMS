@@ -27,6 +27,8 @@ public sealed class LeadListItem
     [DisplayName("Trial")] public string TrialStatus { get; init; } = "";
     [DisplayName("Assigned To")] public string AssignedTo { get; init; } = "";
     [DisplayName("Date Added")] public string DateAdded { get; init; } = "";
+    /// <summary>The scheduled trial class still to come ("Overdue · …" once its time has passed), or "—".</summary>
+    [DisplayName("Next trial")] public string NextTrial { get; init; } = "";
 }
 
 /// <summary>Add / Edit Lead form (spec 2.2) with the inline trial-booking section (2.3).</summary>
@@ -98,4 +100,6 @@ public sealed class TrialListItem
     public string Status { get; init; } = "";
     [DisplayName("Booked By")] public string BookedBy { get; init; } = "";
     public string Note { get; init; } = "";
+    /// <summary>The lead's number (or email) to call before the class.</summary>
+    public string Contact { get; init; } = "";
 }

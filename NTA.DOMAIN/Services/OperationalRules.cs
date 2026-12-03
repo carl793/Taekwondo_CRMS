@@ -112,11 +112,13 @@ public static class EventRules
 
     public static bool IsOwed(string feeState) => feeState is EventFeeStates.Unpaid or EventFeeStates.Overdue;
 
-    /// <summary>The tournament status shown: a submitted roster is Completed once its date has passed.</summary>
+    /// <summary>The tournament status shown: an open roster is Upcoming (Not submitted once its date has passed);
+    /// a submitted roster is Completed once its date has passed.</summary>
     public static string TournamentDisplay(string status, DateOnly eventDate, DateOnly today) => status switch
     {
         TournamentStatuses.Submitted when eventDate < today => TournamentStatuses.Completed,
         TournamentStatuses.Open when eventDate < today => TournamentStatuses.Missed,
+        TournamentStatuses.Open => TournamentStatuses.Upcoming,
         _ => status
     };
 }

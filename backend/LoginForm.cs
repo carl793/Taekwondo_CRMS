@@ -3,6 +3,7 @@ using NTA.DOMAIN.Licensing;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.Infrastructure;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS;
 
@@ -11,7 +12,8 @@ namespace NTA_CRMS;
 /// in the background; signing in waits for it only if it hasn't finished. Signing in first asks
 /// Master for the current licence (LOGIN → MASTER), falling back to the saved one when offline,
 /// then checks the staff account against this branch's own copy of the club's users.
-/// The workstation dropdown appears only when this PC has more than one branch database (demo laptop).
+/// The workstation dropdown appears only when this PC has more than one branch database (demo laptop);
+/// with one, the card closes up the space it took.
 /// </summary>
 public partial class LoginForm : Form
 {
@@ -22,9 +24,18 @@ public partial class LoginForm : Form
     {
         _open = open;
         InitializeComponent();
-        pnlBrand.BackColor = UiKit.Sidebar;
-        lblMark.BackColor = UiKit.Accent;
-        lblMark.ForeColor = UiKit.Sidebar;
+        Skin.Attach(this);
+        if (Skin.On)
+        {
+            Skin.SetRole(lblMark, Role.Brand);
+            Skin.SetRole(lblAppName, Role.Title);
+            foreach (var record in new[] { lblClub, lblError, lblHint }) record.Font = SkinFonts.Records(8.75f);
+        }
+        else
+        {
+            lblMark.BackColor = UiKit.Accent;
+            lblMark.ForeColor = UiKit.Sidebar;
+        }
         lblError.ForeColor = UiKit.Danger;
         lblHint.ForeColor = UiKit.Muted;
         lblClub.ForeColor = UiKit.Muted;
@@ -35,13 +46,30 @@ public partial class LoginForm : Form
         var multiple = profiles.Count > 1;
         lblWorkstation.Visible = multiple;
         cboWorkstation.Visible = multiple;
+        if (!multiple) CloseWorkstationGap();
         cboWorkstation.Items.AddRange(profiles.Cast<object>().ToArray());
         var start = profiles.FirstOrDefault(p => p.Name == lastProfile) ?? profiles[0];
         cboWorkstation.SelectedItem = start;   // raises SelectedIndexChanged → opens it (hidden or not)
     }
 
+    /// <summary>One workstation: no picker, so everything under it moves up and the window gets shorter.</summary>
+    private void CloseWorkstationGap()
+    {
+        var gap = lblClub.Top - lblWorkstation.Top;
+        foreach (Control c in pnlCard.Controls)
+            if (c.Top >= lblClub.Top) c.Top -= gap;
+        pnlCard.Height -= gap;
+        ClientSize = new Size(ClientSize.Width, ClientSize.Height - gap);
+    }
+
     internal Workstation? Workstation => _workstation;
     public UserSession? Session { get; private set; }
+
+    /// <summary>
+    /// How long opening may take before the screen says why it is still waiting. A normal start takes a few
+    /// seconds; SQL Server short of memory can take minutes (Angga's 8 GB PC, 2026-11-30).
+    /// </summary>
+    internal static TimeSpan SlowStart = TimeSpan.FromSeconds(15);
 
     private void cboWorkstation_SelectedIndexChanged(object? sender, EventArgs e)
     {
@@ -56,15 +84,23 @@ public partial class LoginForm : Form
         await ShowStateAsync(ws);
     }
 
-    /// <summary>Waits for start-up, then shows who this workstation is. False if the database couldn't be opened.</summary>
+    /// <summary>
+    /// Waits for start-up, then shows who this workstation is. False if the database couldn't be opened;
+    /// the Sign in button then reads "Try again" and opens the workstation afresh.
+    /// </summary>
     private async Task<bool> ShowStateAsync(Workstation ws)
     {
         btnSignIn.Enabled = false;
+        btnSignIn.Text = "Sign in";
         btnActivate.Visible = false;
         lblClub.Text = "Opening the branch database...";
         lblHint.Text = "";
         try
         {
+            // A slow start says why, so the screen never looks stuck.
+            if (await Task.WhenAny(ws.Startup, Task.Delay(SlowStart)) != ws.Startup && ws == _workstation)
+                lblHint.Text = "Still opening: SQL Server is slow to answer. This PC may be short of memory; " +
+                               "closing programs you don't need helps.";
             await ws.Startup;
         }
         catch (Exception ex)
@@ -73,9 +109,14 @@ public partial class LoginForm : Form
             lblClub.Text = "This branch database could not be opened.";
             lblError.ForeColor = UiKit.Danger;
             lblError.Text = ex.GetBaseException().Message;
+            lblHint.Text = "Check that its SQL Server instance is running and close programs you don't need, " +
+                           "then click Try again.";
+            btnSignIn.Text = "Try again";
+            btnSignIn.Enabled = true;
             return false;
         }
         if (ws != _workstation) return false;   // the user picked another workstation meanwhile
+        lblHint.Text = "";
 
         if (ws.Licence is not { } licence)
         {
@@ -106,6 +147,11 @@ public partial class LoginForm : Form
     private async void btnSignIn_Click(object sender, EventArgs e)
     {
         if (_workstation is not { } ws) return;
+        if (ws.Startup.IsFaulted)
+        {
+            Select(ws.Profile);   // Try again: Program.Open starts a failed workstation afresh
+            return;
+        }
         lblError.Text = "";
         btnSignIn.Enabled = false;
         UseWaitCursor = true;

@@ -11,6 +11,13 @@ AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
     return null;
 };
 MessageBoxWatch.Start();
+// Like the app (ApplicationConfiguration.Initialize): themed controls, GDI text. Without this the pictures
+// show Windows' classic 3D borders and spin buttons the app never shows.
+Application.EnableVisualStyles();
+// An error in a click, a timer or a paint reaches here as in the app (which shows a message box): print it whole.
+Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+Application.ThreadException += (_, e) => Console.WriteLine("  UNHANDLED (the app would show 'Unexpected error'): " + e.Exception);
+Application.SetCompatibleTextRenderingDefault(false);
 // The app's own host finds these through its .deps.json; this process has to load the x64 ones itself.
 foreach (var native in new[] { "libSkiaSharp.dll", "libHarfBuzzSharp.dll" })
     System.Runtime.InteropServices.NativeLibrary.Load(Path.Combine(Probe.Desk, "runtimes", "win-x64", "native", native));
@@ -18,7 +25,17 @@ foreach (var native in new[] { "libSkiaSharp.dll", "libHarfBuzzSharp.dll" })
 var t = new Thread(() =>
 {
     var start = new System.Windows.Forms.Timer { Interval = 10 };
-    start.Tick += (_, _) => { start.Stop(); try { Probe.Run(); } finally { Application.ExitThread(); } };
+    start.Tick += (_, _) =>
+    {
+        start.Stop();
+        try { Probe.Run(); }
+        catch (Exception ex)   // a step outside the checks failed: say so (it used to end silently)
+        {
+            Console.WriteLine($"PROBE STOPPED: {ex.GetBaseException().GetType().Name}: {ex.GetBaseException().Message}");
+            Environment.ExitCode = 1;
+        }
+        finally { Application.ExitThread(); }
+    };
     start.Start();
     Application.Run(new ApplicationContext());
 });
@@ -56,9 +73,15 @@ static class Probe
         var infra = Assembly.LoadFrom(Path.Combine(Desk, "NTA.INFRASTRUCTURE.dll"));
         var domain = Assembly.LoadFrom(Path.Combine(Desk, "NTA.DOMAIN.dll"));
         string[] dbs = ["NTA_T_UiMain", "NTA_T_UiMaster", "NTA_T_UiLab2"];
+        // NTA_UI_ONLY=lab2: a quicker run for checking screens while working on them. It skips the
+        // Provider Console and the Basic/Standard/Premium passes; every Lab 2 screen, dialog and picture still runs.
+        var quick = Environment.GetEnvironmentVariable("NTA_UI_ONLY") == "lab2";
+        if (quick) Console.WriteLine("QUICK RUN (NTA_UI_ONLY=lab2): Provider Console and the three tier passes are skipped.");
         Drop(dbs);
         try
         {
+          if (!quick)
+          {
             Console.WriteLine("Provider Console");
             var cfg = new Dictionary<string, string> { ["MasterLocal"] = Cs("NTA_T_UiMaster"), ["CloudTenantA"] = Cs("NTA_T_UiCloudUnused") };
             Func<string, string?> lookup = k => cfg.GetValueOrDefault(k);
@@ -117,6 +140,7 @@ static class Probe
             var issued = New(appl, "NTA.APPLICATION.Provider.IssuedKey", "Club", "Main Branch", "nta_testkey1234");
             Check("KeyIssuedForm", () => ((Form)New(prov, "NTA.PROVIDER.Dialogs.KeyIssuedForm", issued)).Dispose());
             main?.Dispose();
+          }
 
             Console.WriteLine("Club desktop app");
             var profileType = desk.GetType("NTA_CRMS.Infrastructure.WorkstationProfile")!;
@@ -135,7 +159,7 @@ static class Probe
             // Activate by hand (no API in this probe): licence row + identity + Main catalogs + dev users.
             var dbsObj = ws.GetType().GetProperty("Databases")!.GetValue(ws)!;
             Guid athleteId = Guid.Empty;
-            foreach (var tier in new[] { "Basic", "Standard", "Premium" })
+            foreach (var tier in quick ? Array.Empty<string>() : new[] { "Basic", "Standard", "Premium" })
             {
                 ActivateByHand(appl, infra, domain, dbsObj, protector, tier);
                 var licences = ws.GetType().GetProperty("Licences")!.GetValue(ws)!;
@@ -163,8 +187,9 @@ static class Probe
                     Console.WriteLine($"      nav: {string.Join(", ", states)}");
                     Console.WriteLine($"      tabs: {string.Join(" | ", tabs)}");
                     Console.WriteLine($"      loaded: {string.Join(" | ", Lab1Probe.ActivateAllTabs(form))}");
-                    Console.WriteLine($"      {Lab1Probe.Revenue(form, tier == "Basic" ? 6 : 10)}");
+                    Console.WriteLine($"      {Lab1Probe.Revenue(form, 8)}");
                 });
+                if (tier == "Basic") Check("[Basic] Admin dashboard on screen (picture)", () => Console.WriteLine("      " + Lab2Probe.ShootMain(desk, services, "basic-admin-dashboard")));
                 Check($"[{tier}] Desk Staff: Business Management hidden", () =>
                 {
                     var deskLogin = authSvc.GetType().GetMethod("Login")!.Invoke(authSvc, ["desk@nta.local", "Probe#1234", licence])!;
@@ -201,8 +226,116 @@ static class Probe
                 return New(desk, "NTA_CRMS.UI.AppServices", ws2, login2.GetType().GetProperty("Value")!.GetValue(login2)!);
             }
             var admin2 = SignIn("admin@nta.local");
+            if (Environment.GetEnvironmentVariable("NTA_UI_MOTION") is { Length: > 0 } motionFolder)
+            {
+                Check("animations on screen (pictures)", () => MotionCheck.Run(desk, admin2, motionFolder));
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("NTA_UI_SCROLL") is { Length: > 0 } scrollFolder)
+            {
+                Check("Reports page scrolled on screen (pictures)", () => ScrollCheck.Run(desk, admin2, scrollFolder));
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("NTA_UI_BENCH") is { Length: > 0 })
+            {
+                Check("benchmark (Standard Admin, demo data)", () => Bench.Run(desk, admin2));
+                return;
+            }
             Check("Standard Admin: every tab, then every Lab 2 dialog", () =>
                 Console.WriteLine("      " + Lab2Probe.Screens(desk, admin2, form => Console.WriteLine("      dialogs: " + string.Join(" | ", Lab2Probe.Dialogs(desk, admin2, form))))));
+            Check("Sign-in window with two workstations (fits; picker shown)", () =>
+            {
+                var two = (System.Collections.IList)Activator.CreateInstance(listType)!;
+                two.Add(lab2Profile);
+                two.Add(profile);
+                // A fresh start-up reads the licence this probe wrote by hand (ws2 started before it existed).
+                var signedOut = New(desk, "NTA_CRMS.Infrastructure.Workstation", lab2Profile, cloud, protector);
+                ((Task)signedOut.GetType().GetProperty("Startup")!.GetValue(signedOut)!).Wait();
+                var openTwo = Delegate.CreateDelegate(typeof(Func<,>).MakeGenericType(profileType, signedOut.GetType()), signedOut,
+                    typeof(Probe).GetMethod(nameof(Same), Any)!.MakeGenericMethod(profileType, signedOut.GetType()));
+                using var owner = new Form { StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, Location = new System.Drawing.Point(-6000, -6000), Size = new System.Drawing.Size(800, 600) };
+                owner.Show();
+                using var login = (Form)New(desk, "NTA_CRMS.LoginForm", two, openTwo, null);
+                login.StartPosition = FormStartPosition.Manual;
+                login.Location = new System.Drawing.Point(-6000, -6000);
+                Lab2Probe.Modal(() => login.ShowDialog(owner), "login", f =>
+                {
+                    var club = (Label)f.GetType().GetField("lblClub", Any)!.GetValue(f)!;
+                    var waited = System.Diagnostics.Stopwatch.StartNew();
+                    while (club.Text.StartsWith("Opening") && waited.ElapsedMilliseconds < 20000) Lab1Probe.Pump(200);
+                    var picker = (ComboBox)f.GetType().GetField("cboWorkstation", Any)!.GetValue(f)!;
+                    if (!picker.Visible || picker.Items.Count != 2) throw new Exception("workstation picker not shown for two workstations");
+                    if (!club.Text.Contains("Standard plan")) throw new Exception("club line: " + club.Text);
+                });
+            });
+            Check("Sign-in: slow start says why; a failed database offers Try again, which opens it afresh", () =>
+            {
+                // 2026-11-30: SQL Server short of memory left the screen on "Opening the branch database..." with no way
+                // forward but restarting the app. First open: an instance that doesn't exist; Try again: the real database.
+                var slowStart = desk.GetType("NTA_CRMS.LoginForm")!.GetField("SlowStart", Any)!;
+                var normal = slowStart.GetValue(null);
+                slowStart.SetValue(null, TimeSpan.FromMilliseconds(1));   // the "still opening" line at once
+                try
+                {
+                    var missing = Activator.CreateInstance(profileType, "Tenant B - Main",
+                        @"Server=(localdb)\NTA_NoSuchInstance;Database=NTA_T_None;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=5")!;
+                    var opened = 0;
+                    var openFresh = Typed(profileType, ws2.GetType(), p =>
+                        New(desk, "NTA_CRMS.Infrastructure.Workstation", ++opened == 1 ? missing : lab2Profile, cloud, protector));
+                    var one = (System.Collections.IList)Activator.CreateInstance(listType)!;
+                    one.Add(missing);
+                    using var owner = new Form { StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, Location = new System.Drawing.Point(-6000, -6000), Size = new System.Drawing.Size(800, 600) };
+                    owner.Show();
+                    using var login = (Form)New(desk, "NTA_CRMS.LoginForm", one, openFresh, null);
+                    login.StartPosition = FormStartPosition.Manual;
+                    login.Location = new System.Drawing.Point(-6000, -6000);
+                    Label L(string name) => (Label)login.GetType().GetField(name, Any)!.GetValue(login)!;
+                    var (club, hint, error) = (L("lblClub"), L("lblHint"), L("lblError"));
+                    var hints = new List<string>();
+                    hint.TextChanged += (_, _) => hints.Add(hint.Text);
+                    var sign = (Button)login.GetType().GetField("btnSignIn", Any)!.GetValue(login)!;
+                    string failed = "";
+                    // Each hint must show in full in its label (338 × 46 on the card).
+                    void Fits(Label l, string text)
+                    {
+                        var need = TextRenderer.MeasureText(text, l.Font, new System.Drawing.Size(l.Width - l.Padding.Horizontal, int.MaxValue),
+                            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+                        if (need > l.Height - l.Padding.Vertical) throw new Exception($"{l.Name} needs {need} px, has {l.Height}: {text}");
+                        Console.WriteLine($"      fits: {need} of {l.Height} px: {text}");
+                    }
+                    Lab2Probe.Modal(() => login.ShowDialog(owner), "login-retry", _ =>
+                    {
+                        var waited = System.Diagnostics.Stopwatch.StartNew();
+                        var shotSlow = false;
+                        while (club.Text.StartsWith("Opening") && waited.ElapsedMilliseconds < 60000)
+                        {
+                            if (!shotSlow && hint.Text.StartsWith("Still opening")) { Lab2Probe.Shoot(login, "login-still-opening"); shotSlow = true; }
+                            Lab1Probe.Pump(50);
+                        }
+                        var slowLine = hints.FirstOrDefault(h => h.StartsWith("Still opening"))
+                            ?? throw new Exception("no 'Still opening' line while opening; hints: " + string.Join(" / ", hints));
+                        Fits(hint, slowLine);
+                        if (!shotSlow) Console.WriteLine("      (the open failed before the 'Still opening' line could be pictured)");
+                        if (!club.Text.Contains("could not be opened")) throw new Exception("club line after the failed open: " + club.Text);
+                        if (sign.Text != "Try again" || !sign.Enabled) throw new Exception($"after the failed open the button reads '{sign.Text}', enabled {sign.Enabled}");
+                        if (!hint.Text.Contains("Try again")) throw new Exception("hint after the failed open: " + hint.Text);
+                        Fits(hint, hint.Text);
+                        Lab2Probe.Shoot(login, "login-try-again");
+                        failed = error.Text;
+                        sign.PerformClick();
+                        if (opened != 2) throw new Exception($"Try again did not open the workstation afresh (opened {opened} times)");
+                        waited.Restart();
+                        while (club.Text.StartsWith("Opening") && waited.ElapsedMilliseconds < 60000) Lab1Probe.Pump(50);
+                        if (!club.Text.Contains("Standard plan")) throw new Exception("club line after Try again: " + club.Text);
+                        if (sign.Text != "Sign in" || !sign.Enabled) throw new Exception($"after Try again the button reads '{sign.Text}', enabled {sign.Enabled}");
+                        if (hint.Text.StartsWith("Still opening") || hint.Text.Contains("Try again")) throw new Exception("stale hint after Try again: " + hint.Text);
+                    });
+                    Console.WriteLine($"      first open failed with: {failed.Replace("\r", " ").Replace("\n", " ")}");
+                    Console.WriteLine("      Try again opened Tenant B; the button reads Sign in again");
+                }
+                finally { slowStart.SetValue(null, normal); }
+            });
+            Check("Standard Desk Staff dashboard on screen (picture)", () => Console.WriteLine("      " + Lab2Probe.ShootMain(desk, SignIn("desk@nta.local"), "standard-desk-dashboard")));
             Check("Standard Manager: Development tabs, no Reports or Business", () =>
             {
                 using var form = (Form)New(desk, "NTA_CRMS.MainForm", SignIn("manager@nta.local"), null);
@@ -230,6 +363,15 @@ static class Probe
     }
 
     static TResult Same<T, TResult>(TResult target, T _) => target;
+
+    /// <summary>A Func&lt;TProfile, TWorkstation&gt; of the app's own types (known only at run time) around a plain function.</summary>
+    static Delegate Typed(Type argType, Type resultType, Func<object, object> f)
+    {
+        var p = System.Linq.Expressions.Expression.Parameter(argType);
+        var call = System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(f), System.Linq.Expressions.Expression.Convert(p, typeof(object)));
+        return System.Linq.Expressions.Expression.Lambda(typeof(Func<,>).MakeGenericType(argType, resultType),
+            System.Linq.Expressions.Expression.Convert(call, resultType), p).Compile();
+    }
 
     static void ActivateByHand(Assembly appl, Assembly infra, Assembly domain, object databases, object protector, string tier, string dbName = "NTA_T_UiMain")
     {

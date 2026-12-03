@@ -24,7 +24,7 @@ partial class CheckInForm
         lblVerdict = new Label();
         lblDetails = new Label();
         lblResult = new Label();
-        lblRule = new Label();
+        btnHelp = new Button();
         btnOverride = new Button();
         btnClose = new Button();
         btnCheckIn = new Button();
@@ -96,18 +96,17 @@ partial class CheckInForm
         lblResult.TabIndex = 3;
         lblResult.Text = "";
         // 
-        // lblRule
+        // btnHelp
         // 
-        lblRule.ForeColor = Color.FromArgb(98, 112, 120);
-        lblRule.Location = new Point(16, 238);
-        lblRule.Name = "lblRule";
-        lblRule.Size = new Size(528, 34);
-        lblRule.TabIndex = 4;
-        lblRule.Text = "Allowed / Denied is decided by the system from membership status and overdue charges. The check-in time is stamped automatically.";
+        btnHelp.Location = new Point(16, 245);
+        btnHelp.Name = "btnHelp";
+        btnHelp.Size = new Size(34, 34);
+        btnHelp.TabIndex = 4;
+        btnHelp.Text = "?";
         // 
         // btnOverride
         // 
-        btnOverride.Location = new Point(16, 284);
+        btnOverride.Location = new Point(56, 246);
         btnOverride.Name = "btnOverride";
         btnOverride.Size = new Size(150, 32);
         btnOverride.TabIndex = 5;
@@ -117,7 +116,7 @@ partial class CheckInForm
         // btnClose
         // 
         btnClose.DialogResult = DialogResult.Cancel;
-        btnClose.Location = new Point(318, 284);
+        btnClose.Location = new Point(318, 246);
         btnClose.Name = "btnClose";
         btnClose.Size = new Size(90, 32);
         btnClose.TabIndex = 6;
@@ -125,7 +124,7 @@ partial class CheckInForm
         // 
         // btnCheckIn
         // 
-        btnCheckIn.Location = new Point(414, 284);
+        btnCheckIn.Location = new Point(414, 246);
         btnCheckIn.Name = "btnCheckIn";
         btnCheckIn.Size = new Size(130, 32);
         btnCheckIn.TabIndex = 7;
@@ -136,7 +135,7 @@ partial class CheckInForm
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(560, 330);
+        ClientSize = new Size(560, 292);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -150,7 +149,7 @@ partial class CheckInForm
         Controls.Add(cboAthlete);
         Controls.Add(pnlOutcome);
         Controls.Add(lblResult);
-        Controls.Add(lblRule);
+        Controls.Add(btnHelp);
         Controls.Add(btnOverride);
         Controls.Add(btnClose);
         Controls.Add(btnCheckIn);
@@ -172,7 +171,7 @@ partial class CheckInForm
     private Label lblVerdict;
     private Label lblDetails;
     private Label lblResult;
-    private Label lblRule;
+    private Button btnHelp;
     private Button btnOverride;
     private Button btnClose;
     private Button btnCheckIn;

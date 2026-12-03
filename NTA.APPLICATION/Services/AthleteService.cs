@@ -29,6 +29,7 @@ public sealed class AthleteService : ServiceBase
                                      || (a.Email != null && a.Email.Contains(q)));
         if (filter.BeltRankId is { } belt) query = query.Where(a => a.BeltRankId == belt);
         if (filter.AgeCategoryId is { } age) query = query.Where(a => a.AgeCategoryId == age);
+        if (filter.WeightCategoryId is { } weight) query = query.Where(a => a.WeightCategoryId == weight);
 
         var rows = query.OrderByDescending(a => a.EnrollmentDate).ThenByDescending(a => a.CreatedAt).ToList()
             .Select(a => new { Athlete = a, Status = MembershipRules.EffectiveStatus(a.MembershipStatus, a.MembershipExpiryDate, today) });
@@ -46,7 +47,9 @@ public sealed class AthleteService : ServiceBase
             WeightCategory = lookups.WeightCategoryName(r.Athlete.WeightCategoryId),
             MembershipStatus = r.Status,
             MembershipExpiry = AppClock.FormatDate(r.Athlete.MembershipExpiryDate),
-            Contact = r.Athlete.ContactNumber ?? r.Athlete.Email ?? ""
+            Contact = r.Athlete.ContactNumber ?? r.Athlete.Email ?? "",
+            Plan = lookups.PlanName(r.Athlete.MembershipPlanId),
+            Enrolled = AppClock.FormatDate(r.Athlete.EnrollmentDate)
         }).ToList();
     }
 
@@ -174,6 +177,20 @@ public sealed class AthleteService : ServiceBase
             ExpiryText = expiry is null ? "Select a membership plan" : AppClock.FormatDate(expiry),
             MembershipStatus = expiry is null ? "—" : MembershipRules.EffectiveStatus(model.StoredMembershipStatus, expiry, today)
         };
+    }
+
+    /// <summary>
+    /// Checks the athlete's own details (step 1 of an enrollment or a lead conversion) with the same mapping
+    /// and rules the save uses. Nothing is written: the enrollment is saved only by <see cref="Register"/>
+    /// (or the lead conversion), together with the membership and its payment.
+    /// </summary>
+    public OperationResult CheckDetails(AthleteFormModel model)
+    {
+        if (DenyWrite(Features.Registration) is { } locked) return locked;
+        var scratch = new Athlete();
+        AthleteFormMapper.Apply(scratch, model, LoadLookups(), AppClock.Today, isNew: true);
+        var errors = AthleteRules.ValidateDetails(scratch, AppClock.Today);
+        return errors.Count == 0 ? OperationResult.Ok() : OperationResult.Fail(errors);
     }
 
     public OperationResult<Guid> Register(AthleteFormModel model)

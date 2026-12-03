@@ -121,6 +121,21 @@ public sealed class ReportFilter
 /// <summary>One key figure. Previous is null for figures that are "as of today".</summary>
 public sealed record ReportKpi(string Group, string Name, string Value, string? Previous, string Note, string Definition, decimal Number);
 
+/// <summary>One line of a key figure's breakdown: what, how much, and its share (0..1) for the bar beside it.</summary>
+public sealed record BreakdownRow(string Label, string Value, double Share);
+
+/// <summary>One way of breaking a key figure down ("By plan", "By weekday").</summary>
+public sealed record BreakdownSection(string Heading, List<BreakdownRow> Rows);
+
+/// <summary>What a key figure is made of, shown when it is clicked on the Reports screen (Angga, 2026-12-02).</summary>
+public sealed class ReportBreakdown
+{
+    public string Kpi { get; init; } = "";
+    public string Value { get; init; } = "";
+    public string Definition { get; init; } = "";
+    public List<BreakdownSection> Sections { get; init; } = new();
+}
+
 public sealed record ReportSeries(string Name, double[] Values);
 
 /// <summary>One graph: labels along the axis and one or more series. Every graph is also a table.</summary>
@@ -137,10 +152,33 @@ public sealed class ReportChart
     public string EmptyText { get; init; } = "Nothing recorded in this period.";
     public string LabelHeader { get; init; } = "";
 
-    public bool IsEmpty => Labels.Length == 0 || Series.Count == 0 || Series.All(s => s.Values.All(v => v == 0));
+    /// <summary>NaN in a heat map is a day outside the period (drawn as nothing, an empty table cell).</summary>
+    public bool IsEmpty => Labels.Length == 0 || Series.Count == 0 || Series.All(s => s.Values.All(v => v == 0 || double.IsNaN(v)));
 }
 
-public enum ReportChartKind { StackedColumns, GroupedColumns, Line, HorizontalBars }
+/// <summary>
+/// How a graph is drawn. Since 2026-12-02 each of the six graphs has its own form (Angga: "so the 6 graphs don't look
+/// redundant"): revenue keeps the columns, attendance is a calendar heat map, membership a donut, leads a funnel,
+/// at-risk a two-line trend and promotion results one dot per athlete.
+/// </summary>
+public enum ReportChartKind { StackedColumns, GroupedColumns, Line, HorizontalBars, Heatmap, Donut, Funnel, Dots }
+
+/// <summary>The six graphs of the Reports screen, each of which has its own filter there (version 3).</summary>
+public static class ReportGraphs
+{
+    /// <summary>Revenue per month; filter: a charge type.</summary>
+    public const string Revenue = "revenue";
+    /// <summary>Attendance (a heat map, weekday by week); filter: an age category (id).</summary>
+    public const string Attendance = "attendance";
+    /// <summary>Membership status; filter: a membership plan (id).</summary>
+    public const string Membership = "membership";
+    /// <summary>From lead to athlete; filter: a lead source.</summary>
+    public const string Leads = "leads";
+    /// <summary>At-risk athletes; filter: an at-risk reason (RiskRuleTypes code).</summary>
+    public const string Retention = "retention";
+    /// <summary>Promotion results; filter: the belt tested for (id).</summary>
+    public const string Promotion = "promotion";
+}
 
 public sealed record AgingRow(string Bucket, int Charges, decimal Amount);
 

@@ -88,7 +88,16 @@ public sealed class TenantLookups
     public List<ListOption> AgeCategoryOptions() =>
         AgeCategories.Select(a => new ListOption(a.AgeCategoryId, $"{a.Name} ({a.MinAge}–{a.MaxAge})")).ToList();
 
+    /// <summary>Weight classes for filters: "Fin (0–33 kg, Male)".</summary>
+    public List<ListOption> WeightCategoryOptions() =>
+        WeightCategories.Select(w => new ListOption(w.WeightCategoryId,
+            $"{w.Name} ({w.MinWeight:0.#}–{w.MaxWeight:0.#} kg{(w.Gender is { Length: > 0 } g ? ", " + g : "")})")).ToList();
+
     public Guid? StartingBeltRankId => BeltRanks.FirstOrDefault()?.BeltRankId;
+
+    /// <summary>Every plan by name, retired ones too (a filter: athletes may still be on a retired plan).</summary>
+    public List<ListOption> PlanFilterOptions() =>
+        MembershipPlans.Select(p => new ListOption(p.PlanId, p.Name)).ToList();
 
     /// <summary>Active plans, plus the currently-assigned plan even if it was since retired.</summary>
     public List<ListOption> MembershipPlanOptions(Guid? currentPlanId = null) =>

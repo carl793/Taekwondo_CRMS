@@ -17,6 +17,12 @@ partial class AthleteEditForm
 
     private void InitializeComponent()
     {
+        pnlTop = new Panel();
+        lblStep1 = new Label();
+        lblStep2 = new Label();
+        pnlProgress = new Panel();
+        flpPages = new FlowLayoutPanel();
+        pnlPage1 = new Panel();
         grpPersonal = new GroupBox();
         lblFirst = new Label();
         txtFirst = new TextBox();
@@ -36,23 +42,25 @@ partial class AthleteEditForm
         txtWeightCategory = new TextBox();
         lblSpecialization = new Label();
         cboSpecialization = new ComboBox();
+        lblBelt = new Label();
+        cboBelt = new ComboBox();
+        grpContact = new GroupBox();
         lblContact = new Label();
         txtContact = new TextBox();
+        lblEmergency = new Label();
+        txtEmergency = new TextBox();
         lblEmail = new Label();
         txtEmail = new TextBox();
         lblAddress = new Label();
         txtAddress = new TextBox();
-        lblEmergency = new Label();
-        txtEmergency = new TextBox();
         chkEmailOptIn = new CheckBox();
         grpGuardian = new GroupBox();
         lblGuardianName = new Label();
         txtGuardianName = new TextBox();
         lblGuardianContact = new Label();
         txtGuardianContact = new TextBox();
+        pnlPage2 = new Panel();
         grpMembership = new GroupBox();
-        lblBelt = new Label();
-        cboBelt = new ComboBox();
         lblPlan = new Label();
         cboPlan = new ComboBox();
         lblEnrollment = new Label();
@@ -63,6 +71,7 @@ partial class AthleteEditForm
         txtExpiry = new TextBox();
         lblMembershipStatus = new Label();
         txtMembershipStatus = new TextBox();
+        lblSummary = new Label();
         grpPayment = new GroupBox();
         chkPayLater = new CheckBox();
         lblDiscount = new Label();
@@ -79,16 +88,83 @@ partial class AthleteEditForm
         dtpReceived = new DateTimePicker();
         lblPriceBreakdown = new Label();
         lblPaymentProblem = new Label();
-        lblMode = new Label();
+        pnlButtons = new Panel();
+        btnHelp = new Button();
+        lblError = new Label();
+        btnBack = new Button();
         btnCancel = new Button();
+        btnNext = new Button();
         btnSave = new Button();
-        ((System.ComponentModel.ISupportInitialize)numWeight).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)numTendered).BeginInit();
+        pnlTop.SuspendLayout();
+        pnlPage1.SuspendLayout();
         grpPersonal.SuspendLayout();
+        grpContact.SuspendLayout();
         grpGuardian.SuspendLayout();
+        pnlPage2.SuspendLayout();
         grpMembership.SuspendLayout();
         grpPayment.SuspendLayout();
+        pnlButtons.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)numWeight).BeginInit();
+        ((System.ComponentModel.ISupportInitialize)numTendered).BeginInit();
         SuspendLayout();
+        // 
+        // pnlTop
+        // 
+        pnlTop.Controls.Add(lblStep1);
+        pnlTop.Controls.Add(lblStep2);
+        pnlTop.Controls.Add(pnlProgress);
+        pnlTop.Controls.Add(flpPages);
+        pnlTop.Dock = DockStyle.Top;
+        pnlTop.Location = new Point(0, 0);
+        pnlTop.Name = "pnlTop";
+        pnlTop.Size = new Size(1000, 70);
+        pnlTop.TabIndex = 0;
+        // 
+        // lblStep1
+        // 
+        lblStep1.AutoSize = true;
+        lblStep1.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        lblStep1.Location = new Point(16, 14);
+        lblStep1.Name = "lblStep1";
+        lblStep1.Text = "1   Athlete details";
+        // 
+        // lblStep2
+        // 
+        lblStep2.AutoSize = true;
+        lblStep2.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        lblStep2.Location = new Point(508, 14);
+        lblStep2.Name = "lblStep2";
+        lblStep2.Text = "2   Membership && payment";
+        // 
+        // pnlProgress
+        // 
+        pnlProgress.Location = new Point(16, 40);
+        pnlProgress.Name = "pnlProgress";
+        pnlProgress.Size = new Size(968, 12);
+        pnlProgress.TabIndex = 2;
+        // 
+        // flpPages
+        // 
+        flpPages.AutoSize = true;
+        flpPages.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpPages.Location = new Point(12, 12);
+        flpPages.Name = "flpPages";
+        flpPages.Padding = new Padding(5);
+        flpPages.Size = new Size(10, 10);
+        flpPages.TabIndex = 3;
+        flpPages.Visible = false;
+        flpPages.WrapContents = false;
+        // 
+        // pnlPage1
+        // 
+        pnlPage1.Controls.Add(grpPersonal);
+        pnlPage1.Controls.Add(grpContact);
+        pnlPage1.Controls.Add(grpGuardian);
+        pnlPage1.Dock = DockStyle.Fill;
+        pnlPage1.Location = new Point(0, 70);
+        pnlPage1.Name = "pnlPage1";
+        pnlPage1.Size = new Size(1000, 370);
+        pnlPage1.TabIndex = 1;
         // 
         // grpPersonal
         // 
@@ -110,34 +186,24 @@ partial class AthleteEditForm
         grpPersonal.Controls.Add(txtWeightCategory);
         grpPersonal.Controls.Add(lblSpecialization);
         grpPersonal.Controls.Add(cboSpecialization);
-        grpPersonal.Controls.Add(lblContact);
-        grpPersonal.Controls.Add(txtContact);
-        grpPersonal.Controls.Add(lblEmail);
-        grpPersonal.Controls.Add(txtEmail);
-        grpPersonal.Controls.Add(lblAddress);
-        grpPersonal.Controls.Add(txtAddress);
-        grpPersonal.Controls.Add(lblEmergency);
-        grpPersonal.Controls.Add(txtEmergency);
-        grpPersonal.Controls.Add(chkEmailOptIn);
+        grpPersonal.Controls.Add(lblBelt);
+        grpPersonal.Controls.Add(cboBelt);
         grpPersonal.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        grpPersonal.Location = new Point(12, 10);
+        grpPersonal.Location = new Point(12, 8);
         grpPersonal.Name = "grpPersonal";
-        grpPersonal.Size = new Size(560, 306);
+        grpPersonal.Size = new Size(560, 252);
         grpPersonal.TabIndex = 0;
         grpPersonal.Text = "Athlete details";
         // 
         // lblFirst
         // 
         lblFirst.AutoSize = true;
-        lblFirst.Font = new Font("Segoe UI", 9F);
         lblFirst.Location = new Point(16, 24);
         lblFirst.Name = "lblFirst";
-        lblFirst.TabIndex = 0;
         lblFirst.Text = "First Name *";
         // 
         // txtFirst
         // 
-        txtFirst.Font = new Font("Segoe UI", 9F);
         txtFirst.Location = new Point(16, 42);
         txtFirst.Name = "txtFirst";
         txtFirst.Size = new Size(170, 23);
@@ -146,15 +212,12 @@ partial class AthleteEditForm
         // lblLast
         // 
         lblLast.AutoSize = true;
-        lblLast.Font = new Font("Segoe UI", 9F);
         lblLast.Location = new Point(196, 24);
         lblLast.Name = "lblLast";
-        lblLast.TabIndex = 2;
         lblLast.Text = "Last Name *";
         // 
         // txtLast
         // 
-        txtLast.Font = new Font("Segoe UI", 9F);
         txtLast.Location = new Point(196, 42);
         txtLast.Name = "txtLast";
         txtLast.Size = new Size(170, 23);
@@ -163,28 +226,24 @@ partial class AthleteEditForm
         // lblGender
         // 
         lblGender.AutoSize = true;
-        lblGender.Font = new Font("Segoe UI", 9F);
         lblGender.Location = new Point(376, 24);
         lblGender.Name = "lblGender";
-        lblGender.TabIndex = 4;
         lblGender.Text = "Gender *";
         // 
         // cboGender
         // 
         cboGender.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboGender.Font = new Font("Segoe UI", 9F);
         cboGender.Location = new Point(376, 42);
         cboGender.Name = "cboGender";
         cboGender.Size = new Size(170, 23);
         cboGender.TabIndex = 5;
+        cboGender.SelectedIndexChanged += AnyField_Changed;
         // 
         // lblBirthdate
         // 
         lblBirthdate.AutoSize = true;
-        lblBirthdate.Font = new Font("Segoe UI", 9F);
         lblBirthdate.Location = new Point(16, 76);
         lblBirthdate.Name = "lblBirthdate";
-        lblBirthdate.TabIndex = 6;
         lblBirthdate.Text = "Birthdate *";
         // 
         // dtpBirthdate
@@ -192,7 +251,6 @@ partial class AthleteEditForm
         dtpBirthdate.Format = DateTimePickerFormat.Short;
         dtpBirthdate.ShowCheckBox = true;
         dtpBirthdate.Checked = false;
-        dtpBirthdate.Font = new Font("Segoe UI", 9F);
         dtpBirthdate.Location = new Point(16, 94);
         dtpBirthdate.Name = "dtpBirthdate";
         dtpBirthdate.Size = new Size(170, 23);
@@ -202,178 +260,181 @@ partial class AthleteEditForm
         // lblAge
         // 
         lblAge.AutoSize = true;
-        lblAge.Font = new Font("Segoe UI", 9F);
         lblAge.Location = new Point(196, 76);
         lblAge.Name = "lblAge";
-        lblAge.TabIndex = 8;
         lblAge.Text = "Age (computed)";
         // 
         // txtAge
         // 
-        txtAge.ReadOnly = true;
-        txtAge.TabStop = false;
-        txtAge.BackColor = Color.FromArgb(244, 246, 246);
-        txtAge.Font = new Font("Segoe UI", 9F);
         txtAge.Location = new Point(196, 94);
         txtAge.Name = "txtAge";
         txtAge.Size = new Size(170, 23);
         txtAge.TabIndex = 9;
+        txtAge.ReadOnly = true;
+        txtAge.TabStop = false;
         // 
         // lblAgeCategory
         // 
         lblAgeCategory.AutoSize = true;
-        lblAgeCategory.Font = new Font("Segoe UI", 9F);
         lblAgeCategory.Location = new Point(376, 76);
         lblAgeCategory.Name = "lblAgeCategory";
-        lblAgeCategory.TabIndex = 10;
         lblAgeCategory.Text = "Age Category (derived)";
         // 
         // txtAgeCategory
         // 
-        txtAgeCategory.ReadOnly = true;
-        txtAgeCategory.TabStop = false;
-        txtAgeCategory.BackColor = Color.FromArgb(244, 246, 246);
-        txtAgeCategory.Font = new Font("Segoe UI", 9F);
         txtAgeCategory.Location = new Point(376, 94);
         txtAgeCategory.Name = "txtAgeCategory";
         txtAgeCategory.Size = new Size(170, 23);
         txtAgeCategory.TabIndex = 11;
+        txtAgeCategory.ReadOnly = true;
+        txtAgeCategory.TabStop = false;
         // 
         // lblWeight
         // 
         lblWeight.AutoSize = true;
-        lblWeight.Font = new Font("Segoe UI", 9F);
         lblWeight.Location = new Point(16, 128);
         lblWeight.Name = "lblWeight";
-        lblWeight.TabIndex = 12;
         lblWeight.Text = "Weight (kg) *";
         // 
         // numWeight
         // 
         numWeight.DecimalPlaces = 2;
-        numWeight.ThousandsSeparator = true;
-        numWeight.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         numWeight.Increment = new decimal(new int[] { 5, 0, 0, 65536 });
-        numWeight.Font = new Font("Segoe UI", 9F);
         numWeight.Location = new Point(16, 146);
+        numWeight.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         numWeight.Name = "numWeight";
         numWeight.Size = new Size(170, 23);
         numWeight.TabIndex = 13;
+        numWeight.ThousandsSeparator = true;
         numWeight.ValueChanged += AnyField_Changed;
         // 
         // lblWeightCategory
         // 
         lblWeightCategory.AutoSize = true;
-        lblWeightCategory.Font = new Font("Segoe UI", 9F);
         lblWeightCategory.Location = new Point(196, 128);
         lblWeightCategory.Name = "lblWeightCategory";
-        lblWeightCategory.TabIndex = 14;
         lblWeightCategory.Text = "Weight Category (derived)";
         // 
         // txtWeightCategory
         // 
-        txtWeightCategory.ReadOnly = true;
-        txtWeightCategory.TabStop = false;
-        txtWeightCategory.BackColor = Color.FromArgb(244, 246, 246);
-        txtWeightCategory.Font = new Font("Segoe UI", 9F);
         txtWeightCategory.Location = new Point(196, 146);
         txtWeightCategory.Name = "txtWeightCategory";
         txtWeightCategory.Size = new Size(170, 23);
         txtWeightCategory.TabIndex = 15;
+        txtWeightCategory.ReadOnly = true;
+        txtWeightCategory.TabStop = false;
         // 
         // lblSpecialization
         // 
         lblSpecialization.AutoSize = true;
-        lblSpecialization.Font = new Font("Segoe UI", 9F);
         lblSpecialization.Location = new Point(376, 128);
         lblSpecialization.Name = "lblSpecialization";
-        lblSpecialization.TabIndex = 16;
         lblSpecialization.Text = "Specialization *";
         // 
         // cboSpecialization
         // 
         cboSpecialization.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboSpecialization.Font = new Font("Segoe UI", 9F);
         cboSpecialization.Location = new Point(376, 146);
         cboSpecialization.Name = "cboSpecialization";
         cboSpecialization.Size = new Size(170, 23);
         cboSpecialization.TabIndex = 17;
         // 
+        // lblBelt
+        // 
+        lblBelt.AutoSize = true;
+        lblBelt.Location = new Point(16, 180);
+        lblBelt.Name = "lblBelt";
+        lblBelt.Text = "Belt Rank *";
+        // 
+        // cboBelt
+        // 
+        cboBelt.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboBelt.Location = new Point(16, 198);
+        cboBelt.Name = "cboBelt";
+        cboBelt.Size = new Size(170, 23);
+        cboBelt.TabIndex = 19;
+        // 
+        // grpContact
+        // 
+        grpContact.Controls.Add(lblContact);
+        grpContact.Controls.Add(txtContact);
+        grpContact.Controls.Add(lblEmergency);
+        grpContact.Controls.Add(txtEmergency);
+        grpContact.Controls.Add(lblEmail);
+        grpContact.Controls.Add(txtEmail);
+        grpContact.Controls.Add(lblAddress);
+        grpContact.Controls.Add(txtAddress);
+        grpContact.Controls.Add(chkEmailOptIn);
+        grpContact.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        grpContact.Location = new Point(584, 8);
+        grpContact.Name = "grpContact";
+        grpContact.Size = new Size(404, 252);
+        grpContact.TabIndex = 1;
+        grpContact.Text = "Contact";
+        // 
         // lblContact
         // 
         lblContact.AutoSize = true;
-        lblContact.Font = new Font("Segoe UI", 9F);
-        lblContact.Location = new Point(16, 180);
+        lblContact.Location = new Point(16, 24);
         lblContact.Name = "lblContact";
-        lblContact.TabIndex = 18;
         lblContact.Text = "Contact Number";
         // 
         // txtContact
         // 
-        txtContact.Font = new Font("Segoe UI", 9F);
-        txtContact.Location = new Point(16, 198);
+        txtContact.Location = new Point(16, 42);
         txtContact.Name = "txtContact";
-        txtContact.Size = new Size(170, 23);
-        txtContact.TabIndex = 19;
-        // 
-        // lblEmail
-        // 
-        lblEmail.AutoSize = true;
-        lblEmail.Font = new Font("Segoe UI", 9F);
-        lblEmail.Location = new Point(196, 180);
-        lblEmail.Name = "lblEmail";
-        lblEmail.TabIndex = 20;
-        lblEmail.Text = "Email";
-        // 
-        // txtEmail
-        // 
-        txtEmail.Font = new Font("Segoe UI", 9F);
-        txtEmail.Location = new Point(196, 198);
-        txtEmail.Name = "txtEmail";
-        txtEmail.Size = new Size(350, 23);
-        txtEmail.TabIndex = 21;
-        // 
-        // lblAddress
-        // 
-        lblAddress.AutoSize = true;
-        lblAddress.Font = new Font("Segoe UI", 9F);
-        lblAddress.Location = new Point(16, 232);
-        lblAddress.Name = "lblAddress";
-        lblAddress.TabIndex = 22;
-        lblAddress.Text = "Address";
-        // 
-        // txtAddress
-        // 
-        txtAddress.Font = new Font("Segoe UI", 9F);
-        txtAddress.Location = new Point(16, 250);
-        txtAddress.Name = "txtAddress";
-        txtAddress.Size = new Size(350, 23);
-        txtAddress.TabIndex = 23;
+        txtContact.Size = new Size(180, 23);
+        txtContact.TabIndex = 1;
         // 
         // lblEmergency
         // 
         lblEmergency.AutoSize = true;
-        lblEmergency.Font = new Font("Segoe UI", 9F);
-        lblEmergency.Location = new Point(376, 232);
+        lblEmergency.Location = new Point(206, 24);
         lblEmergency.Name = "lblEmergency";
-        lblEmergency.TabIndex = 24;
         lblEmergency.Text = "Emergency Contact *";
         // 
         // txtEmergency
         // 
-        txtEmergency.Font = new Font("Segoe UI", 9F);
-        txtEmergency.Location = new Point(376, 250);
+        txtEmergency.Location = new Point(206, 42);
         txtEmergency.Name = "txtEmergency";
-        txtEmergency.Size = new Size(170, 23);
-        txtEmergency.TabIndex = 25;
+        txtEmergency.Size = new Size(182, 23);
+        txtEmergency.TabIndex = 3;
+        // 
+        // lblEmail
+        // 
+        lblEmail.AutoSize = true;
+        lblEmail.Location = new Point(16, 76);
+        lblEmail.Name = "lblEmail";
+        lblEmail.Text = "Email";
+        // 
+        // txtEmail
+        // 
+        txtEmail.Location = new Point(16, 94);
+        txtEmail.Name = "txtEmail";
+        txtEmail.Size = new Size(372, 23);
+        txtEmail.TabIndex = 5;
+        // 
+        // lblAddress
+        // 
+        lblAddress.AutoSize = true;
+        lblAddress.Location = new Point(16, 128);
+        lblAddress.Name = "lblAddress";
+        lblAddress.Text = "Address";
+        // 
+        // txtAddress
+        // 
+        txtAddress.Location = new Point(16, 146);
+        txtAddress.Name = "txtAddress";
+        txtAddress.Size = new Size(372, 23);
+        txtAddress.TabIndex = 7;
         // 
         // chkEmailOptIn
         // 
         chkEmailOptIn.AutoSize = true;
         chkEmailOptIn.Font = new Font("Segoe UI", 9F);
-        chkEmailOptIn.Location = new Point(16, 280);
+        chkEmailOptIn.Location = new Point(16, 186);
         chkEmailOptIn.Name = "chkEmailOptIn";
-        chkEmailOptIn.TabIndex = 26;
+        chkEmailOptIn.TabIndex = 8;
         chkEmailOptIn.Text = "Email opt-in (explicit consent; unchecked by default)";
         // 
         // grpGuardian
@@ -383,50 +444,55 @@ partial class AthleteEditForm
         grpGuardian.Controls.Add(lblGuardianContact);
         grpGuardian.Controls.Add(txtGuardianContact);
         grpGuardian.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        grpGuardian.Location = new Point(12, 322);
+        grpGuardian.Location = new Point(12, 268);
         grpGuardian.Name = "grpGuardian";
-        grpGuardian.Size = new Size(560, 76);
-        grpGuardian.TabIndex = 1;
+        grpGuardian.Size = new Size(976, 76);
+        grpGuardian.TabIndex = 2;
         grpGuardian.Text = "Guardian";
         // 
         // lblGuardianName
         // 
         lblGuardianName.AutoSize = true;
-        lblGuardianName.Font = new Font("Segoe UI", 9F);
         lblGuardianName.Location = new Point(16, 22);
         lblGuardianName.Name = "lblGuardianName";
-        lblGuardianName.TabIndex = 0;
         lblGuardianName.Text = "Guardian Name *";
         // 
         // txtGuardianName
         // 
-        txtGuardianName.Font = new Font("Segoe UI", 9F);
         txtGuardianName.Location = new Point(16, 40);
         txtGuardianName.Name = "txtGuardianName";
-        txtGuardianName.Size = new Size(350, 23);
+        txtGuardianName.Size = new Size(450, 23);
         txtGuardianName.TabIndex = 1;
         // 
         // lblGuardianContact
         // 
         lblGuardianContact.AutoSize = true;
-        lblGuardianContact.Font = new Font("Segoe UI", 9F);
-        lblGuardianContact.Location = new Point(376, 22);
+        lblGuardianContact.Location = new Point(482, 22);
         lblGuardianContact.Name = "lblGuardianContact";
-        lblGuardianContact.TabIndex = 2;
         lblGuardianContact.Text = "Guardian Contact *";
         // 
         // txtGuardianContact
         // 
-        txtGuardianContact.Font = new Font("Segoe UI", 9F);
-        txtGuardianContact.Location = new Point(376, 40);
+        txtGuardianContact.Location = new Point(482, 40);
         txtGuardianContact.Name = "txtGuardianContact";
-        txtGuardianContact.Size = new Size(170, 23);
+        txtGuardianContact.Size = new Size(220, 23);
         txtGuardianContact.TabIndex = 3;
+        // 
+        // pnlPage2
+        // 
+        pnlPage2.Controls.Add(grpMembership);
+        pnlPage2.Controls.Add(lblSummary);
+        pnlPage2.Controls.Add(grpPayment);
+        pnlPage2.Controls.Add(lblPaymentProblem);
+        pnlPage2.Dock = DockStyle.Fill;
+        pnlPage2.Location = new Point(0, 70);
+        pnlPage2.Name = "pnlPage2";
+        pnlPage2.Size = new Size(1000, 370);
+        pnlPage2.TabIndex = 2;
+        pnlPage2.Visible = false;
         // 
         // grpMembership
         // 
-        grpMembership.Controls.Add(lblBelt);
-        grpMembership.Controls.Add(cboBelt);
         grpMembership.Controls.Add(lblPlan);
         grpMembership.Controls.Add(cboPlan);
         grpMembership.Controls.Add(lblEnrollment);
@@ -438,126 +504,98 @@ partial class AthleteEditForm
         grpMembership.Controls.Add(lblMembershipStatus);
         grpMembership.Controls.Add(txtMembershipStatus);
         grpMembership.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        grpMembership.Location = new Point(584, 10);
+        grpMembership.Location = new Point(12, 8);
         grpMembership.Name = "grpMembership";
-        grpMembership.Size = new Size(404, 186);
-        grpMembership.TabIndex = 2;
-        grpMembership.Text = "Belt && membership";
-        // 
-        // lblBelt
-        // 
-        lblBelt.AutoSize = true;
-        lblBelt.Font = new Font("Segoe UI", 9F);
-        lblBelt.Location = new Point(16, 24);
-        lblBelt.Name = "lblBelt";
-        lblBelt.TabIndex = 0;
-        lblBelt.Text = "Belt Rank *";
-        // 
-        // cboBelt
-        // 
-        cboBelt.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboBelt.Font = new Font("Segoe UI", 9F);
-        cboBelt.Location = new Point(16, 42);
-        cboBelt.Name = "cboBelt";
-        cboBelt.Size = new Size(180, 23);
-        cboBelt.TabIndex = 1;
+        grpMembership.Size = new Size(560, 200);
+        grpMembership.TabIndex = 0;
+        grpMembership.Text = "Membership";
         // 
         // lblPlan
         // 
         lblPlan.AutoSize = true;
-        lblPlan.Font = new Font("Segoe UI", 9F);
-        lblPlan.Location = new Point(206, 24);
+        lblPlan.Location = new Point(16, 24);
         lblPlan.Name = "lblPlan";
-        lblPlan.TabIndex = 2;
         lblPlan.Text = "Membership Plan *";
         // 
         // cboPlan
         // 
         cboPlan.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboPlan.Font = new Font("Segoe UI", 9F);
-        cboPlan.Location = new Point(206, 42);
+        cboPlan.Location = new Point(16, 42);
         cboPlan.Name = "cboPlan";
-        cboPlan.Size = new Size(180, 23);
-        cboPlan.TabIndex = 3;
+        cboPlan.Size = new Size(360, 23);
+        cboPlan.TabIndex = 1;
         cboPlan.SelectedIndexChanged += AnyField_Changed;
         // 
         // lblEnrollment
         // 
         lblEnrollment.AutoSize = true;
-        lblEnrollment.Font = new Font("Segoe UI", 9F);
         lblEnrollment.Location = new Point(16, 76);
         lblEnrollment.Name = "lblEnrollment";
-        lblEnrollment.TabIndex = 4;
         lblEnrollment.Text = "Enrollment Date *";
         // 
         // dtpEnrollment
         // 
         dtpEnrollment.Format = DateTimePickerFormat.Short;
-        dtpEnrollment.Font = new Font("Segoe UI", 9F);
         dtpEnrollment.Location = new Point(16, 94);
         dtpEnrollment.Name = "dtpEnrollment";
-        dtpEnrollment.Size = new Size(180, 23);
-        dtpEnrollment.TabIndex = 5;
+        dtpEnrollment.Size = new Size(170, 23);
+        dtpEnrollment.TabIndex = 3;
         dtpEnrollment.ValueChanged += dtpEnrollment_ValueChanged;
         // 
         // lblStart
         // 
         lblStart.AutoSize = true;
-        lblStart.Font = new Font("Segoe UI", 9F);
-        lblStart.Location = new Point(206, 76);
+        lblStart.Location = new Point(196, 76);
         lblStart.Name = "lblStart";
-        lblStart.TabIndex = 6;
         lblStart.Text = "Membership Start *";
         // 
         // dtpStart
         // 
         dtpStart.Format = DateTimePickerFormat.Short;
-        dtpStart.Font = new Font("Segoe UI", 9F);
-        dtpStart.Location = new Point(206, 94);
+        dtpStart.Location = new Point(196, 94);
         dtpStart.Name = "dtpStart";
-        dtpStart.Size = new Size(180, 23);
-        dtpStart.TabIndex = 7;
+        dtpStart.Size = new Size(170, 23);
+        dtpStart.TabIndex = 5;
         dtpStart.ValueChanged += AnyField_Changed;
         // 
         // lblExpiry
         // 
         lblExpiry.AutoSize = true;
-        lblExpiry.Font = new Font("Segoe UI", 9F);
         lblExpiry.Location = new Point(16, 128);
         lblExpiry.Name = "lblExpiry";
-        lblExpiry.TabIndex = 8;
         lblExpiry.Text = "Expiry (start + plan)";
         // 
         // txtExpiry
         // 
-        txtExpiry.ReadOnly = true;
-        txtExpiry.TabStop = false;
-        txtExpiry.BackColor = Color.FromArgb(244, 246, 246);
-        txtExpiry.Font = new Font("Segoe UI", 9F);
         txtExpiry.Location = new Point(16, 146);
         txtExpiry.Name = "txtExpiry";
-        txtExpiry.Size = new Size(180, 23);
-        txtExpiry.TabIndex = 9;
+        txtExpiry.Size = new Size(170, 23);
+        txtExpiry.TabIndex = 7;
+        txtExpiry.ReadOnly = true;
+        txtExpiry.TabStop = false;
         // 
         // lblMembershipStatus
         // 
         lblMembershipStatus.AutoSize = true;
-        lblMembershipStatus.Font = new Font("Segoe UI", 9F);
-        lblMembershipStatus.Location = new Point(206, 128);
+        lblMembershipStatus.Location = new Point(196, 128);
         lblMembershipStatus.Name = "lblMembershipStatus";
-        lblMembershipStatus.TabIndex = 10;
         lblMembershipStatus.Text = "Membership Status";
         // 
         // txtMembershipStatus
         // 
+        txtMembershipStatus.Location = new Point(196, 146);
+        txtMembershipStatus.Name = "txtMembershipStatus";
+        txtMembershipStatus.Size = new Size(170, 23);
+        txtMembershipStatus.TabIndex = 9;
         txtMembershipStatus.ReadOnly = true;
         txtMembershipStatus.TabStop = false;
-        txtMembershipStatus.BackColor = Color.FromArgb(244, 246, 246);
-        txtMembershipStatus.Font = new Font("Segoe UI", 9F);
-        txtMembershipStatus.Location = new Point(206, 146);
-        txtMembershipStatus.Name = "txtMembershipStatus";
-        txtMembershipStatus.Size = new Size(180, 23);
-        txtMembershipStatus.TabIndex = 11;
+        // 
+        // lblSummary
+        // 
+        lblSummary.Location = new Point(14, 220);
+        lblSummary.Name = "lblSummary";
+        lblSummary.Size = new Size(556, 60);
+        lblSummary.Text = "";
         // 
         // grpPayment
         // 
@@ -576,10 +614,10 @@ partial class AthleteEditForm
         grpPayment.Controls.Add(dtpReceived);
         grpPayment.Controls.Add(lblPriceBreakdown);
         grpPayment.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        grpPayment.Location = new Point(584, 202);
+        grpPayment.Location = new Point(584, 8);
         grpPayment.Name = "grpPayment";
         grpPayment.Size = new Size(404, 268);
-        grpPayment.TabIndex = 3;
+        grpPayment.TabIndex = 1;
         grpPayment.Text = "Membership payment";
         // 
         // chkPayLater
@@ -589,22 +627,19 @@ partial class AthleteEditForm
         chkPayLater.Location = new Point(16, 22);
         chkPayLater.Name = "chkPayLater";
         chkPayLater.TabIndex = 0;
-        chkPayLater.Text = "Collect payment later (adds an unpaid charge due on the start date)";
+        chkPayLater.Text = "Collect payment later";
         chkPayLater.CheckedChanged += AnyField_Changed;
         // 
         // lblDiscount
         // 
         lblDiscount.AutoSize = true;
-        lblDiscount.Font = new Font("Segoe UI", 9F);
         lblDiscount.Location = new Point(16, 48);
         lblDiscount.Name = "lblDiscount";
-        lblDiscount.TabIndex = 1;
         lblDiscount.Text = "Discount";
         // 
         // cboDiscount
         // 
         cboDiscount.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboDiscount.Font = new Font("Segoe UI", 9F);
         cboDiscount.Location = new Point(16, 66);
         cboDiscount.Name = "cboDiscount";
         cboDiscount.Size = new Size(372, 23);
@@ -614,36 +649,29 @@ partial class AthleteEditForm
         // lblAmountDue
         // 
         lblAmountDue.AutoSize = true;
-        lblAmountDue.Font = new Font("Segoe UI", 9F);
         lblAmountDue.Location = new Point(16, 98);
         lblAmountDue.Name = "lblAmountDue";
-        lblAmountDue.TabIndex = 3;
         lblAmountDue.Text = "Amount Due";
         // 
         // txtAmountDue
         // 
-        txtAmountDue.ReadOnly = true;
-        txtAmountDue.TabStop = false;
-        txtAmountDue.BackColor = Color.FromArgb(244, 246, 246);
-        txtAmountDue.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         txtAmountDue.Location = new Point(16, 116);
         txtAmountDue.Name = "txtAmountDue";
         txtAmountDue.Size = new Size(180, 23);
         txtAmountDue.TabIndex = 4;
+        txtAmountDue.ReadOnly = true;
+        txtAmountDue.TabStop = false;
         // 
         // lblMethod
         // 
         lblMethod.AutoSize = true;
-        lblMethod.Font = new Font("Segoe UI", 9F);
         lblMethod.Location = new Point(206, 98);
         lblMethod.Name = "lblMethod";
-        lblMethod.TabIndex = 5;
         lblMethod.Text = "Payment Type *";
         // 
         // cboMethod
         // 
         cboMethod.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboMethod.Font = new Font("Segoe UI", 9F);
         cboMethod.Location = new Point(206, 116);
         cboMethod.Name = "cboMethod";
         cboMethod.Size = new Size(180, 23);
@@ -652,58 +680,48 @@ partial class AthleteEditForm
         // lblTendered
         // 
         lblTendered.AutoSize = true;
-        lblTendered.Font = new Font("Segoe UI", 9F);
         lblTendered.Location = new Point(16, 148);
         lblTendered.Name = "lblTendered";
-        lblTendered.TabIndex = 7;
         lblTendered.Text = "Amount Tendered *";
         // 
         // numTendered
         // 
         numTendered.DecimalPlaces = 2;
-        numTendered.ThousandsSeparator = true;
-        numTendered.Maximum = new decimal(new int[] { 1000000, 0, 0, 0 });
-        numTendered.Font = new Font("Segoe UI", 9F);
         numTendered.Location = new Point(16, 166);
+        numTendered.Maximum = new decimal(new int[] { 1000000, 0, 0, 0 });
         numTendered.Name = "numTendered";
         numTendered.Size = new Size(180, 23);
         numTendered.TabIndex = 8;
+        numTendered.ThousandsSeparator = true;
         numTendered.ValueChanged += AnyField_Changed;
         numTendered.KeyUp += numTendered_KeyUp;
         // 
         // lblChange
         // 
         lblChange.AutoSize = true;
-        lblChange.Font = new Font("Segoe UI", 9F);
         lblChange.Location = new Point(206, 148);
         lblChange.Name = "lblChange";
-        lblChange.TabIndex = 9;
         lblChange.Text = "Computed Change";
         // 
         // txtChange
         // 
-        txtChange.ReadOnly = true;
-        txtChange.TabStop = false;
-        txtChange.BackColor = Color.FromArgb(244, 246, 246);
-        txtChange.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         txtChange.Location = new Point(206, 166);
         txtChange.Name = "txtChange";
         txtChange.Size = new Size(180, 23);
         txtChange.TabIndex = 10;
+        txtChange.ReadOnly = true;
+        txtChange.TabStop = false;
         // 
         // lblReceived
         // 
         lblReceived.AutoSize = true;
-        lblReceived.Font = new Font("Segoe UI", 9F);
         lblReceived.Location = new Point(16, 198);
         lblReceived.Name = "lblReceived";
-        lblReceived.TabIndex = 11;
         lblReceived.Text = "Received At *";
         // 
         // dtpReceived
         // 
         dtpReceived.Format = DateTimePickerFormat.Short;
-        dtpReceived.Font = new Font("Segoe UI", 9F);
         dtpReceived.Location = new Point(16, 216);
         dtpReceived.Name = "dtpReceived";
         dtpReceived.Size = new Size(180, 23);
@@ -711,88 +729,131 @@ partial class AthleteEditForm
         // 
         // lblPriceBreakdown
         // 
-        lblPriceBreakdown.ForeColor = Color.FromArgb(98, 112, 120);
-        lblPriceBreakdown.Font = new Font("Segoe UI", 9F);
         lblPriceBreakdown.Location = new Point(206, 198);
         lblPriceBreakdown.Name = "lblPriceBreakdown";
         lblPriceBreakdown.Size = new Size(180, 46);
-        lblPriceBreakdown.TabIndex = 13;
         lblPriceBreakdown.Text = "";
         // 
         // lblPaymentProblem
         // 
-        lblPaymentProblem.Location = new Point(584, 474);
+        lblPaymentProblem.Location = new Point(586, 284);
         lblPaymentProblem.Name = "lblPaymentProblem";
-        lblPaymentProblem.Size = new Size(404, 34);
-        lblPaymentProblem.TabIndex = 4;
+        lblPaymentProblem.Size = new Size(400, 52);
         lblPaymentProblem.Text = "";
         // 
-        // lblMode
+        // pnlButtons
         // 
-        lblMode.ForeColor = Color.FromArgb(98, 112, 120);
-        lblMode.Location = new Point(12, 406);
-        lblMode.Name = "lblMode";
-        lblMode.Size = new Size(560, 60);
-        lblMode.TabIndex = 5;
-        lblMode.Text = "";
+        pnlButtons.Controls.Add(btnHelp);
+        pnlButtons.Controls.Add(lblError);
+        pnlButtons.Controls.Add(btnBack);
+        pnlButtons.Controls.Add(btnCancel);
+        pnlButtons.Controls.Add(btnNext);
+        pnlButtons.Controls.Add(btnSave);
+        pnlButtons.Dock = DockStyle.Bottom;
+        pnlButtons.Location = new Point(0, 440);
+        pnlButtons.Name = "pnlButtons";
+        pnlButtons.Size = new Size(1000, 64);
+        pnlButtons.TabIndex = 3;
+        // 
+        // btnHelp
+        // 
+        btnHelp.Location = new Point(16, 15);
+        btnHelp.Name = "btnHelp";
+        btnHelp.Size = new Size(34, 34);
+        btnHelp.TabIndex = 5;
+        btnHelp.Text = "?";
+        // 
+        // lblError
+        // 
+        lblError.Location = new Point(62, 6);
+        lblError.Name = "lblError";
+        lblError.Size = new Size(490, 52);
+        lblError.Text = "";
+        // 
+        // btnBack
+        // 
+        btnBack.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnBack.Location = new Point(556, 15);
+        btnBack.Name = "btnBack";
+        btnBack.Size = new Size(96, 34);
+        btnBack.TabIndex = 3;
+        btnBack.Text = "Back";
+        btnBack.Click += btnBack_Click;
         // 
         // btnCancel
         // 
-        btnCancel.DialogResult = DialogResult.Cancel;
-        btnCancel.Location = new Point(788, 508);
+        btnCancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnCancel.Location = new Point(658, 15);
         btnCancel.Name = "btnCancel";
-        btnCancel.Size = new Size(96, 32);
-        btnCancel.TabIndex = 6;
+        btnCancel.Size = new Size(96, 34);
+        btnCancel.TabIndex = 2;
         btnCancel.Text = "Cancel";
+        btnCancel.Click += btnCancel_Click;
+        // 
+        // btnNext
+        // 
+        btnNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnNext.Location = new Point(760, 15);
+        btnNext.Name = "btnNext";
+        btnNext.Size = new Size(224, 34);
+        btnNext.TabIndex = 0;
+        btnNext.Text = "Next: membership && payment";
+        btnNext.Click += btnNext_Click;
         // 
         // btnSave
         // 
-        btnSave.Location = new Point(890, 508);
+        btnSave.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnSave.Location = new Point(760, 15);
         btnSave.Name = "btnSave";
-        btnSave.Size = new Size(98, 32);
-        btnSave.TabIndex = 7;
-        btnSave.Text = "Register";
+        btnSave.Size = new Size(224, 34);
+        btnSave.TabIndex = 1;
+        btnSave.Text = "Complete enrollment";
         btnSave.Click += btnSave_Click;
         // 
         // AthleteEditForm
         // 
+        AcceptButton = btnNext;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(1000, 548);
+        ClientSize = new Size(1000, 504);
+        Controls.Add(pnlPage1);
+        Controls.Add(pnlPage2);
+        Controls.Add(pnlButtons);
+        Controls.Add(pnlTop);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ShowInTaskbar = false;
+        Name = "AthleteEditForm";
         StartPosition = FormStartPosition.CenterParent;
         Text = "Athlete";
-        BackColor = Color.White;
-        AcceptButton = btnSave;
-        CancelButton = btnCancel;
-        Controls.Add(grpPersonal);
-        Controls.Add(grpGuardian);
-        Controls.Add(grpMembership);
-        Controls.Add(grpPayment);
-        Controls.Add(lblPaymentProblem);
-        Controls.Add(lblMode);
-        Controls.Add(btnCancel);
-        Controls.Add(btnSave);
-        Name = "AthleteEditForm";
         ((System.ComponentModel.ISupportInitialize)numWeight).EndInit();
         ((System.ComponentModel.ISupportInitialize)numTendered).EndInit();
-        grpPersonal.ResumeLayout(false);
-        grpPersonal.PerformLayout();
-        grpGuardian.ResumeLayout(false);
-        grpGuardian.PerformLayout();
-        grpMembership.ResumeLayout(false);
-        grpMembership.PerformLayout();
+        pnlButtons.ResumeLayout(false);
         grpPayment.ResumeLayout(false);
         grpPayment.PerformLayout();
+        grpMembership.ResumeLayout(false);
+        grpMembership.PerformLayout();
+        pnlPage2.ResumeLayout(false);
+        grpGuardian.ResumeLayout(false);
+        grpGuardian.PerformLayout();
+        grpContact.ResumeLayout(false);
+        grpContact.PerformLayout();
+        grpPersonal.ResumeLayout(false);
+        grpPersonal.PerformLayout();
+        pnlPage1.ResumeLayout(false);
+        pnlTop.ResumeLayout(false);
+        pnlTop.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
 
+    private Panel pnlTop;
+    private Label lblStep1;
+    private Label lblStep2;
+    private Panel pnlProgress;
+    private FlowLayoutPanel flpPages;
+    private Panel pnlPage1;
     private GroupBox grpPersonal;
     private Label lblFirst;
     private TextBox txtFirst;
@@ -812,23 +873,25 @@ partial class AthleteEditForm
     private TextBox txtWeightCategory;
     private Label lblSpecialization;
     private ComboBox cboSpecialization;
+    private Label lblBelt;
+    private ComboBox cboBelt;
+    private GroupBox grpContact;
     private Label lblContact;
     private TextBox txtContact;
+    private Label lblEmergency;
+    private TextBox txtEmergency;
     private Label lblEmail;
     private TextBox txtEmail;
     private Label lblAddress;
     private TextBox txtAddress;
-    private Label lblEmergency;
-    private TextBox txtEmergency;
     private CheckBox chkEmailOptIn;
     private GroupBox grpGuardian;
     private Label lblGuardianName;
     private TextBox txtGuardianName;
     private Label lblGuardianContact;
     private TextBox txtGuardianContact;
+    private Panel pnlPage2;
     private GroupBox grpMembership;
-    private Label lblBelt;
-    private ComboBox cboBelt;
     private Label lblPlan;
     private ComboBox cboPlan;
     private Label lblEnrollment;
@@ -839,6 +902,7 @@ partial class AthleteEditForm
     private TextBox txtExpiry;
     private Label lblMembershipStatus;
     private TextBox txtMembershipStatus;
+    private Label lblSummary;
     private GroupBox grpPayment;
     private CheckBox chkPayLater;
     private Label lblDiscount;
@@ -855,7 +919,11 @@ partial class AthleteEditForm
     private DateTimePicker dtpReceived;
     private Label lblPriceBreakdown;
     private Label lblPaymentProblem;
-    private Label lblMode;
+    private Panel pnlButtons;
+    private Button btnHelp;
+    private Label lblError;
+    private Button btnBack;
     private Button btnCancel;
+    private Button btnNext;
     private Button btnSave;
 }

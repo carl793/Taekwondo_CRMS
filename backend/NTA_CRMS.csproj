@@ -26,4 +26,10 @@
     <None Update="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('appsettings.Local.json')" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The skin's typefaces (SIL Open Font License, see UI/Fonts/FONTS.md): built into the app, licences shipped beside it. -->
+    <EmbeddedResource Include="UI\Fonts\*.ttf" LogicalName="NTA_CRMS.Fonts.%(Filename)%(Extension)" />
+    <None Include="UI\Fonts\OFL-*.txt" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

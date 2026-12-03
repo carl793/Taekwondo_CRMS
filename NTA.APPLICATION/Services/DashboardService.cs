@@ -9,11 +9,12 @@ using NTA.INFRASTRUCTURE.data;
 namespace NTA.APPLICATION.Services;
 
 /// <summary>
-/// The landing page: four status cards (check-ins today, pending leads, active athletes, open
-/// feedback) and the latest check-ins. Each card appears only if the plan shows its module.
-/// Admins also see two money cards (Revenue): collected this month and unpaid balances. From the
-/// Standard plan, Managers and Admins see at-risk athletes, athletes ready to test, low stock and
-/// the next event.
+/// The landing page: status cards (check-ins today, pending leads, active athletes, open feedback,
+/// trial classes this week, emails to review) and the latest check-ins. Each card appears only if the
+/// plan shows its module. Admins also see two money cards (Revenue): collected this month and unpaid
+/// balances. From the Standard plan, Managers and Admins see at-risk athletes, athletes ready to test,
+/// low stock and the next event. A short "Needs attention" list counts what is waiting for someone:
+/// complaints, email drafts, stock to reorder, check-in overrides.
 /// </summary>
 public sealed class DashboardService : ServiceBase
 {
@@ -29,6 +30,7 @@ public sealed class DashboardService : ServiceBase
         using var db = Databases.Branch();
 
         DashboardCard? checkIns = null;
+        var overrideRequests = 0;
         var recent = new List<RecentCheckInItem>();
         if (CanRead(Features.Attendance))
         {
@@ -43,16 +45,21 @@ public sealed class DashboardService : ServiceBase
             var byOverride = todays.Count(r => r.OverrideStatus == OverrideStatuses.Approved);
             var deniedToday = todays.Count(r => r.Status == AttendanceStatuses.Denied && r.OverrideStatus != OverrideStatuses.Approved);
             var requests = db.AttendanceRecords.AsNoTracking().Count(r => r.OverrideStatus == OverrideStatuses.Requested);
+            var parts = new List<string>();
+            if (deniedToday > 0) parts.Add($"{deniedToday} denied");
+            if (byOverride > 0) parts.Add($"{byOverride} let in by override");
+            if (requests > 0) parts.Add($"{requests} override request(s) waiting");
             checkIns = new DashboardCard(letIn,
-                requests > 0 ? $"{requests} override request(s) waiting for an Admin"
-                : deniedToday > 0 ? $"{deniedToday} denied today" + (byOverride > 0 ? $", {byOverride} let in by override" : "")
+                parts.Count > 0 ? string.Join(", ", parts)
                 : todays.Count == 0 ? "No check-ins recorded yet today" : "No denied check-ins today",
                 requests > 0 || deniedToday > 0);
+            overrideRequests = requests;
 
             recent = db.AttendanceRecords.AsNoTracking().Include(r => r.Athlete)
                 .OrderByDescending(r => r.CheckInDateTime).Take(12).ToList()
                 .Select(r => new RecentCheckInItem
                 {
+                    CheckedInUtc = r.CheckInDateTime,
                     Athlete = r.Athlete?.FullName ?? "",
                     Time = AppClock.FormatDateTime(r.CheckInDateTime),
                     Status = CheckInRules.DisplayStatus(r.Status, r.OverrideStatus),
@@ -61,7 +68,18 @@ public sealed class DashboardService : ServiceBase
                 }).ToList();
         }
 
-        DashboardCard? leads = null;
+        DashboardCard? leads = null, trials = null;
+        if (CanRead(Features.TrialBookings))
+        {
+            var booked = db.TrialSessions.AsNoTracking().Where(t => t.Status == TrialStatuses.Scheduled)
+                .Select(t => t.ScheduledAt).ToList();
+            var late = booked.Count(at => at < now);
+            var coming = booked.Where(at => at >= now && at < now.AddDays(7)).OrderBy(at => at).ToList();
+            trials = new DashboardCard(coming.Count,
+                late > 0 ? $"{late} outcome(s) still to record"
+                : coming.Count > 0 ? $"Next: {AppClock.FormatDateTime(coming[0])}" : "None booked for the next 7 days",
+                late > 0);
+        }
         if (CanRead(Features.Leads))
         {
             var pending = db.Leads.AsNoTracking().Count(l =>
@@ -89,19 +107,21 @@ public sealed class DashboardService : ServiceBase
                 MembershipRules.EffectiveStatus(m.MembershipStatus, m.MembershipExpiryDate, today) == MembershipStatuses.Active).ToList();
             var expiring = active.Count(m => m.MembershipExpiryDate is { } end && end <= today.AddDays(7));
             athletes = new DashboardCard(active.Count,
-                expiring > 0 ? $"{expiring} membership(s) expire within 7 days" : $"of {memberships.Count} athletes on record",
+                expiring > 0 ? $"{expiring} expire within 7 days" : $"of {memberships.Count} athletes on record",
                 expiring > 0);
         }
 
         DashboardCard? feedback = null;
+        var openComplaints = 0;
         if (CanRead(Features.Feedback))
         {
             var open = db.FeedbackComplaints.AsNoTracking()
                 .Where(f => f.Status == FeedbackStatuses.Pending || f.Status == FeedbackStatuses.UnderReview)
                 .Select(f => f.Type).ToList();
             var complaints = open.Count(t => t == FeedbackTypes.Complaint);
+            openComplaints = complaints;
             feedback = new DashboardCard(open.Count,
-                complaints > 0 ? $"{complaints} complaint(s) need an Admin's attention"
+                complaints > 0 ? $"{complaints} complaint(s) for an Admin"
                 : open.Count > 0 ? "Suggestions and compliments to close" : "Nothing waiting",
                 complaints > 0);
         }
@@ -121,15 +141,15 @@ public sealed class DashboardService : ServiceBase
             var lastMonth = received.Where(p => p.PaymentDate < monthStart).Sum(p => p.AmountDue);
             var refunded = db.Refunds.AsNoTracking().Where(r => r.RefundDate >= monthStart && r.RefundDate <= today).Sum(r => (decimal?)r.Amount) ?? 0m;
             collected = new DashboardCard(thisMonth.Count,
-                refunded > 0 ? $"{AppClock.FormatMoney(refunded)} refunded this month · {AppClock.FormatMoney(todayTotal)} today"
-                    : $"{AppClock.FormatMoney(todayTotal)} today · {AppClock.FormatMoney(lastMonth)} in {lastMonthStart:MMMM}",
+                refunded > 0 ? $"{AppClock.FormatMoney(refunded)} refunded · {AppClock.FormatMoney(todayTotal)} today"
+                    : $"{AppClock.FormatMoney(todayTotal)} today · {AppClock.FormatMoney(lastMonth)} in {lastMonthStart:MMM}",
                 false, AppClock.FormatMoney(thisMonth.Sum(p => p.AmountDue)));
 
             var open = db.Charges.AsNoTracking().Where(c => c.Status == ChargeStatuses.Unpaid)
                 .Select(c => new { c.Amount, c.DueDate, c.Status }).ToList();
             var overdue = open.Where(c => ChargeRules.IsOverdue(c.Status, c.DueDate, today)).ToList();
             unpaid = new DashboardCard(open.Count,
-                overdue.Count > 0 ? $"{overdue.Count} overdue charge(s): {AppClock.FormatMoney(overdue.Sum(c => c.Amount))}"
+                overdue.Count > 0 ? $"{AppClock.FormatMoney(overdue.Sum(c => c.Amount))} overdue · {overdue.Count} charge(s)"
                 : open.Count > 0 ? $"{open.Count} open charge(s), none overdue" : "Nothing owed",
                 overdue.Count > 0, AppClock.FormatMoney(open.Sum(c => c.Amount)));
         }
@@ -150,9 +170,11 @@ public sealed class DashboardService : ServiceBase
             var ready = PromotionStanding.Load(db, LoadLookups()).Count(s => s.IsEligible);
             eligible = new DashboardCard(ready, ready == 0 ? "No one has enough sessions yet" : "enough sessions, not in a test yet", false);
         }
+        var lowStockCount = 0;
         if (CanReadAsManager(Features.Inventory))
         {
             var low = new InventoryService(Databases, Session).LowStockCount();
+            lowStockCount = low;
             lowStock = new DashboardCard(low, low == 0 ? "Everything above its reorder level" : "at or below the reorder level", low > 0);
         }
         if (CanReadAsManager(Features.PromotionTests) || CanReadAsManager(Features.TournamentRosters))
@@ -167,11 +189,36 @@ public sealed class DashboardService : ServiceBase
             nextEventFeature = next?.Feature ?? (CanReadAsManager(Features.PromotionTests) ? Features.PromotionTests : Features.TournamentRosters);
             nextEvent = next is null
                 ? new DashboardCard(0, "No event planned", false, "—")
-                : new DashboardCard(next.Entries, $"{next.Name}: {next.Entries} athlete(s)", false, next.EventDate == today ? "Today" : next.EventDate.ToString("MMM d"));
+                : new DashboardCard(next.Entries, $"{next.Name} · {next.Entries} athlete(s)", false, next.EventDate == today ? "Today" : next.EventDate.ToString("MMM d"));
         }
+
+        DashboardCard? emails = null;
+        if (CanRead(Features.Emails))
+        {
+            var drafts = db.EmailLogs.AsNoTracking().Where(e => e.Status == EmailStatuses.DraftPendingReview)
+                .Select(e => e.CreatedAt).ToList();
+            emails = new DashboardCard(drafts.Count,
+                drafts.Count == 0 ? "Nothing waiting for review" : $"Oldest drafted {AppClock.FormatDate(AppClock.ToLocalDate(drafts.Min()))}",
+                false);
+        }
+
+        // Needs attention: only what is waiting for someone, each line opening the module that deals with it.
+        var needs = new List<AttentionItem>();
+        if (openComplaints > 0)
+            needs.Add(new AttentionItem("Complaints", openComplaints, openComplaints == 1 ? "complaint waiting for an Admin" : "complaints waiting for an Admin", Features.Feedback, true));
+        if (emails is { Value: > 0 })
+            needs.Add(new AttentionItem("Emails", emails.Value, emails.Value == 1 ? "email draft to review" : "email drafts to review", Features.Emails, false));
+        if (lowStockCount > 0)
+            needs.Add(new AttentionItem("Stock", lowStockCount, lowStockCount == 1 ? "stock item at its reorder level" : "stock items at their reorder level", Features.Inventory, false));
+        if (overrideRequests > 0)
+            needs.Add(new AttentionItem("Overrides", overrideRequests, overrideRequests == 1 ? "check-in override waiting" : "check-in overrides waiting",
+                CanReadAsAdmin(Features.Operations) ? Features.Operations : Features.Attendance, false));
 
         return new DashboardSummary
         {
+            TrialsThisWeek = trials,
+            EmailsToReview = emails,
+            Attention = needs,
             AtRisk = atRisk,
             PromotionEligible = eligible,
             LowStock = lowStock,

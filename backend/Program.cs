@@ -12,7 +12,12 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
-            MessageBox.Show(e.Exception.GetBaseException().Message, "Unexpected error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        {
+            var saved = ErrorLog.Write(e.Exception);
+            MessageBox.Show(Describe(e.Exception) + (saved is null ? "" : $"\n\nThe details were saved in {saved}."),
+                "Unexpected error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception ex) ErrorLog.Write(ex); };
 
         var profiles = AppConfig.Workstations;
         if (profiles.Count == 0)
@@ -28,10 +33,12 @@ internal static class Program
         var cloud = new CloudApi(AppConfig.ApiBaseUrl);
         var protector = new DpapiProtector();
         // One Workstation per profile, created on first selection and kept for the whole run,
-        // so switching back and forth on the demo laptop doesn't redo start-up.
+        // so switching back and forth on the demo laptop doesn't redo start-up. One whose start-up failed
+        // (SQL Server stopped, or too slow to answer) starts afresh when picked again or on Try again,
+        // so it never needs an app restart.
         var workstations = new Dictionary<string, Workstation>();
         Workstation Open(WorkstationProfile p) =>
-            workstations.TryGetValue(p.Name, out var w) ? w : workstations[p.Name] = new Workstation(p, cloud, protector);
+            workstations.TryGetValue(p.Name, out var w) && !w.Startup.IsFaulted ? w : workstations[p.Name] = new Workstation(p, cloud, protector);
 
         string? lastProfile = null;
         while (true)
@@ -45,6 +52,17 @@ internal static class Program
             if (!main.LogoutRequested) return;
         }
     }
+
+    /// <summary>
+    /// The message for an unexpected error. WinForms hands over only the innermost error of background work,
+    /// so a SQL timeout arrives as "The wait operation timed out" (Win32 error 258); that one gets a plain
+    /// explanation. On the 8 GB development PC it meant SQL Server was short of memory (2026-11-30).
+    /// </summary>
+    internal static string Describe(Exception ex) =>
+        ex.GetBaseException() is System.ComponentModel.Win32Exception { NativeErrorCode: 258 }
+            ? "The database did not answer in time (the wait operation timed out).\n\n" +
+              "SQL Server is slow when this PC is short of memory. Close programs you don't need, then try again."
+            : ex.GetBaseException().Message;
 
     internal static void ShowStartupError(Exception ex) =>
         MessageBox.Show(

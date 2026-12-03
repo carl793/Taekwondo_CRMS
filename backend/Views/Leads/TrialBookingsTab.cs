@@ -4,32 +4,47 @@ using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Leads;
 
 /// <summary>
 /// Trial Bookings (spec 2.4): a cross-lead view of what trials are happening. Row actions
 /// call the same TrialService the Lead form uses, so both behave identically.
+/// Version 3 columns: Lead · When · Status · Contact (the number to call before the class) · Booked by;
+/// the note shows in the lead. Mark attended is the main button.
 /// </summary>
 public partial class TrialBookingsTab : DataTabBase
 {
     private readonly AppServices _services;
+    private DateRange? _dates;
 
     internal TrialBookingsTab(AppServices services)
     {
         _services = services;
         InitializeComponent();
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
         UiKit.StyleGrid(grid);
-        UiKit.Secondary(btnAttended, btnNoShow, btnReschedule, btnOpenLead);
+        UiKit.Primary(btnAttended);
+        UiKit.Secondary(btnNoShow, btnReschedule, btnOpenLead);
         UiKit.DangerButton(btnCancelTrial);
-        lblTitle.ForeColor = UiKit.Ink;
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            ("LeadName", "Lead", 26), ("ScheduledAt", "When", 22), ("Status", "Status", 14), ("Contact", "Contact", 20), ("BookedBy", "Booked by", 18));
+        UpdateButtons();
     }
+
+    public override string HelpText =>
+        "Every free trial class across all leads. Record the outcome here or inside the lead: both do the same.\r\n" +
+        "\"Overdue\" means the class is still Scheduled after its time has passed. The system never guesses: a trial is never marked " +
+        "No-show by itself. No-show drafts a follow-up email for review in Emails; Cancel trial drafts nothing.\r\n" +
+        "The date filter looks at when the class is. Double-click a row to open the lead.";
 
     protected override void InitializeFilters()
     {
         var statuses = new List<ListOption> { new(TrialStatuses.Scheduled, "Scheduled (incl. overdue)"), new(TrialService.OverdueFilter, "Overdue only") };
         statuses.AddRange(ListOption.FromCodes(TrialStatuses.All.Where(s => s != TrialStatuses.Scheduled), Labels.TrialStatus));
         UiKit.Bind(cboStatus, ListOption.WithAll(statuses, "All statuses"), TrialStatuses.Scheduled);   // default: what's coming up
+        _dates = DateRange.Attach(btnDates, RefreshData);
     }
 
     public override void RefreshData()
@@ -38,8 +53,8 @@ public partial class TrialBookingsTab : DataTabBase
         {
             Search = txtSearch.Text,
             Status = UiKit.SelectedCode(cboStatus),
-            From = UiKit.CheckedDate(dtpFrom),
-            To = UiKit.CheckedDate(dtpTo)
+            From = _dates?.From,
+            To = _dates?.To
         };
         LoadAsync(() => _services.Trials.List(filter), rows =>
         {
@@ -57,9 +72,7 @@ public partial class TrialBookingsTab : DataTabBase
         btnOpenLead.Enabled = row is not null;
     }
 
-    private void grid_SelectionChanged(object? sender, EventArgs e) => UpdateButtons();
-
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e) { }
+    private void grid_SelectionChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
 
     private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {

@@ -3,6 +3,7 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Business;
 
@@ -10,10 +11,10 @@ namespace NTA_CRMS.Views.Business;
 /// Business Management → People (Admin, Main branch only): the club's staff accounts. Accounts
 /// are added and edited here; they are deactivated, never deleted. The service enforces the
 /// guards (not yourself, always one active Admin) and writes the club-wide audit log.
+/// Version 3 columns: Name · Email · Role · Branch · Status · Last sign-in; Edit is a button.
 /// </summary>
 public partial class PeopleTab : DataTabBase
 {
-    private const string EditColumn = "colEdit";
     private readonly AppServices _services;
 
     internal PeopleTab(AppServices services)
@@ -22,13 +23,24 @@ public partial class PeopleTab : DataTabBase
         InitializeComponent();
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnAdd);
-        lblTitle.ForeColor = UiKit.Ink;
-        grid.CellFormatting += (_, e) =>
-        {
-            if (e.RowIndex >= 0 && grid.Columns[e.ColumnIndex].Name == EditColumn) e.Value = "Edit";
-        };
+        UiKit.Secondary(btnEdit);
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            (nameof(StaffListItem.Name), "Name", 22),
+            (nameof(StaffListItem.Email), "Email", 26),
+            (nameof(StaffListItem.Role), "Role", 13),
+            (nameof(StaffListItem.HomeBranch), "Branch", 15),
+            (nameof(StaffListItem.Status), "Status", 11),
+            (nameof(StaffListItem.LastSignIn), "Last sign-in", 16));
         btnAdd.Enabled = services.Session.CanWrite(NTA.DOMAIN.Licensing.Features.People);
     }
+
+    public override string HelpText =>
+        "The club's staff accounts. Accounts are added and edited here, and deactivated, never deleted. You can't deactivate yourself, " +
+        "and the club always keeps one active Admin. Every change is in the club-wide audit log.";
+
+    public override string HelpNote =>
+        "Branch is where the account signs in. Last sign-in is the last time on this PC. Double-click an account to edit it.";
 
     protected override void InitializeFilters()
     {
@@ -47,20 +59,24 @@ public partial class PeopleTab : DataTabBase
         LoadAsync(() => _services.People.List(filter), rows =>
         {
             grid.DataSource = rows;
-            UiKit.ActionColumn(grid, EditColumn, "Action", 70);
             var admins = rows.Count(r => r.IsActive && r.Role == Labels.Role(UserRoles.Admin));
             lblCount.Text = $"Showing {rows.Count} account(s) · {admins} active Admin(s) in this list";
+            UpdateButtons();
         });
     }
 
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
-    {
-        if (grid.Columns[e.ColumnIndex].Name == EditColumn && UiKit.RowAt<StaffListItem>(grid, e.RowIndex) is { } row) Edit(row.UserId);
-    }
+    private void grid_CurrentCellChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
+
+    private void UpdateButtons() => btnEdit.Enabled = UiKit.SelectedRow<StaffListItem>(grid) is not null;
 
     private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {
         if (UiKit.RowAt<StaffListItem>(grid, e.RowIndex) is { } row) Edit(row.UserId);
+    }
+
+    private void btnEdit_Click(object? sender, EventArgs e)
+    {
+        if (UiKit.SelectedRow<StaffListItem>(grid) is { } row) Edit(row.UserId);
     }
 
     private void Edit(Guid userId)

@@ -50,6 +50,7 @@ public sealed class LeadService : ServiceBase
             InquiryReason = lookups.InquiryReasonName(l.InquiryReasonId),
             Status = Labels.LeadStatus(l.Status),
             TrialStatus = DescribeTrial(TrialRules.Latest(trialsByLead[l.LeadId]), now),
+            NextTrial = NextTrial(TrialRules.Latest(trialsByLead[l.LeadId]), now),
             AssignedTo = lookups.UserName(l.AssignedTo),
             DateAdded = AppClock.FormatDate(l.CreatedAt)
         }).ToList();
@@ -66,6 +67,14 @@ public sealed class LeadService : ServiceBase
         { Status: TrialStatuses.NoShow } => "No-Show",
         { Status: TrialStatuses.Cancelled } => "Cancelled",
         var t => Labels.TrialStatus(t.Status)
+    };
+
+    /// <summary>The trial class still to come, for the leads table: only a Scheduled one counts.</summary>
+    private static string NextTrial(TrialSession? latest, DateTime utcNow) => latest switch
+    {
+        { Status: TrialStatuses.Scheduled } t when TrialRules.IsOverdue(t, utcNow) => $"Overdue · {AppClock.FormatDateTime(t.ScheduledAt)}",
+        { Status: TrialStatuses.Scheduled } t => AppClock.FormatDateTime(t.ScheduledAt),
+        _ => "—"
     };
 
     /// <summary>Pipeline badge counts across ALL leads (not affected by the list filters).</summary>

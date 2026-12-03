@@ -4,6 +4,7 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Services;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -20,6 +21,7 @@ public partial class CollectFeesForm : Form
     {
         _services = services;
         InitializeComponent();
+        Skin.Attach(this);
         Text = $"Collect fees: {eventName}";
         lblIntro.Text = "Untick anyone who is not paying now. Each fee is paid in full; one payment is recorded per athlete.";
         lblError.ForeColor = UiKit.Danger;

@@ -1,37 +1,52 @@
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
+using NTA.DOMAIN.Licensing;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Athletes;
 
 /// <summary>
-/// "Recently enrolled athletes" (mock + spec 3.1): newest enrollments first.
-/// Columns: Name · Belt Rank · Age Category · Weight Category · Membership Status · Membership Expiry.
+/// "Recently enrolled athletes" (spec 3.1): newest enrollments first.
+/// Version 3 columns: Name · Belt · Plan · Enrolled · Membership · Expires. Age and weight categories are
+/// filters (and in the profile). Open profile and Suspend / Reinstate act on the selected athlete;
+/// Enroll walk-in is the main button.
 /// </summary>
 public partial class RegistrationTab : DataTabBase
 {
-    private const string ViewColumn = "colView";
-    private const string SuspendColumn = "colSuspend";
     private readonly AppServices _services;
 
     internal RegistrationTab(AppServices services)
     {
         _services = services;
         InitializeComponent();
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnRegister);
-        lblTitle.ForeColor = UiKit.Ink;
-        grid.CellFormatting += grid_CellFormatting;
+        UiKit.Secondary(btnOpen, btnSuspend);
+        btnSuspend.Visible = services.Session.IsAdmin;   // the service enforces Admin too
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            ("Name", "Name", 26), ("BeltRank", "Belt", 13), ("Plan", "Plan", 15), ("Enrolled", "Enrolled", 14),
+            ("MembershipStatus", "Membership", 15), ("MembershipExpiry", "Expires", 14));
+        UpdateButtons();
     }
+
+    public override string HelpText =>
+        "Newest enrollments first. Open profile (or a double-click) shows the athlete's record; Managers and Admins edit it from there. " +
+        "Age and weight categories come from the birthdate and the weight, and are kept up to date.\r\n" +
+        "Enroll walk-in is for someone who comes in without an earlier inquiry. If they inquired first, convert their lead instead " +
+        "(Leads & Inquiries → Convert), so the inquiry history is kept.\r\n" +
+        "Suspend (Admins) stops check-ins until the suspension is lifted with Reinstate.";
 
     protected override void InitializeFilters()
     {
         var lookups = _services.Athletes.LoadLookups();
+        UiKit.Bind(cboMembership, ListOption.WithAll(ListOption.FromCodes(MembershipStatuses.All, s => s), "All memberships"), null);
         UiKit.Bind(cboBelt, ListOption.WithAll(lookups.BeltRankOptions(), "All belt ranks"), null);
-        UiKit.Bind(cboMembership, ListOption.WithAll(ListOption.FromCodes(MembershipStatuses.All, s => s), "All membership statuses"), null);
         UiKit.Bind(cboAgeCategory, ListOption.WithAll(lookups.AgeCategoryOptions(), "All age categories"), null);
+        UiKit.Bind(cboWeightCategory, ListOption.WithAll(lookups.WeightCategoryOptions(), "All weight categories"), null);
     }
 
     public override void RefreshData()
@@ -41,45 +56,49 @@ public partial class RegistrationTab : DataTabBase
             Search = txtSearch.Text,
             BeltRankId = UiKit.SelectedGuid(cboBelt),
             MembershipStatus = UiKit.SelectedCode(cboMembership),
-            AgeCategoryId = UiKit.SelectedGuid(cboAgeCategory)
+            AgeCategoryId = UiKit.SelectedGuid(cboAgeCategory),
+            WeightCategoryId = UiKit.SelectedGuid(cboWeightCategory)
         };
         LoadAsync(() => (Rows: _services.Athletes.List(filter), Total: _services.Athletes.CountAll()), data =>
         {
             grid.DataSource = data.Rows;
-            if (grid.Columns["Contact"] is { } contact) contact.Visible = false;   // searchable, not a list column
-            UiKit.ActionColumn(grid, ViewColumn, "Actions", 80);
-            if (_services.Session.IsAdmin) UiKit.ActionColumn(grid, SuspendColumn, "", 110);   // the service enforces Admin too
-            lblCount.Text = $"Showing {data.Rows.Count} of {data.Total} records";
+            lblCount.Text = $"Showing {data.Rows.Count} of {data.Total} athletes";
+            UpdateButtons();
         });
     }
 
-    private void grid_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
+    private void UpdateButtons()
     {
-        if (UiKit.RowAt<AthleteListItem>(grid, e.RowIndex) is not { } row) return;
-        var column = grid.Columns[e.ColumnIndex].Name;
-        if (column == ViewColumn) e.Value = _services.Session.HasAtLeast(UserRoles.Manager) ? "View/Edit" : "View";
-        else if (column == SuspendColumn) e.Value = row.IsSuspended ? "Lift suspension" : "Suspend";
+        var row = UiKit.SelectedRow<AthleteListItem>(grid);
+        btnOpen.Enabled = row is not null;
+        btnSuspend.Enabled = row is not null;
+        btnSuspend.Text = row?.IsSuspended == true ? "Reinstate" : "Suspend";
     }
 
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
-    {
-        if (UiKit.RowAt<AthleteListItem>(grid, e.RowIndex) is not { } row) return;
-        var column = grid.Columns[e.ColumnIndex].Name;
-        if (column == ViewColumn) OpenAthlete(row);
-        else if (column == SuspendColumn) ToggleSuspension(row);
-    }
+    private void grid_SelectionChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
 
     private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (UiKit.RowAt<AthleteListItem>(grid, e.RowIndex) is { } row && grid.Columns[e.ColumnIndex] is not DataGridViewLinkColumn)
-            OpenAthlete(row);
+        if (UiKit.RowAt<AthleteListItem>(grid, e.RowIndex) is { } row) OpenAthlete(row);
     }
 
-    private void grid_SelectionChanged(object? sender, EventArgs e) { }
+    private void btnOpen_Click(object? sender, EventArgs e)
+    {
+        if (UiKit.SelectedRow<AthleteListItem>(grid) is { } row) OpenAthlete(row);
+    }
 
+    private void btnSuspend_Click(object? sender, EventArgs e)
+    {
+        if (UiKit.SelectedRow<AthleteListItem>(grid) is { } row) ToggleSuspension(row);
+    }
+
+    /// <summary>The athlete's profile (Edit details is inside it); the record form when profiles aren't part of the plan.</summary>
     private void OpenAthlete(AthleteListItem row)
     {
-        if (AthleteEditForm.Open(FindForm()!, _services, row.AthleteId)) RefreshData();
+        var changed = _services.Session.CanRead(Features.AthleteRecords)
+            ? AthleteProfileForm.Open(FindForm()!, _services, row.AthleteId)
+            : AthleteEditForm.Open(FindForm()!, _services, row.AthleteId);
+        if (changed) RefreshData();
     }
 
     private void ToggleSuspension(AthleteListItem row)
@@ -100,6 +119,13 @@ public partial class RegistrationTab : DataTabBase
             "paid ones stay paid (an Admin can refund them on the event screen). If you keep them, the test result or roster submission will ask you to reinstate or withdraw them first.",
             "Suspend membership");
         if (UiKit.Check(FindForm(), _services.Athletes.SetSuspended(row.AthleteId, true, reason, withdraw))) RefreshData();
+    }
+
+    /// <summary>The dashboard's quick action opens the same dialog as btnRegister.</summary>
+    public override bool StartMainAction()
+    {
+        btnRegister_Click(btnRegister, EventArgs.Empty);
+        return true;
     }
 
     private void btnRegister_Click(object sender, EventArgs e)

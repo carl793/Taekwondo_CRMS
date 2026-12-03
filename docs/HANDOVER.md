@@ -654,6 +654,192 @@ Deviation from the proposal: for #2 a suspended or departed athlete is **blocked
 - NTA.API runs on an online server, with the email settings in that server's configuration (`set-email-secrets.cmd` is for this PC only);
 - clubs still set nothing up (no per-club mail passwords). Optional later upgrade: a club verifies its own domain so mail shows its own address.
 
+### 9.19 UI/UX overhaul, round 1: the neumorphic skin (version 3, approved 2026-11-29)
+
+**Decided [DECIDED]:** the look is version 3 of `docs/design/crms-redesign-v3.html` ("colour in the carving"; versions 1 and 2 are kept in the same page and as their own files). Angga's rules: designer files stay plain WinForms controls that can be dragged in Visual Studio; the look is applied at run time; layout changes (the dashboard's two card groups, the sign-in card, the main window) go in the designer files; the Provider Console is not reskinned. Fonts: Bricolage Grotesque (interface) and Atkinson Hyperlegible (tables, records, fields). Statuses are neutral sand chips; clay only marks attention (Overdue, Denied, urgent counts). Six rounds; round 1 is the skin itself plus sign-in, the main window and the Dashboard.
+
+**The switch:** `Ui:Look` in appsettings.json, appsettings.Local.json or User Secrets: `v3` (default), `v2`, `v1` (the earlier proposals), or `classic` (no skin, the look from before the overhaul). Nothing else needs to change to switch.
+
+**How the skin works (`backend/UI/Theme`):**
+- `Look.cs`: every colour, shadow and selection style of the design page's `:root`, with the v2 and v1 values. `UiKit`'s palette (Ink, Muted, Danger, Canvas...) now returns these colours, so screens that colour a label by meaning follow the skin.
+- `SkinFonts.cs`: the fonts are built into the app (`UI/Fonts`, see `FONTS.md`; OFL licences are copied next to the exe) and registered privately with GDI+ and GDI. One `PrivateFontCollection` per family: GDI+ silently refuses fonts added to a collection after one of its families gained a second style.
+- `Skin.cs`: gives each control a role (Card, Layout, Button, Primary, Danger, Round, Action, Nav, Segment, Help, Title, Eyebrow, Avatar, Brand, Chip, Check, Input, Grid, Tabs). Auto rules: a designer **Panel with a border becomes a raised card**; a GroupBox is a card with its caption as a small uppercase label; other panels and user controls only lay things out; a bordered Label is a chip. Code can set a role with `Skin.SetRole`. Every form calls `Skin.Attach(this)` right after `InitializeComponent()` (the skin is applied when it loads), and controls added later are skinned as they are added.
+- Painting: a window (or a raised card) "owns" the surface under it and paints the soft shadows of every raised control on it and the carved wells of its fields, through any plain layout panels in between, so a shadow can cross the edge of the panel that holds its control. Layout panels, tab pages and transparent controls repaint the owner's scene for their own area (`Skin.Backdrop`). Shadows are CSS-style box shadows rendered as blurred bitmaps (`Depth.cs`), cached by size and drawn nine-slice when long.
+- Fields: text boxes, number boxes and lists lose their border and move a few pixels inside their designed rectangle, which becomes the carved well; four docked detail boxes move into a same-size panel. Combo boxes and date pickers paint their own box (`ComboSkin`, `DateSkin`); a date picker hands back to Windows while it has the keyboard focus, so the part being typed stays highlighted.
+- Tables (`GridSkin.cs`): no grid lines, a hairline between rows, small uppercase headers, the selected row carved in light sage with bold text; columns named "...Status" or "Result" are drawn as chips (`GridSkin.Chips` overrides the guess).
+- Tab controls (`TabStrip.cs`): the pages show as pills on a raised track and the TabControl's own headers are hidden (TCM_ADJUSTRECT). The TabControl stays the real owner of the pages (the probe and `SelectFeature` still use `tabModule`). A tab control without a designed strip gets one above it.
+- Icons (`Icons.cs`): original vector icons from the design page's SVG symbols (belt mark, dashboard, leads, dobok, payments, business, chart, check, plus, search, sync, chevrons, calendar, bell, breaking boards, help, plus a mail envelope and a speech bubble).
+
+**Screens in round 1:**
+- Sign-in: one raised card with the belt mark, carved fields, one primary button; with a single workstation the picker row closes up.
+- Main window: sidebar with the belt on its green tile, modules with icons, the open module carved in sage, and a club card (club, branch, plan, paid until, cloud backup line). Header: the page title (on the Dashboard a greeting by the time of day) with the **?** button beside it, Sync to cloud with the waiting count as a badge, initials, name and role, Log out. The eyebrow and subtitle above each module are gone; the module's one-line description is now the first line of its "How this page works" card, which the **?** opens. Pages add their instructions through `DataTabBase.HelpText` (the Dashboard has its own; the other pages get theirs when their round moves them off the screen).
+- Dashboard: quick actions (Check in, Enroll, Add lead, Take payment; each shows only when the session can record in that module and opens that module's dialog through `DataTabBase.StartMainAction`); "Today at the club" (Check-ins today, Active members, Next event, Ready to test) and "Follow up" (Open leads, At-risk athletes, Unpaid balances, Collected this month). A card the plan or role doesn't have gives its place to Trial classes, Open feedback, Emails to review, in that order, so an Admin always sees eight (Basic: Trial classes and Open feedback in the first row, Emails to review in the second). Recent check-ins shows initials, name, time and a status chip (the denial reason appears when pointing at it). "Needs attention" lists only counts above zero: complaints waiting for an Admin, email drafts to review, stock at its reorder level, check-in overrides waiting; each line opens the module that deals with it, and a line is left out when a card already shows the same count.
+- `DashboardService` additions only (no rule changed): `TrialsThisWeek`, `EmailsToReview`, `Attention`; shorter notes for the narrower cards; the check-ins note now lists denied, let in by override and requests waiting together.
+- Every other screen and the 26 dialogs wear the skin already; their own layout changes (columns, button groups, instructions behind the ?) come in rounds 2 to 6 (`docs/design/crms-redesign-v3.html`, "What changes on each screen").
+
+**Rules for new screens:** build them in the designer with plain controls; put a border on a panel to make it a card; call `Skin.Attach(this)` after `InitializeComponent()` in a new form; use `UiKit.Primary/Secondary/DangerButton` for button roles; put instructions in `HelpText`, not on the screen. The fonts were made with `tools/dev/fonts/build_fonts.py`.
+
+### 9.20 UI/UX overhaul, rounds 2 to 6 (built 2026-11-29/30, not committed)
+
+**Asked [DECIDED]:** Angga, 2026-11-29, after round 1: Payments must look like the version 3 mock, with the payment form always open on the right ("the counter"); stick to the version 3 proposal 1:1 from here on; enrollment becomes a two-step wizard (athlete details, then membership and payment; nothing is recorded until the payment step is saved; Cancel asks and discards); keep the trimmed tables; continue with the other rounds; do not commit. Every service rule and check is unchanged: only presentation moved, plus the read-only additions listed below.
+
+**Shared pieces (`backend/UI`):**
+- `Pills`: filter pills on a raised track (one selected), and a compact size for a graph's own filter. `PageHelp`: the "?" of a dialog opens a small card with its instructions.
+- `DateRange`: one carved field with a calendar icon ("Nov 1 – Nov 30", "From Nov 1", "Any date"); clicking it opens quick ranges (This month, Last month, Last 30 days, This year) and From/To calendars. Used on Trial bookings, Attendance (last 7 days at first), Payments, Revenue, Audit logs (last 30 days at first) and Reports (both dates always set). The designer holds a plain Button named `btnDates`.
+- `KpiStrip`: numbers side by side in one card, each with its label, a short note and its explanation on hover (Revenue, Reports). `KpiStrip.Even(strip, needs)` with `KpiStrip.Need(item)` gives each column what its longest value, label or note needs plus an even share of the rest; the four Reports strips share their needs, so their columns line up and "Promotion pass rate" is not cut (a window too narrow for the needs falls back to even columns).
+- `UiKit.Columns` (the version 3 columns, headers and widths after each bind) and `UiKit.ShortDates` (this year's dates read "Nov 30" in narrow columns, also inside a sentence).
+- The module's "How this page works" card shows the page's `HelpText` (the module's description only for a page without one) and a quieter `HelpNote`; a page refreshes it with `OnHelpChanged()` (At-risk shows the club's rules there, Catalog the open list's explanation, Revenue the chosen breakdown's). `DataTabBase.Reactivated()` runs when a tab is shown again.
+- Skin: roles `Field` (a button drawn as a carved field: the date range) and `Carved` (a panel carved into its card: the counter's Amount due); `Skin.SetRole` after the first pass now also attaches the new role's painter (handlers are attached once per kind, `SkinHooks`); a button with `TextImageRelation = TextBeforeImage` draws its icon after the label (the "More ▾" buttons); `MenuSkin` draws drop-down menus; `GridSkin.ChipAttention` (clay chips decided per cell) and `GridSkin.ChipAt` (a chip after a number); bold designer inputs stay bold; designer labels in the old dark green (13, 79, 70) print as dark-sage field captions.
+
+**Round 2: Leads & Inquiries, Athletes.** Leads (Name, Contact, Source, Status, Next trial, Assigned to, Added; status pills with counts; Open, Convert, Book trial on the selected lead), Trial bookings (Lead, When, Status, Contact, Booked by; Mark attended is the main button), Emails (Recipient with a Lead/Athlete tag, Email, Status, Drafted, Note; status pills, "To review" for drafts), Registration (Name, Belt, Plan, Enrolled, Membership, Expires; age and weight categories as filters; Open profile, Suspend/Reinstate), Attendance (Athlete, Time, Result, Note, Recorded by; Table/Cards pills). **Enrollment wizard** (`AthleteEditForm`): step 1 athlete details, Next checks them with `AthleteService.CheckDetails` (`AthleteRules.ValidateDetails`: personal and guardian rules, nothing saved); step 2 membership and payment, Complete enrollment saves everything in one transaction as before; Back keeps what was typed; Cancel asks before discarding; a half or full sage progress bar shows the step. After a Next that found problems, the problem line is checked again half a second after each change (`RecheckErrors`, the same `CheckDetails`, nothing saved, the cursor stays), so it never lists a problem that is already fixed. Step 2's pay-later box reads "Collect payment later" (the line under the card says the charge and its due date once it is ticked; the longer label did not fit the card). Check-in and Email review instructions moved behind "?", which sits in their button rows (Check in: the row moved up into the old "?" row, 330 → 292 high; Email review: Discard and Close moved right, 520 → 486 high, the warning line under the buttons stays).
+
+**Round 3: Payments & Feedback.** Payments is a list and a counter side by side (1.55 : 1). The list: search, All/Unpaid/Paid pills (Unpaid at first), charge type, date range; Athlete, For ("Membership · Quarterly", "Promotion test · December promotion test"), Amount, Status, Due, Paid on (left out while Unpaid is chosen; who recorded a payment shows when pointing at the row); totals in the pill's words ("6 open · ₱7,700.00 · ₱1,500.00 overdue"); Void charge / Void payment and Refund (Admins) act on the selected row. Clicking an unpaid row loads it into the counter. The counter (`Views/Payments/PaymentCounter`, a user control) is exactly Record payment: Athlete payee, Pay for, Charge type, Price, Discount, Payment type, Amount tendered, Received at, Amount due (carved), Change (raised), "Recorded by", Save payment; the same calculations, checks, late-entry reason and receipt message. Paying an open charge shows a sage "Paying an open charge" strip and the charge's own type and amount; New payment starts over; Enter on the amount tendered saves. The Record payment dialog (Promotion tests and Tournaments → Pay) holds the same control. Feedback: Date, Type, About, Filed by, Status; the entry in full under the table; Under review, Resolve and Dismiss as buttons (Dismiss opens the resolve dialog on Dismissed). Log feedback's note is behind "?".
+
+**Round 4: Development & Retention.** Athlete records (Athlete, Belt, Specialization, Category "Teens · Fin", Membership, Expires, Last check-in; Table/Cards; Open profile). Promotion tests and Tournament rosters: the event's main steps (Add athletes, Collect fees, Record results / Submit roster) with a **More** menu (Edit, the lists or roster files, Reopen roster for Admins, Cancel) and, under the table, the buttons for the selected athlete (Pay, Allow unpaid, Withdraw, Discipline; Admins: Waive fee, Refund, Correct result). Roster columns: Athlete, Belt, Division, Discipline, Payment (wide enough for the "Overdue" chip), Problems (a count chip, "2 to fix" in clay or "1 note"; pointing at it lists them). At-risk (Athlete, Reason, Days away, Flagged, Status with "No action yet" in clay, Email, Last action; last check-in and membership in the details). Inventory (Item, Category, In stock with a Reorder chip, Reorder at, Last movement; movements Date, Type, Qty, After, Reason).
+
+**Round 5: Business Management.** Operations (override requests: Athlete, When, Reason, Requested by, with Approve and Reject as buttons asking for the reason; double-click shows the whole request; open feedback as on the Feedback tab). Revenue (the six figures in one strip, whole pesos without ".00" as on Reports; the table unchanged). Catalog (a carved section menu, the open list carved in sage; each list's explanation behind "?"). Configuration (Email, Drafted when, On/off as a switch; subject and wording in the editor). People (Name, Email, Role, Branch, Status, Last sign-in; Edit). Audit logs (When, Who, Action, Record; the details under the table).
+
+**Round 6: Reports.** Period pills (This month, 3 months, 6 months, Year) and the date field; four strips (Money; Members; Training and growth; Retention and development), four numbers each with the note under them and the definition and the "before" value on hover; six graphs three to a row, each with its own filter: Revenue per month (charge type; one total per month on screen), Attendance (Day/Week/Month), Membership status (plan), From lead to athlete (source), At-risk athletes (reason), Promotion results (belt tested for); point at a bar to read it or show its table; unpaid balances by age at the end, the whole table across the page (no scroll bar of its own, no highlighted row). Graph colours: sage #6B7F5B, ink #2E3A2F and light sand #C2B39A (`ChartStyle.App`, transparent so the card shows through; the line graph thins its dates for the card's own width, and a transparent legend draws no shadow box). **The exports are unchanged** (`ChartStyle.Print`, the report's own graphs: the 640-pixel date thinning and the white legend stay as they were).
+
+**Service additions (read-only, no rule changed):** `ChargeFilter.AnyOpen/AnyPaid`, `ChargeListItem.For`, `OpenChargeItem.Kind/For/IsOverdue`, `AthleteRecordItem.Category`, `AttendanceListItem.RequestedBy` shown as a column, `LeadListItem.NextTrial`, `TrialListItem.Contact`, `EmailListItem.Email`, `AthleteListItem.Plan/Enrolled`, `AthleteFilter.WeightCategoryId`, `TenantLookups.PlanFilterOptions/WeightCategoryOptions`, `ConfigurationService.ReachNote` reworded (count first), `ReportService.Graph(graph, filter, option)` with `ReportGraphs` and `AttendanceGroupings`.
+
+**Tests:** Lab 2 tests sections 26 (the wizard's step 1 saves nothing) and 27 (the payment pills, the "For" column, every report graph's filter against the report); UI probe: the wizard, the counter inside the Record payment dialog, the More menus, and a new check that every right-anchored control follows a wider window; with `NTA_UI_SHOTS` set, a page that scrolls (Reports) also gets a picture of each further screenful (`tab-Reports-2.png`, ...), and Trial bookings gets an "All statuses" picture when nothing is scheduled; the wizard's problem line must clear once the fields are fixed; Check in is opened, pictured and checked to fit (closed with Cancel, nothing recorded); every dialog lists any control wider than the card it sits in (listed, not failed); and a step outside the checks that fails now prints "PROBE STOPPED: ..." instead of ending silently (seen once when LocalDB restarted during a run). `NTA_UI_ONLY=lab2` runs a quicker probe (no Provider Console or tier passes) while working on screens. End-to-end harness, test data only (the demo data depends on the day it is made; first seen 2026-11-30): the absence-email check picks an athlete who has not been written to about an absence yet (an earlier at-risk or absence email covers the same absence by design), and the renewal-and-void check skips the three athletes whose dates the email checks set by hand (the migration replay in section 15 keeps a hand-set expiry in the latest charge, so their periods are not plain plan lengths).
+
+### 9.21 Check, speed and motion (2026-11-30, not committed)
+
+**Asked [DECIDED]:** Angga, before trying the overhauled app: check every module, table, tab and input against the services; check that the skin is not heavy on speed, RAM (8 GB) or disk (the PC is nearly full); add four simple, uniform, iOS-like animations (moving between screens, pressing a button, opening a dialog, loading).
+
+**Check:** every service change of 9.20 is read-only or a filter; the counter does what Record payment did (same model, checks, late-entry question, receipt); every button's enabled/visible rule matches the version before the overhaul, including the ones moved into the More menus; event wiring lost from the designer files belongs only to controls that were replaced. Two fixes: the enrollment form's Weight and Amount tendered had lost `ThousandsSeparator` (restored); Revenue's total row made a new bold font on every paint (one is kept now).
+
+**Speed:** a skinned window paints each control's background again for every control inside a card, so most of the time went to drawing card shadows and faces under children that cover them. Now (pixel-for-pixel the same picture, checked with screenshots): a face is filled as a plain rectangle where only its solid middle is repainted; inset shadows are skipped beyond their reach; a card's shadow is not drawn under the card; small shapes keep one ready-made picture of all their shades (up to 32 MB); the background walk skips plain panels. A full repaint at 1366 x 768 went from about 195 ms to 35-120 ms depending on how busy the PC is (classic look: 47-63 ms); switching to a tab and loading it 395-715 ms (438-617 ms); memory after every tab 114-119 MB private (89-101 MB); no GDI or handle growth. The skin adds about 0.5 MB to the app (the fonts, embedded). The app folder is about 195 MB because chart and SQL libraries ship native files for about 15 platforms (Lab 2); building for win-x64 only would save about 150 MB per copy (not changed: Angga decides).
+
+**Motion (`UI/Theme/Motion.cs`, `UI/Theme/Spinner.cs`):** one ease-out curve (cubic-bezier 0.2, 0.9, 0.3, 1, like iOS's default spring without a bounce) at about 60 frames a second. Moving between screens (sidebar, a module's pills, a dashboard card): a picture of the old screen covers the area while the new one paints beneath it, then fades out over 220 ms drifting up 6 px; it is a layered window on its own thread, so it keeps its pace while the new screen's data binds. Pressing a button: the face sinks about 3% and eases from raised to carved in 90 ms, back in 240 ms, its shadow fading with it (`SkinState.Press`). Opening a dialog: it fades in while rising 14 px (200 ms), then is made opaque again so its text keeps ClearType. Loading: after 180 ms, an activity indicator (12 spokes on a small raised badge) in the middle of the page, fading out as the data arrives (`DataTabBase.LoadAsync`). Off with `"Ui": { "Animations": false }`, with Windows' Animation effects off (Accessibility, Visual effects), in the classic look, and off-screen. Measured on screen (probe `NTA_UI_MOTION`): every animation at 62-65 frames a second, no gap over 25 ms; a press frame costs about 2 ms to paint.
+
+**Tests:** UI probe 28/28; `NTA_UI_BENCH=1` (with `NTA_UI_ONLY=lab2`) measures window opening, every tab's switch and load, a full repaint, scrolling, the counter and memory (an `appsettings.Local.json` beside the probe with the classic look gives the comparison); `NTA_UI_MOTION=<folder>` shows the window on screen for about half a minute and saves picture strips of the four animations with their frame pacing. Lab 2 tests and the end-to-end harness don't touch the screens and were not affected.
+
+### 9.22 After Angga's first run of the overhauled app (2026-11-30, not committed)
+
+- **Errors are kept in full:** an unexpected error still shows its message, and now also goes to `%LOCALAPPDATA%\NTA_CRMS\errors.log` with where it happened (`Infrastructure/ErrorLog.cs`, kept under 1 MB). The at-risk "Log action" error Angga saw could not be reproduced (demo data, real mouse, animations on); the two actions logged on Tenant B that morning were saved and audited, so it happened after the save. Next time the log says where.
+- **Paying an athlete's event fee** (Promotion tests and Tournament rosters, Pay): the athlete payee is fixed (`PaymentCounter.LockAthlete`, a plain list, disabled).
+- **Submit roster** is the screen's one main button. After submitting, it asks how to save the organiser's roster: PDF, Excel or not now (a Windows task dialog); afterwards the button reads **Save roster file** and asks again. The roster PDF / Excel items left the More menu (the internal copy with fees stays). Promotion tests: Record results is the one main button (Add athletes, Collect fees are plain); Reports: Export PDF.
+- **Look:** the sync button shows a cloud with an arrow; the logo is the belt alone, larger, in ink (`Look.LogoTile = false`); athlete cards (Athlete records, Attendance) are near-square and fill each row (`UI/AthleteCards.cs`); search boxes have the same well as the lists beside them (the well took the text box's height before Windows had shrunk it: `Inputs.Inset` now uses `PreferredHeight`); table headers, the selected row and chips start where WinForms draws cell text (`GridSkin.TextLeft = 3`, `TextRight = 4`); Payments filters read search, dates, charge type, then the status pills.
+- **UI probe:** logs an at-risk action for real (`Answer`), pictures of the Cards views (`-cards`), and prints any unhandled error in full. 28/28 after these changes.
+
+### 9.23 The Log action error, and the header and sidebar (2026-11-30, not committed)
+
+- **Error "reentrant call to the SetCurrentCellAddressCore function"** (Angga's screenshot, At-Risk → Log action). Cause: after the save the list reloads; while the table is still choosing its new current row, the tab disabled the button that had the focus (Log action). Windows then moves the focus into the table, the table tries to pick a current row again inside its own change, and WinForms throws. Fix: `DataTabBase.AfterGrid(update)` runs the tab's button/details update just after the table's change (`BeginInvoke`; several changes in a row run it once). Every tab's CurrentCellChanged / SelectionChanged handler now uses it (Attendance, Registration, Audit logs, Catalog, Configuration, People, Operations ×2, Promotion tests, Tournaments, At-risk, Inventory, Emails, Leads, Trial bookings, Feedback, Payments). No service or data change: the action was always saved before the error. The probe cannot reproduce it (real focus moves need the app in the foreground), so Angga's retest is the check.
+- **Sidebar:** the belt mark is larger (66×48) and "NTA" is 16 pt; the user card (initials, name, role · branch) moved from the header to the sidebar, above the club card (`pnlUser`).
+- **Header:** Sync to cloud (cloud icon drawn at 24 px), a **settings** gear, Log out. The gear opens a menu with Dark mode, Larger text, Turn off animations and Simple look (no shadows), under a greyed "Settings (coming in a later update)". The items are placeholders and do nothing yet (`mnuSettings` in `MainForm.Designer.cs`).
+
+### 9.24 Sign-in stuck on "Opening the branch database..." (2026-11-30, not committed)
+
+- **What Angga saw:**
+  - `run-nta.cmd` failed to build with MSB3027, "file is locked by .NET Host": the API window from the last run was still open.
+  - Once that was fixed: two "The wait operation timed out" errors in the signed-in app (13:39 and 13:40).
+  - On the next start, the sign-in stayed on "Opening the branch database..." for Tenant B.
+- **Cause (from SQL Server's own records, not guessed):**
+  - The 8 GB PC ran short of memory. `.\NTA_TENANTB`'s memory monitor (`sys.dm_os_ring_buffers`, RING_BUFFER_RESOURCE_MONITOR) shows it in low physical memory from 13:34 to 13:40 and from 13:42 to 13:46. It ended with error 701 "insufficient system memory" and 17300 "unable to run a new system task".
+  - About 1–1.6 GB of RAM was free. Roughly in use:
+    - VS Code: 2.3 GB;
+    - four SQL Server instances: 1.4 GB;
+    - Chrome: 0.7 GB;
+    - Defender: 0.7 GB;
+    - the Kilo extension: 0.5 GB;
+    - Claude Code: 0.5 GB;
+    - build servers left by earlier builds: an MSBuild server, six MSBuild nodes and the C# compiler server, about 0.6 GB.
+  - The app code was not the cause: 10 minutes later the same Release build opened Tenant B in a few seconds.
+  - The errors.log entries hold only "Win32Exception (258)", with no stack, because WinForms passes only the innermost error of background work to `Application.ThreadException`.
+- **Fixes:**
+  - `run-nta.cmd`:
+    - stops the API it started last time (the `dotnet` running `NTA.API\bin\Release`);
+    - waits for the club app to be closed (it never closes it itself);
+    - closes leftover build servers (`dotnet build-server shutdown`);
+    - builds with `--disable-build-servers`, so no build process stays in memory: incremental build 7.7 s, 0 left behind.
+    - The file is CRLF (cmd's `goto` needs it).
+  - **Sign-in (`LoginForm`):**
+    - if opening takes over 15 s (`SlowStart`), the hint line says SQL Server is slow to answer and the PC may be short of memory;
+    - if it fails, the button reads **Try again** and opens the workstation afresh;
+    - `Program.Open` now replaces a workstation whose start-up failed, where before it kept the failed one until the app restarted.
+    - The success path (licence, sign-in) is unchanged.
+  - **Unexpected-error box (`Program.Describe`):** a timeout says "The database did not answer in time ..." with what to do. Other errors are shown as before.
+- **Probe:**
+  - New check "Sign-in: slow start says why; a failed database offers Try again, which opens it afresh". First open: a missing LocalDB instance. Try again: the real database.
+  - From now on the probe runs on LocalDB (`NTA_TEST_SERVER=(localdb)\MSSQLLocalDB`). Its default is `.\NTA_MASTER`, Angga's own instance, and the 13:20–13:28 runs put their test databases there.
+
+### 9.25 "Upcoming" wording and the Dashboard refresh icon (2026-11-30, not committed)
+
+- **Wording:** an open promotion test or tournament now reads **Upcoming**: filters, list status, detail line and the test-list export. The stored code stays `Open`, so there's no migration and no cloud step.
+  - Tests: `PromotionTestStatuses.Label`.
+  - Tournaments: the display value `TournamentStatuses.Upcoming` in `EventRules.TournamentDisplay`. A past open roster still reads "Not submitted".
+  - The UI probe now picks events by "Upcoming".
+- **Refresh:** the Dashboard's "Refresh" pill under the date is now a small round icon (`Icons.Refresh`) just after the date, with the tooltip "Refresh the numbers". It is placed in code because the date's width changes by day (`DashboardTab.PlaceRefresh`). Designer: `btnRefresh` is 28×28; the classic look shows "⟳".
+- **Tests (LocalDB):** lab2-tests 307/307, e2e 281/281, quick UI probe 9/9 (pictures checked).
+- **Guide for Angga:** a private artifact, "Lab 2 Codebase Map" (https://claude.ai/artifact/TAvTgbS5tgYH6QyJf5Jb7i). It maps every Lab 2 requirement to its screen, dialogs, service, rules, tables, output and tests, and covers the email workflow, the skin at launch, validation layers, how the modules connect, likely grader questions and a study plan.
+
+### 9.26 Reports scrolling and stronger colours (2026-12-01, not committed)
+
+- **Reports jittered while scrolling** (Angga). Reproduced with a new probe mode, `NTA_UI_SCROLL=<folder>` (`tools/dev/ui-probe/ScrollCheck.cs`). It puts Reports on screen, scrolls with real wheel messages, and compares each moment with a full repaint.
+  - **Cause:** Windows scrolls by copying the pixels already shown, then asks the moved cards to repaint later. The skin paints card shadows and faces from the window behind, so for a moment the lower cards showed twice or cut in half. Before the fix, up to 4,480 px were wrong 40 ms into a step; the settled picture was always right.
+  - **Fix:** `UI/Theme/ScrollPaint.cs`. Every AutoScroll panel the skin sees (Reports, and any other scrolling page) scrolls with drawing switched off (WM_SETREDRAW), then repaints everything in view at once (RedrawWindow). After the fix: 0 px wrong at every moment, 24–57 ms per wheel step.
+- **Colours looked pale on the laptop** (Angga: on a phone the v3 page was cream with clear accents; the laptop's older IPS panel showed it grey).
+  - The app already used the page's exact values; the difference is the screen.
+  - **New setting `Ui:Vivid`** (version 3 only; default **1.5**; 1 = exactly the design page; range 1–3). Every colour of the look gets more colour (OKLCH chroma) at the same lightness.
+  - Angga found the first default, 1.9, too strong: "it should still be white but not as bland or pale". Now the near-white surfaces get only about 1.3 (surface `#E7DDCD` → `#EADDC8`), the accents the full 1.5 (sage → `#64824B`), and already-strong colours less again (clay → `#D26842`, clay text → `#96361A`). The shadows are rebuilt from the boosted colours, and the report graphs use the same boost (`Look.Charts`). Exports keep the print style.
+  - Text contrast is unchanged within 0.1: muted text on the surface 5.08:1, eyebrow on the darkest face 4.57:1, clay text 5.0:1 or better.
+  - Scrolling was confirmed fluid by Angga.
+  - To change it, add `"Ui": { "Vivid": "1.5" }` (or any value 1–3) to `backend\appsettings.Local.json` and restart.
+
+### 9.27 Reports: figures that open, six kinds of graph, and livelier colours (2026-12-02, not committed)
+
+- **Every key figure opens** (Angga: "make each of the KPI cards expandable ... provide further detail breakdown").
+  - Clicking a number on Reports opens a card under its row: "Collected: ₱98,584.00", its definition, and two or three sections of rows (label, value, share bar). A sage line marks the open figure. Clicking it again or "Close" closes it, and it stays open when the period changes.
+  - Service: `ReportService.Breakdown(kpi, filter)` (`NTA.APPLICATION/Services/ReportBreakdowns.cs`, Admin only). It uses the same period and rules as the figure, so the parts add up to it.
+  - The sections, per figure:
+    - **Collected:** by what it was for, payment method, month.
+    - **Refunded:** by reason, month.
+    - **Net collected:** collected/refunded/net, net by month.
+    - **Outstanding now:** by how late, what it is for, largest balances.
+    - **Active members:** by plan, belt, age category.
+    - **New enrolments:** how they came (lead source or walk-in), plan, month.
+    - **Renewals:** by plan, month paid.
+    - **Renewal rate:** renewed or not, by plan.
+    - **Let-ins:** by weekday, age category, busiest days.
+    - **Per member a week:** active members by number of visits, most regular.
+    - **Lead conversion:** by source, how far leads got.
+    - **Trial show rate:** trials by outcome, show rate by source.
+    - **At risk now:** by status, reason, flagged longest.
+    - **Recovered:** how flags ended, recovered by reason.
+    - **Promotion pass rate:** by test, by belt.
+    - **Tournament entries:** by tournament, discipline, level.
+  - Screen: `ReportsTab` (`ToggleBreakdown`, `OpenBreakdown`), `UI/KpiStrip.cs` (click and marker), `UI/BreakdownView.cs` (the rows).
+- **Six graphs, six forms** (Angga: "so the 6 graphs don't look redundant", keep one bar graph). `ReportChartKind` gains Heatmap, Donut, Funnel and Dots. The four new forms are drawn on a pixel canvas in `ChartRenderer` (exact labels and hover areas, on screen and in the PDF).
+  - **Revenue:** columns (kept).
+  - **Attendance:** calendar heat map, weeks across and weekdays down, darker = more let-ins. Its filter is now an age category (the day/week/month pills and `AttendanceGroupings` are gone). Days outside the period are NaN: no cell, an empty table cell, an empty Excel cell.
+  - **Membership status:** donut with the total in the middle and a key with count and share.
+  - **From lead to athlete:** funnel with the share of the first stage.
+  - **At-risk:** two lines, flagged (clay) and recovered (sage).
+  - **Promotion results:** one dot per athlete per test, passed dots then failed ones, "4 of 5".
+  - The data of five graphs is unchanged (tables, exports and tests read the same values). Only attendance changed: 7 weekday series by week.
+- **Colours** (Angga: 1.5 was "still too pale and lifeless, and it hurts the eye a little"; 1.9 was too strong).
+  - **Strength, `Ui:Vivid`:** now 1.8. Near-white surfaces get only 40% of it, so the page stays light.
+  - **New `Ui:Contrast`:** default 1.25 (1 to 2). It spreads colours away from the page's lightness: shadows, faces and selections by 25%, text and accents by a quarter of that.
+  - **Result:**
+    - text 10.7:1 (was 8.8:1);
+    - muted text 5.95:1 (was 5.05:1);
+    - small labels 5.25:1 (was 4.57:1);
+    - shadows about 25% deeper;
+    - sage `#587B37`, clay `#D05C31`.
+  - **Revert:** `Ui:Vivid = 1` with `Ui:Contrast = 1` is exactly the design page.
+  - **Angga's pick:** a comparison page of real screenshots (https://claude.ai/artifact/94iYNSK3hiJw8GsDiB8HAW: A yesterday 1.5/1, B 1.8/1.25, C 2.1/1.4) was viewed on the laptop, and Angga picked **C**. The defaults are now `Ui:Vivid = 2.1` and `Ui:Contrast = 1.4`:
+    - text 11.6:1;
+    - muted text 6.53:1;
+    - small labels 5.67:1;
+    - clay text 6.15:1;
+    - surface `#EBDCC5`, sage `#4F7823`, clay `#D05320`.
+- **Tests:**
+  - lab2-tests: **315**. Section 16 checks the heat map adds up to the let-ins and that the six graphs are six different forms. Section 27 checks the age-category filter. New section 28: every figure opens, unknown figures and Managers are refused, and Collected, Active members, Let-ins, At risk and Lead conversion add back up.
+  - UI probe: Reports clicks all 16 figures the way the mouse does; each must open its loaded breakdown, and a second click closes it.
+
 ### 9.16 What Angga still has to do (click by click in `docs/Lab2_Guide.html`)
 
 1. `reset-demo-data.cmd` (type RESET): backs up, then empties the day-to-day tables of A, B and C, cloud first. It has been dry-run on the real tenants (2026-11-24: A 347/338, B 317/317, C 321/321 rows local/cloud) and **not applied**.
@@ -662,10 +848,18 @@ Deviation from the proposal: for #2 a suspended or departed athlete is **blocked
 4. After the 2026-11-29 audit fixes: open each workstation again (local migration) and **Apply cloud schema** again for A, B and C before syncing.
 5. `set-email-secrets.cmd`: test files, or Gmail with one test inbox. Real sending through Gmail has **not** been tried yet (tests use File mode only).
 6. After the contact-email change (9.18): close the app, the API window and the Provider Console, then start `run-nta.cmd` and `run-provider.cmd` again (no migration). To change a club's reply address: Tenants → Contact email... → Save → Sync Master to cloud.
+7. After the UI overhaul's round 1 (9.19): close the app and the API window, then start `run-nta.cmd` again. No migration, no cloud schema step, no new secrets. To see the plain look from before (for comparison only), add `"Ui": { "Look": "classic" }` to `backend\appsettings.Local.json` and restart; remove it to return to version 3.
+8. After rounds 2 to 6 (9.20): the same (close, then `run-nta.cmd`). No migration and no cloud step. Then open the changed designer files in Visual Studio once to check they open (list in the round 2–6 report).
+9. After 9.21: the same restart. To turn the animations off: add `"Ui": { "Animations": false }` to `backend\appsettings.Local.json` (or switch off Windows' Animation effects).
+10. After 9.22 and 9.23: the same restart. Then try At-Risk → Log action again, and open `MainForm` in Visual Studio's designer once.
+11. From 2026-11-30 the restart is only: close the club app, then double-click `run-nta.cmd`. The script closes the old API window itself (Part 11).
+12. After 9.24: the same restart. If the sign-in says "Still opening", or an error says the database did not answer in time, the PC is short of memory. Close browser tabs and editor windows you don't need. On the sign-in, click **Try again**; there's no need to restart the app.
 
 ---
 
 ## Part 10. Lab 3 outlook (Premium, Tenant C)
+
+> **Superseded on 2026-12-03 by `docs/ROADMAP.md`.** Lab 2 was presented on 2026-12-03 and got a perfect rating; ROADMAP.md holds the agreed plan: the Lab 2 revision (retention based on evidence), Lab 3 and later ideas. One earlier decision changed: **only the Provider Console creates branches; the club requests them from the app** (ROADMAP D3). The notes below are kept as background.
 
 Needs plumbing before screens:
 1. **Download:** a new API route giving a branch Main's club-wide rows (users, catalogs, configuration, branch list) changed since a token; the client applies them with `CrmsDatabases.BranchForSync()` (no interceptor).
@@ -678,12 +872,12 @@ Then: Branch Management (BIZ.Branches), a branch filter on Reports and Revenue, 
 
 ## Part 11. Running and testing
 
-- `run-nta.cmd`: Release build, API on :5088, app. `run-provider.cmd`: Provider Console. Close the app and API before rebuilding (locked files). Secrets: `%APPDATA%\Microsoft\UserSecrets\nta-crms-dev\secrets.json`; keys `ConnectionStrings:MasterLocal|MasterCloud|CloudTenantA|B|C`, `Workstations:N:*`, `Seed:*`, `Sync:ApiBaseUrl`.
-- **End-to-end harness** `tools/dev/e2e-harness` (281 checks, all passing on 2026-11-24 after Lab 2, on LocalDB and on `.\NTA_MASTER`). Needs the API built in **Debug**, and `.\NTA_MASTER` running or the environment variable `NTA_TEST_SERVER=(localdb)\MSSQLLocalDB` (no admin rights needed; the UI probe accepts it too). The old 266-check version failed on 2026-11-24 with unchanged app code: it counted on at least 5 lapsed memberships in the date-dependent demo data. It now lapses as many as it needs. Uses throwaway `NTA_T_*` databases and port 5099. `dotnet build-server shutdown`, then `dotnet run`. 5–10 minutes. Go through services in tests; direct inserts bypass the rules.
-- **Lab 2 tests** `tools/dev/lab2-tests` (290 checks after the audit fixes and the contact-email change, incl. a fake mail server for failure paths; all passing on 2026-11-29, LocalDB by default; API in File mode on port 5098; exports opened and checked). Build the API in Debug first.
+- `run-nta.cmd`: Release build, API on :5088, app. `run-provider.cmd`: Provider Console. Windows locks a running program's files, so a rebuild cannot replace them. Since 2026-11-30 `run-nta.cmd` stops the API it started last time by itself (the `dotnet` process running `NTA.API\bin\Release\...`, in the minimized "NTA API (leave open)" window). If the club app is still open, it asks you to close it and waits, so nothing being typed is lost. Before that, an API window left open failed the build with MSB3027 "file is locked by .NET Host". It also closes leftover build servers and builds with `--disable-build-servers`, so no build process stays in memory next to SQL Server (9.24). The file is saved with Windows (CRLF) line endings, which `goto` needs. Secrets: `%APPDATA%\Microsoft\UserSecrets\nta-crms-dev\secrets.json`; keys `ConnectionStrings:MasterLocal|MasterCloud|CloudTenantA|B|C`, `Workstations:N:*`, `Seed:*`, `Sync:ApiBaseUrl`.
+- **End-to-end harness** `tools/dev/e2e-harness` (281 checks, passing again on 2026-11-30 after the UI overhaul's rounds 2–6; first passed on 2026-11-24 after Lab 2, on LocalDB and on `.\NTA_MASTER`). Needs the API built in **Debug**, and `.\NTA_MASTER` running or the environment variable `NTA_TEST_SERVER=(localdb)\MSSQLLocalDB` (no admin rights needed; the UI probe accepts it too). The old 266-check version failed on 2026-11-24 with unchanged app code: it counted on at least 5 lapsed memberships in the date-dependent demo data. It now lapses as many as it needs. Uses throwaway `NTA_T_*` databases and port 5099. `dotnet build-server shutdown`, then `dotnet run`. 5–10 minutes. Go through services in tests; direct inserts bypass the rules.
+- **Lab 2 tests** `tools/dev/lab2-tests` (307 checks after the UI overhaul's rounds 2–6 on 2026-11-30, incl. a fake mail server for failure paths; LocalDB by default; API in File mode on port 5098; exports opened and checked). Build the API in Debug first.
 - **Demo reset** `reset-demo-data.cmd` → `tools/reset-demo-data.ps1` (dry run without `-Apply`; `-Only B`; backups in `tools/backups`). **Mail settings** `set-email-secrets.cmd`.
 - **Lab 1 source** before Lab 2: `tools/backups/20261124-lab1-source.zip`.
-- **UI probe** `tools/dev/ui-probe` (25 checks, passing on 2026-11-29, every screen and dialog with demo data; set `NTA_UI_SHOTS` to a folder for pictures; it fails on any control cut off in a Lab 2 tab). First build the app to `out/desk` and the Provider to `out/provider` (commands are in its `Program.cs`). About 7 minutes. Any off-screen UI test must run on an STA thread with `Application.Run`; otherwise async loads resume on the wrong thread and give false failures.
+- **UI probe** `tools/dev/ui-probe` (28 checks after rounds 2–6 on 2026-11-30: every screen and dialog with demo data, the sign-in window with two workstations, the Basic Admin and Standard Desk Staff dashboards, the pill switchers, the enrollment wizard, the payment counter, the More menus; it fails on any control cut off in a Lab 2 tab, and on any right-anchored control that doesn't follow a wider window; set `NTA_UI_SHOTS` to a folder for pictures; `NTA_UI_ONLY=lab2` for a quicker run while working on screens). It turns on visual styles like the app, so its pictures match what staff see. First build the app to `out/desk` and the Provider to `out/provider` (commands are in its `Program.cs`). About 7 minutes. Any off-screen UI test must run on an STA thread with `Application.Run`; otherwise async loads resume on the wrong thread and give false failures.
 - **Defect reproductions** `tools/dev/defect-repro`: see Part 8.
 - **Designer generators** `tools/dev/designer-generators`: for new screens only. Never regenerate a file edited in Visual Studio.
 - Target: 0 warnings, 0 errors.
@@ -706,8 +900,10 @@ QuestPDF was not chosen: its Community License changed to version 3.0 on 6 July 
 - 8 GB RAM. Run `dotnet build-server shutdown` after builds. Under load, SQL commands time out; retry before suspecting code.
 - EF retries are on: wrap your own transactions in `db.Database.CreateExecutionStrategy().Execute(...)`, and clear the change tracker at the start of the lambda.
 - Guid keys exist right after `Add`, so audit rows can reference them before saving.
+- Skin: never set a font on a form or user control at run time (AutoScaleMode.Font rescales the whole layout); the skin sets fonts on leaf controls only. A designer label's text can grow about 5% with the new fonts; the UI probe reports anything cut off. In the skin, a class named `Skin` lives in the namespace `NTA_CRMS.UI.Theme` (not `...Skin`) so `Skin.On` reads naturally everywhere.
 - WinForms: after code sets `CurrentCell`, `SelectionChanged` shows the old row; use `CurrentCellChanged` and ids. `Control.Visible` is false before a form is shown. Set initial state before binding a preselected value. Read filter controls **before** `LoadAsync`.
 - A right-anchored label in a narrow panel keeps the wrong width once that panel has been 0 wide (every tab is, before it is shown). Dock labels instead.
+- Anchors take the panel's width at its first real layout: if a designer panel is wider than it will be at run time (1366 x 768: a full-width card is 1038 inside), a right-anchored button keeps that difference as an overhang at every size. Make designer widths match, or dock the button in a small holder panel (the "More" buttons do).
 - A label or heading with `&` needs `&&` or `UseMnemonic = false`.
 - `NumericUpDown.Text` is stale inside `ValueChanged`; use `Value` there.
 - Anything that loads `NTA_CRMS.dll` by reflection must preload the win-x64 `libSkiaSharp.dll`; the real app finds it by itself.
@@ -728,6 +924,9 @@ QuestPDF was not chosen: its Community License changed to version 3.0 on 6 July 
 | 2026-11-23 | Leads tab always shows a newly added lead |
 | 2026-11-24 | Lab 1 approved with perfect ratings. Eight Lab 2 decisions (Part 1). Libraries chosen by testing (Part 11) |
 | 2026-11-24 | Answers to 9.14 (refunds and plan cancellations, loose fees removed, gender must match names, 200+ records in total, at-risk rules in the Catalog, Basic adds lead emails only). Lab 2 built |
+| 2026-11-29 | Audit fixes and email reply-to approved; real Gmail sending tested. UI/UX overhaul: version 3 neumorphic look approved (Bricolage Grotesque + Atkinson Hyperlegible, original icons, ? for instructions, neutral chips); round 1 built (skin, sign-in, main window, Dashboard) |
+| 2026-11-29/30 | Angga: Payments as the v3 counter, enrollment as a two-step wizard, the other rounds 1:1 with v3, nothing committed yet. Rounds 2–6 built (9.20) |
+| 2026-11-30 | Angga: check everything, keep it fast and light, four iOS-like animations. Two fixes, the skin's painting made about twice as fast, motion added (9.21) |
 
 ## Part 14. Glossary
 

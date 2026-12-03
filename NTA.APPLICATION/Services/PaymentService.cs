@@ -46,7 +46,13 @@ public sealed class PaymentService : ServiceBase
                 return (Charge: c, Payment: payment, Display: display, RangeDate: rangeDate);
             });
 
-        if (filter.Status is { } status) rows = rows.Where(r => r.Display == status);
+        if (filter.Status is { } status)
+            rows = status switch
+            {
+                ChargeFilter.AnyOpen => rows.Where(r => r.Display is ChargeStatuses.Unpaid or ChargeStatuses.Overdue),
+                ChargeFilter.AnyPaid => rows.Where(r => r.Display is ChargeStatuses.Paid or ChargeStatuses.Refunded),
+                _ => rows.Where(r => r.Display == status)
+            };
         if (filter.From is { } from) rows = rows.Where(r => r.RangeDate >= from);
         if (filter.To is { } to) rows = rows.Where(r => r.RangeDate <= to);
 
@@ -66,8 +72,25 @@ public sealed class PaymentService : ServiceBase
             Status = r.Display,
             DueDate = AppClock.FormatDate(r.Charge.DueDate),
             PaymentDate = r.Payment is null ? "" : AppClock.FormatDate(r.Payment.PaymentDate),
-            RecordedBy = r.Payment is null ? "" : lookups.UserName(r.Payment.RecordedBy)
+            RecordedBy = r.Payment is null ? "" : lookups.UserName(r.Payment.RecordedBy),
+            For = Describe(r.Charge, lookups)
         }).ToList();
+    }
+
+    /// <summary>"Membership · Quarterly" (the plan), "Promotion test · December promotion test" (the event), or the kind alone ("Walk-in").</summary>
+    internal static string Describe(Charge charge, NTA.APPLICATION.Lookups.TenantLookups lookups) =>
+        DescribeParts(charge, lookups) is var (kind, detail) && detail is not null ? $"{kind} · {detail}" : kind;
+
+    /// <summary>The kind of charge and what it is for (the plan, or the event), when known.</summary>
+    internal static (string Kind, string? Detail) DescribeParts(Charge charge, NTA.APPLICATION.Lookups.TenantLookups lookups)
+    {
+        if (charge.ChargeType == ChargeTypes.Membership)
+            return ("Membership", lookups.PlanName(charge.MembershipPlanId) is var plan && plan != "—" ? plan : null);
+        var description = charge.Description?.Trim();
+        if (string.IsNullOrEmpty(description)) return (Labels.ChargeType(charge.ChargeType), null);
+        // Event fees are described "Promotion test: <event>" or "Tournament: <event>" (EventFees.Describe).
+        var colon = description.IndexOf(": ", StringComparison.Ordinal);
+        return colon > 0 ? (description[..colon], description[(colon + 2)..]) : (Labels.ChargeType(charge.ChargeType), description);
     }
 
     /// <summary>
@@ -125,7 +148,10 @@ public sealed class PaymentService : ServiceBase
                 ChargeId = c.ChargeId,
                 Amount = c.Amount,
                 Label = $"{c.Description ?? Labels.ChargeType(c.ChargeType)} — {AppClock.FormatMoney(c.Amount)}" +
-                        (c.DueDate is { } d ? $" (due {AppClock.FormatDate(d)}{(ChargeRules.IsOverdue(c.Status, d, today) ? ", OVERDUE" : "")})" : "")
+                        (c.DueDate is { } d ? $" (due {AppClock.FormatDate(d)}{(ChargeRules.IsOverdue(c.Status, d, today) ? ", OVERDUE" : "")})" : ""),
+                Kind = DescribeParts(c, lookups).Kind,
+                For = Describe(c, lookups),
+                IsOverdue = c.DueDate is { } due && ChargeRules.IsOverdue(c.Status, due, today)
             }).ToList();
 
         var plan = lookups.Plan(athlete.MembershipPlanId);

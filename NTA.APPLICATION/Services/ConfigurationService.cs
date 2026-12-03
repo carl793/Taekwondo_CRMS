@@ -185,7 +185,7 @@ public sealed partial class ConfigurationService : ServiceBase
         using var db = Databases.Branch();
         var total = db.Athletes.Count();
         var reachable = db.Athletes.Count(a => a.Email != null && a.Email != "" && a.EmailOptIn);
-        return $"Athlete emails are drafted only for athletes with an email address who agreed to email updates: {reachable} of {total} athletes right now.";
+        return $"Athlete emails reach {reachable} of {total} athletes right now: those with an email address who agreed to email updates.";
     }
 
     public static List<string> ValidateWording(EmailTriggerKind kind, string? subject, string? body)

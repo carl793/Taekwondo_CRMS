@@ -2,6 +2,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -28,6 +29,7 @@ public partial class CatalogItemForm : Form
         _showSessions = services.Catalog.ShowsPromotionSessions;
         _showDivisions = services.Catalog.ShowsDivisions;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;

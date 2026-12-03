@@ -52,7 +52,7 @@ public sealed class PromotionTestService : ServiceBase
                 Test = e.Name,
                 Date = AppClock.FormatDate(e.EventDate),
                 Athletes = e.Status == PromotionTestStatuses.Completed ? $"{e.Passed} of {e.Active} passed" : e.Active.ToString(),
-                Status = e.Status
+                Status = PromotionTestStatuses.Label(e.Status)
             }).ToList();
     }
 
@@ -656,7 +656,7 @@ public sealed class PromotionTestService : ServiceBase
         return OperationResult<TestListDocument>.Ok(new TestListDocument
         {
             Club = Session.CompanyName, Branch = Session.BranchName, Event = d.Form.Name, Date = d.When, Venue = d.Form.Venue ?? "",
-            Status = d.Status, PreparedBy = Session.FullName, PreparedOn = AppClock.FormatDateTime(AppClock.UtcNow),
+            Status = PromotionTestStatuses.Label(d.Status), PreparedBy = Session.FullName, PreparedOn = AppClock.FormatDateTime(AppClock.UtcNow),
             Rows = d.Participants.Where(p => p.IsActive || d.Status == PromotionTestStatuses.Cancelled)
                 .Select(p => new TestListRow(++number, p.Athlete, p.FromBelt, p.TargetBelt, p.Sessions, p.Payment, p.Result)).ToList(),
             FileName = EventFees.SafeFileName($"{Session.CompanyName}-{d.Form.Name}-Participants-{d.Form.EventDate:yyyyMMdd}")

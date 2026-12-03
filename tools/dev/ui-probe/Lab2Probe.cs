@@ -15,7 +15,7 @@ static class Lab2Probe
     static object New(Assembly a, string type, params object[] args) =>
         a.GetType(type, true)!.GetConstructors(Any).First(c => c.GetParameters().Length == args.Length).Invoke(args);
 
-    static void Shoot(Control c, string name)
+    internal static void Shoot(Control c, string name)
     {
         if (string.IsNullOrEmpty(Shots)) return;
         Directory.CreateDirectory(Shots);
@@ -47,6 +47,9 @@ static class Lab2Probe
                 // Every control must fit inside the dialog.
                 foreach (Control c in form.Controls)
                     if (c.Visible && (c.Right > form.ClientSize.Width + 1 || c.Bottom > form.ClientSize.Height + 1)) problem ??= $"{c.Name} is cut off ({c.Bounds} in {form.ClientSize})";
+                // Listed, not failed: a control wider than the card it sits in (e.g. a long check box label).
+                var inner = CutOff(form).ToList();
+                if (inner.Count > 0) Console.WriteLine($"      {name} (look): " + string.Join(" | ", inner));
                 Shoot(form, name);
             }
             catch (Exception ex) { problem = ex.GetBaseException().Message; }
@@ -71,10 +74,17 @@ static class Lab2Probe
         var open = (List<Button>)Field(form, "_open");
         var views = (System.Collections.IDictionary)Field(form, "_views");
         var names = new List<string>();
+        var strips = new List<string>();
+        var stuck = new List<string>();
         foreach (var nav in open)
         {
             navigate.Invoke(form, [nav]);
             var tc = (TabControl)Field(views[nav]!, "tabModule");
+            // The skin shows a module's tabs as pills and hides the TabControl's own headers.
+            var pills = ((FlowLayoutPanel)Field(views[nav]!, "flpTabs")).Controls.Count;
+            Lab1Probe.Pump(200);
+            if (tc.TabPages.Count > 1 && pills != tc.TabPages.Count) strips.Add($"{nav.Name}: {pills} pills for {tc.TabPages.Count} tabs");
+            if (tc.DisplayRectangle.Top > 1) strips.Add($"{nav.Name}: tab headers still shown ({tc.DisplayRectangle})");
             for (var i = 0; i < tc.TabPages.Count; i++)
             {
                 tc.SelectedIndex = i;
@@ -84,15 +94,176 @@ static class Lab2Probe
                 Lab1Probe.Pump(500);   // second-stage loads (selected event, movements)
                 if (content.GetType().Name == "ComingSoonTab") { names.Add(tc.TabPages[i].Text + "=coming soon"); continue; }
                 foreach (var cut in CutOff(content)) names.Add($"{tc.TabPages[i].Text}: {cut}");
+                stuck.AddRange(Stuck(form, content).Select(s => $"{tc.TabPages[i].Text}: {s}"));
                 Shoot(form, "tab-" + Safe(tc.TabPages[i].Text));
+                ShootScrolled(form, content, "tab-" + Safe(tc.TabPages[i].Text));
+                if (content.GetType().Name == "ReportsTab") names.Add("Reports: " + OpenBreakdowns(form, content));
+                ShootAllStatuses(content, form, "tab-" + Safe(tc.TabPages[i].Text));
+                ShootCards(content, form, "tab-" + Safe(tc.TabPages[i].Text));
+                if (Environment.GetEnvironmentVariable("NTA_UI_SEARCHDIAG") is { Length: > 0 } && content.GetType().GetField("txtSearch", Any)?.GetValue(content) is TextBox search)
+                {
+                    var st = search.GetType().Assembly == typeof(Form).Assembly ? null : (object)null;
+                    var state = content.GetType().Assembly.GetType("NTA_CRMS.UI.Theme.Skin")!.GetMethod("State", Any)!.Invoke(null, [search])!;
+                    Console.WriteLine($"      search {tc.TabPages[i].Text}: bounds {search.Bounds}, height {search.Height}, font {search.Font.Size}, well {state.GetType().GetField("Well")!.GetValue(state)}, focused {search.Focused}, parent {search.Parent?.Name} {search.Parent?.Size}");
+                }
                 names.Add(tc.TabPages[i].Text);
             }
         }
+        if (strips.Count > 0) throw new Exception("pill switcher: " + string.Join(" | ", strips));
+        if (stuck.Count > 0) throw new Exception("controls that don't follow a wider window: " + string.Join(" | ", stuck));
         onForm?.Invoke(form);
         form.Close();
         var cutOff = names.Where(n => n.Contains("CUT OFF") && new[] { "Promotion", "Tournament", "At-Risk", "Inventory", "Reports" }.Any(n.StartsWith)).ToList();
         if (cutOff.Count > 0) throw new Exception(string.Join(" | ", cutOff));
         return string.Join(" | ", names);
+    }
+
+    /// <summary>
+    /// Reports (Angga, 2026-12-02): every key figure is clicked as the mouse would, and must open its breakdown under
+    /// its row, loaded, with rows to show; a second click on the last one closes it. Pictures of two of them.
+    /// </summary>
+    static string OpenBreakdowns(Form form, Control reports)
+    {
+        var numbers = (System.Collections.IEnumerable)Field(reports, "_numbers");
+        var click = typeof(Control).GetMethod("OnClick", Any)!;
+        var opened = new List<string>();
+        Control? last = null;
+        foreach (FlowLayoutPanel strip in numbers)
+            foreach (Control item in strip.Controls)
+            {
+                var key = (string)item.Tag!;
+                click.Invoke(item.Controls[1], [EventArgs.Empty]);   // the number itself
+                var view = Field(reports, "_breakdown");
+                var sw = Stopwatch.StartNew();
+                while (view.GetType().GetField("_message", Any)!.GetValue(view) is "Loading…" && sw.ElapsedMilliseconds < 15000) Lab1Probe.Pump(100);
+                if (view.GetType().GetField("_message", Any)!.GetValue(view) is string problem && problem != "Nothing to break down in this period.")
+                    throw new Exception($"{key}: {problem}");
+                var detail = (Control)Field(reports, "_detail");
+                var sections = ((System.Collections.ICollection)view.GetType().GetField("_sections", Any)!.GetValue(view)!).Count;
+                if (!detail.Visible || detail.Height < 60) throw new Exception($"{key}: the breakdown card is not showing ({detail.Bounds})");
+                opened.Add($"{key} ({sections})");
+                if (key is "Collected" or "Let-ins")
+                {
+                    var scroll = (ScrollableControl)Field(reports, "pnlScroll");
+                    scroll.ScrollControlIntoView(detail);
+                    Lab1Probe.Pump(300);
+                    Shoot(form, "breakdown-" + Safe(key));
+                    scroll.AutoScrollPosition = Point.Empty;
+                }
+                last = item;
+            }
+        if (last is not null)
+        {
+            click.Invoke(last.Controls[1], [EventArgs.Empty]);
+            Lab1Probe.Pump(200);
+            if (Field(reports, "_detail") is not null) throw new Exception("a second click did not close the breakdown");
+        }
+        return $"{opened.Count} figures open their breakdown: " + string.Join(", ", opened);
+    }
+
+    /// <summary>
+    /// Pictures only: a page that scrolls inside its own panel (Reports: pnlScroll) also gets a picture of
+    /// each further screenful (name-2, name-3, ...), then goes back to the top. Nothing is checked here.
+    /// </summary>
+    static void ShootScrolled(Form form, Control content, string name)
+    {
+        if (string.IsNullOrEmpty(Shots) || content.GetType().GetField("pnlScroll", Any)?.GetValue(content) is not ScrollableControl scroll || !scroll.VerticalScroll.Visible) return;
+        var page = Math.Max(100, scroll.ClientSize.Height - 40);   // a little overlap between pictures
+        for (var n = 2; n <= 5; n++)
+        {
+            var before = scroll.AutoScrollPosition.Y;   // negative once scrolled
+            scroll.AutoScrollPosition = new Point(0, -before + page);
+            Lab1Probe.Pump(400);
+            if (scroll.AutoScrollPosition.Y == before) break;   // already at the end
+            Shoot(form, $"{name}-{n}");
+        }
+        scroll.AutoScrollPosition = Point.Empty;
+        Lab1Probe.Pump(200);
+    }
+
+    /// <summary>
+    /// Pictures only: Trial bookings opens on Scheduled, and the demo data may have no trial coming up. Then it
+    /// also gets a picture with "All statuses" (name-all), and goes back to what it showed. Nothing is checked here.
+    /// </summary>
+    static void ShootAllStatuses(Control content, Form form, string name)
+    {
+        if (string.IsNullOrEmpty(Shots) || content.GetType().Name != "TrialBookingsTab") return;
+        var grid = (DataGridView)Field(content, "grid");
+        var status = (ComboBox)Field(content, "cboStatus");
+        if (grid.Rows.Count > 0 || status.Items.Count == 0) return;
+        void Reload(int index)
+        {
+            status.SelectedIndex = index;   // the tab reloads itself after its 300 ms pause
+            Lab1Probe.Pump(700);
+            var waited = Stopwatch.StartNew();
+            while (content.UseWaitCursor && waited.Elapsed.TotalSeconds < 30) Lab1Probe.Pump(400);
+            Lab1Probe.Pump(300);
+        }
+        var before = status.SelectedIndex;
+        Reload(0);   // All statuses
+        Shoot(form, name + "-all");
+        Reload(before);
+    }
+
+    /// <summary>Pictures only: a page with a Table / Cards switch also gets a picture of its cards (name-cards), then goes back to the table.</summary>
+    static void ShootCards(Control content, Form form, string name)
+    {
+        if (string.IsNullOrEmpty(Shots) || content.GetType().GetField("flpView", Any)?.GetValue(content) is not FlowLayoutPanel view) return;
+        var pills = view.Controls.OfType<Button>().ToList();
+        if (pills.Count < 2) return;
+        pills[1].PerformClick();   // Cards
+        WaitLoaded(content);
+        Shoot(form, name + "-cards");
+        pills[0].PerformClick();   // Table
+        WaitLoaded(content);
+    }
+
+    /// <summary>Shows the main window off-screen at 1366 x 768 on its first module and saves a picture of it.</summary>
+    public static string ShootMain(Assembly desk, object services, string name)
+    {
+        using var form = (Form)New(desk, "NTA_CRMS.MainForm", services, null);
+        form.StartPosition = FormStartPosition.Manual;
+        form.ShowInTaskbar = false;
+        form.WindowState = FormWindowState.Normal;
+        form.Location = new Point(-6000, -6000);
+        form.Size = new Size(1366, 768);
+        form.Show();
+        var views = (System.Collections.IDictionary)Field(form, "_views");
+        var content = ((TabControl)Field(views.Values.Cast<Control>().First(), "tabModule")).TabPages[0].Controls[0];
+        var waited = Stopwatch.StartNew();
+        do Lab1Probe.Pump(400); while (content.UseWaitCursor && waited.Elapsed.TotalSeconds < 30);
+        Lab1Probe.Pump(600);
+        var cards = content.GetType().GetField("_cards", Any)?.GetValue(content) is System.Collections.IList list ? list.Count : -1;
+        Shoot(form, name);
+        form.Close();
+        return $"{name}: {cards} cards";
+    }
+
+    /// <summary>
+    /// Right-anchored controls that don't follow their panel when the window gets 300 px wider: on a bigger
+    /// screen they would sit in the middle of the page (added 2026-11-30 with the overhaul's rounds 3 to 6).
+    /// </summary>
+    static List<string> Stuck(Form form, Control content)
+    {
+        static IEnumerable<Control> Each(Control root)
+        {
+            foreach (Control c in root.Controls)
+            {
+                yield return c;
+                foreach (var d in Each(c)) yield return d;
+            }
+        }
+        var anchored = Each(content).Where(c => c.Visible && c.Dock == DockStyle.None && (c.Anchor & AnchorStyles.Right) != 0
+                                                && c.Parent is { } p && p is not (FlowLayoutPanel or TableLayoutPanel) && p.ClientSize.Width > 0).ToList();
+        var before = anchored.ToDictionary(c => c, c => c.Parent!.ClientSize.Width - c.Right);
+        var size = form.Size;
+        form.Size = new Size(size.Width + 300, size.Height);
+        Lab1Probe.Pump(300);
+        var stuck = anchored.Where(c => !c.IsDisposed && Math.Abs(c.Parent!.ClientSize.Width - c.Right - before[c]) > 2)
+            .Select(c => $"STUCK {c.Name} in {c.Parent!.Name} (gap {before[c]} → {c.Parent!.ClientSize.Width - c.Right})").ToList();
+        form.Size = size;
+        Lab1Probe.Pump(300);
+        return stuck;
     }
 
     /// <summary>Controls wider or taller than the (non-scrolling) container that shows them.</summary>
@@ -133,6 +304,31 @@ static class Lab2Probe
 
     static Button Btn(Control tab, string name) => (Button)Field(tab, name);
 
+    /// <summary>Opens a modal dialog with <paramref name="open"/> and lets <paramref name="fill"/> answer it (it clicks the dialog's own OK).</summary>
+    internal static void Answer(Action open, Action<Form> fill)
+    {
+        var answered = false;
+        using var timer = new System.Windows.Forms.Timer { Interval = 300 };
+        timer.Tick += (_, _) =>
+        {
+            if (answered || Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal) is not { Visible: true } form) return;
+            answered = true;
+            timer.Stop();
+            fill(form);
+        };
+        timer.Start();
+        open();   // an exception in what the dialog's answer starts comes out here
+        if (!answered) throw new Exception("the dialog never opened");
+    }
+
+    /// <summary>Waits until a tab's background load has finished.</summary>
+    internal static void WaitLoaded(Control tab)
+    {
+        var waited = Stopwatch.StartNew();
+        do Lab1Probe.Pump(200); while (tab.UseWaitCursor && waited.Elapsed.TotalSeconds < 30);
+        Lab1Probe.Pump(300);
+    }
+
     /// <summary>Clicks through every Lab 2 dialog with demo data behind it.</summary>
     public static List<string> Dialogs(Assembly desk, object services, Form form)
     {
@@ -142,6 +338,14 @@ static class Lab2Probe
             var b = Btn(tab, button);
             if (!b.Enabled) throw new Exception($"{shot}: {button} is not enabled");
             done.Add(Modal(b.PerformClick, shot, look));
+        }
+        // Round 4: the event's own actions (Edit, Cancel, lists) sit in the "More" menu of the event screens.
+        void Menu(Control tab, string item, string shot, Action<Form> look = null)
+        {
+            var more = Btn(tab, "btnMore");
+            var m = (ToolStripMenuItem)Field(tab, item);
+            if (!more.Enabled || !m.Enabled) throw new Exception($"{shot}: More → {item} is not enabled");
+            done.Add(Modal(m.PerformClick, shot, look));
         }
         /// Selects the event whose status matches, then waits for its detail.
         void PickEvent(Control tab, Func<object, bool> match)
@@ -173,10 +377,10 @@ static class Lab2Probe
             ((CheckBox)Field(picker, "chkEveryone")).Checked = true;
             if ((int)Prop(picker, "Count") != count) throw new Exception("the selection did not survive a reload");
         });
-        PickEvent(tests, r => P(r, "Status") == "Open");
+        PickEvent(tests, r => P(r, "Status") == "Upcoming");
         Shoot(form, "tab-test-open");
         Click(tests, "btnAdd", "dlg-add-athletes");
-        Click(tests, "btnEdit", "dlg-edit-test");
+        Menu(tests, "mnuEdit", "dlg-edit-test");
         Click(tests, "btnCollect", "dlg-collect-fees", f =>
         {
             ((NumericUpDown)Field(f, "numTendered")).Value = 100000;
@@ -185,16 +389,22 @@ static class Lab2Probe
         PickRow(tests, r => (bool)Prop(r, "IsOwed"));
         Click(tests, "btnAllowUnpaid", "dlg-allow-unpaid");
         Click(tests, "btnWaive", "dlg-waive");
-        Click(tests, "btnPay", "dlg-pay", f => { if (!((ComboBox)Field(f, "cboCharge")).Text.StartsWith("Open charge: Promotion test:")) throw new Exception("Pay does not preselect the event fee: " + ((ComboBox)Field(f, "cboCharge")).Text); });
+        Click(tests, "btnPay", "dlg-pay", f =>
+        {
+            var charge = (ComboBox)Field(Field(f, "counter"), "cboCharge");   // round 3: the dialog holds the payment counter
+            if (!charge.Text.StartsWith("Open charge: Promotion test:")) throw new Exception("Pay does not preselect the event fee: " + charge.Text);
+            var banner = (Label)Field(Field(f, "counter"), "lblAutoFill");
+            if (!banner.Text.StartsWith("Paying an open charge: Promotion test")) throw new Exception("the counter does not say which charge is paid: " + banner.Text);
+        });
         PickRow(tests, r => P(r, "Payment") == "Paid");
         Click(tests, "btnWithdraw", "dlg-withdraw-refund", f => { if (!((CheckBox)Field(f, "chkRefund")).Visible) throw new Exception("an Admin is not offered the refund"); });
-        Click(tests, "btnCancelEvent", "dlg-cancel-test");
+        Menu(tests, "mnuCancelEvent", "dlg-cancel-test");
         PickEvent(tests, r => P(r, "Status") == "Completed");
         Shoot(form, "tab-test-completed");
         PickRow(tests, r => P(r, "ResultCode") == "Passed");
         Click(tests, "btnCorrect", "dlg-correct-result");
         // Results form: built directly on the open test (its button needs the test date).
-        PickEvent(tests, r => P(r, "Status") == "Open");
+        PickEvent(tests, r => P(r, "Status") == "Upcoming");
         dynamic detail = Field(tests, "_detail");
         using (var results = (Form)New(desk, "NTA_CRMS.Dialogs.RecordResultsForm", services, (Guid)detail.Form.PromotionTestId, (object)detail))
             done.Add(Modal(() => results.ShowDialog(form), "dlg-results", f =>
@@ -208,12 +418,12 @@ static class Lab2Probe
         Show(form, "Tournament Rosters");
         var tours = Tab(form, "Tournament Rosters");
         Click(tours, "btnNew", "dlg-new-tournament");
-        PickEvent(tours, r => P(r, "Status") == "Open");
+        PickEvent(tours, r => P(r, "Status") == "Upcoming");
         Shoot(form, "tab-tournament-open");
         Click(tours, "btnAdd", "dlg-add-entries");
         PickRow(tours, r => (bool)Prop(r, "IsActive"));
         Click(tours, "btnDiscipline", "dlg-discipline");
-        Click(tours, "btnEdit", "dlg-edit-tournament");
+        Menu(tours, "mnuEdit", "dlg-edit-tournament");
         PickEvent(tours, r => P(r, "StatusCode") == "Submitted");
         Shoot(form, "tab-tournament-submitted");
 
@@ -222,6 +432,14 @@ static class Lab2Probe
         var retention = Tab(form, "At-Risk");
         Click(retention, "btnAction", "dlg-log-action");
         Click(retention, "btnDismiss", "dlg-dismiss");
+        // Log an action for real, as staff do (Angga, 2026-11-30: it ended in an error). The list must reload.
+        Answer(Btn(retention, "btnAction").PerformClick, f =>
+        {
+            ((TextBox)Field(f, "txtReason")).Text = "Probe: called the parent";
+            ((Button)Field(f, "btnOk")).PerformClick();
+        });
+        WaitLoaded(retention);
+        done.Add("log action saved: " + ((Label)Field(retention, "lblCount")).Text);
         Show(form, "Inventory");
         var inventory = Tab(form, "Inventory");
         Click(inventory, "btnAdd", "dlg-new-item");
@@ -244,6 +462,10 @@ static class Lab2Probe
         done.Add(Modal(() => profileOpen.Invoke(null, [form, services, member]), "dlg-profile-development", f => ((TabControl)Field(f, "tabs")).SelectedIndex = 2));
         var editOpen = desk.GetType("NTA_CRMS.Dialogs.AthleteEditForm")!.GetMethods(Any).Single(m => m.Name == "Open");
         done.Add(Modal(() => editOpen.Invoke(null, [form, services, member]), "dlg-edit-athlete", f => { if (((ComboBox)Field(f, "cboBelt")).Enabled) throw new Exception("the belt is editable"); }));
+        // Check in for this member: a picture, and every control must fit (its rules are checked in the Lab 1
+        // pass). It closes with Cancel, so nothing is recorded.
+        var checkInOpen = desk.GetType("NTA_CRMS.Dialogs.CheckInForm")!.GetMethod("Open", Any)!;
+        done.Add(Modal(() => checkInOpen.Invoke(null, [form, services, (Guid?)member]), "dlg-checkin"));
 
         // ---- emails
         dynamic emails = Prop(services, "Emails");
@@ -277,6 +499,46 @@ static class Lab2Probe
             var id = (Guid?)((dynamic)rows[0]!).Id;
             done.Add(Modal(() => desk.GetType("NTA_CRMS.Dialogs.CatalogItemForm")!.GetMethod("Open", Any)!.Invoke(null, [form, services, kind, id]), "dlg-catalog-" + kind));
         }
+
+        // ---- enrollment wizard (Angga, 2026-11-29): Next checks step 1 and saves nothing; Cancel asks, and leaves no record
+        dynamic athletes = Prop(services, "Athletes");
+        int before = athletes.CountAll();
+        var register = desk.GetType("NTA_CRMS.Dialogs.AthleteEditForm")!.GetMethods(Any).Single(m => m.Name == "Register");
+        done.Add(Modal(() => register.Invoke(null, [form, services]), "dlg-enroll-step1", f =>
+        {
+            T F<T>(string name) => (T)Field(f, name);
+            F<Button>("btnNext").PerformClick();   // nothing filled in yet
+            Lab1Probe.Pump(100);
+            if (!F<Label>("lblError").Text.Contains("First name is required")) throw new Exception("step 1 problems not listed: " + F<Label>("lblError").Text);
+            if (!F<Panel>("pnlPage1").Visible || F<Panel>("pnlPage2").Visible) throw new Exception("left step 1 with problems");
+            F<TextBox>("txtFirst").Text = "Wizard";
+            F<TextBox>("txtLast").Text = "Probe";
+            var birth = F<DateTimePicker>("dtpBirthdate");
+            birth.Value = DateTime.Today.AddYears(-12);
+            birth.Checked = true;
+            F<ComboBox>("cboGender").SelectedIndex = 1;
+            F<NumericUpDown>("numWeight").Value = 40;
+            F<ComboBox>("cboSpecialization").SelectedIndex = 1;
+            F<ComboBox>("cboBelt").SelectedIndex = 1;
+            F<TextBox>("txtEmergency").Text = "Parent 0917 000 0000";
+            F<TextBox>("txtGuardianName").Text = "Parent Probe";
+            F<TextBox>("txtGuardianContact").Text = "0917 000 0000";
+            Lab1Probe.Pump(900);   // the problem line is checked again half a second after the last change
+            if (F<Label>("lblError").Text.Length > 0) throw new Exception("the problem line still lists fixed problems: " + F<Label>("lblError").Text);
+            Shoot(f, "dlg-enroll-step1-filled");
+            F<Button>("btnNext").PerformClick();
+            Lab1Probe.Pump(150);
+            if (!F<Panel>("pnlPage2").Visible) throw new Exception("valid details did not reach step 2: " + F<Label>("lblError").Text);
+            if (!F<Label>("lblSummary").Text.Contains("Wizard Probe")) throw new Exception("step 2 does not say who is enrolled: " + F<Label>("lblSummary").Text);
+            Shoot(f, "dlg-enroll-step2");
+            // Cancel asks first; the probe answers No, so the wizard stays open with the details kept.
+            F<Button>("btnCancel").PerformClick();
+            Lab1Probe.Pump(800);
+            if (!f.Visible || f.IsDisposed) throw new Exception("cancel closed the wizard without asking");
+            f.GetType().GetField("_dirty", Any)!.SetValue(f, false);   // let the probe close it
+        }));
+        if ((int)athletes.CountAll() != before) throw new Exception("a cancelled enrollment left a record");
+        done.Add("enrollment wizard: step 1 checked without saving, step 2 reached, cancel asked and saved nothing");
         return done;
     }
 }

@@ -4,7 +4,12 @@ namespace NTA.APPLICATION.Models;
 
 public sealed class ChargeFilter
 {
-    /// <summary>Displayed status: Unpaid / Overdue / Paid / Refunded / Void, or null for all.</summary>
+    /// <summary>Every open charge: Unpaid and Overdue (the Payments counter's "Unpaid" pill).</summary>
+    public const string AnyOpen = "any-open";
+    /// <summary>Every charge that was paid: Paid and Refunded (the "Paid" pill).</summary>
+    public const string AnyPaid = "any-paid";
+
+    /// <summary>Displayed status: Unpaid / Overdue / Paid / Refunded / Void, <see cref="AnyOpen"/>, <see cref="AnyPaid"/>, or null for all.</summary>
     public string? Status { get; set; }
     public string? ChargeType { get; set; }
     /// <summary>Range applies to Payment Date for paid charges, Due Date (or date raised) otherwise.</summary>
@@ -38,6 +43,8 @@ public sealed class ChargeListItem
     [DisplayName("Due Date")] public string DueDate { get; init; } = "";
     [DisplayName("Payment Date")] public string PaymentDate { get; init; } = "";
     [DisplayName("Recorded By")] public string RecordedBy { get; init; } = "";
+    /// <summary>What the charge is for, in one line: "Membership · Quarterly", "Promotion test · December promotion test".</summary>
+    public string For { get; init; } = "";
 }
 
 public sealed class OpenChargeItem
@@ -45,6 +52,11 @@ public sealed class OpenChargeItem
     public Guid ChargeId { get; init; }
     public decimal Amount { get; init; }
     public string Label { get; init; } = "";
+    /// <summary>The kind of charge as the Payments list shows it: "Membership", "Promotion test", "Walk-in".</summary>
+    public string Kind { get; init; } = "";
+    /// <summary>What it is for, in one line: "Membership · Quarterly", "Promotion test · December promotion test".</summary>
+    public string For { get; init; } = "";
+    public bool IsOverdue { get; init; }
     public override string ToString() => Label;
 }
 
@@ -165,6 +177,8 @@ public sealed class EmailListItem
     [DisplayName("Generated Date")] public string GeneratedDate { get; init; } = "";
     /// <summary>When it was sent, why it failed, or why it can't be sent.</summary>
     public string Note { get; init; } = "";
+    /// <summary>The recipient's address on file (the address it was sent to, once sent).</summary>
+    public string Email { get; init; } = "";
 }
 
 public sealed class EmailDetail

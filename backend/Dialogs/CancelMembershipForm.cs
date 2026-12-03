@@ -2,6 +2,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -20,6 +21,7 @@ public partial class CancelMembershipForm : Form
         _services = services;
         _preview = preview;
         InitializeComponent();
+        Skin.Attach(this);
         Text = $"Cancel membership: {preview.Athlete}";
         lblIntro.Text = $"{preview.Athlete}, {preview.Plan} plan, currently until {preview.Expires}. Payments stay on record; refunds are recorded separately, today.";
         lblError.ForeColor = UiKit.Danger;

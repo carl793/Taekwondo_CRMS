@@ -1,37 +1,59 @@
 using NTA.APPLICATION.Common;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.UI;
 
 /// <summary>
-/// Look-and-feel shared by every screen (palette taken from the HTML mock's style.css),
-/// plus small helpers for binding dropdowns, reading pickers and showing service results.
+/// Look-and-feel shared by every screen, plus small helpers for binding dropdowns, reading pickers and
+/// showing service results. With the neumorphic skin on (Ui:Look, default "v3"), the palette below
+/// holds the skin's colours, so screens that colour a label by meaning (muted, danger...) follow the
+/// skin, and the button and grid helpers hand their controls to the skin (UI/Skin). With Ui:Look
+/// "classic", everything looks as it did before the overhaul.
 /// </summary>
 internal static class UiKit
 {
-    public static readonly Color Sidebar = ColorTranslator.FromHtml("#152a31");
-    public static readonly Color SidebarHover = ColorTranslator.FromHtml("#27434c");
-    public static readonly Color SidebarText = ColorTranslator.FromHtml("#dce5e7");
-    public static readonly Color SidebarCaption = ColorTranslator.FromHtml("#94abb1");
-    public static readonly Color Accent = ColorTranslator.FromHtml("#f0b44d");
-    public static readonly Color Brand = ColorTranslator.FromHtml("#176d61");
-    public static readonly Color BrandDark = ColorTranslator.FromHtml("#0d4f46");
-    public static readonly Color BrandPale = ColorTranslator.FromHtml("#e3f1ee");
-    public static readonly Color Canvas = ColorTranslator.FromHtml("#f4f6f6");
-    public static readonly Color Ink = ColorTranslator.FromHtml("#152128");
-    public static readonly Color Muted = ColorTranslator.FromHtml("#627078");
-    public static readonly Color Line = ColorTranslator.FromHtml("#d9e0e3");
-    public static readonly Color Danger = ColorTranslator.FromHtml("#b53b43");
-    public static readonly Color DangerPale = ColorTranslator.FromHtml("#fbecee");
-    public static readonly Color Warning = ColorTranslator.FromHtml("#9a6513");
-    public static readonly Color WarningPale = ColorTranslator.FromHtml("#fff4df");
-    public static readonly Color Info = ColorTranslator.FromHtml("#246c98");
-    public static readonly Color InfoPale = ColorTranslator.FromHtml("#e9f4fa");
+    public static readonly Color Sidebar = Pick("#152a31", l => l.Ink);
+    public static readonly Color SidebarHover = Pick("#27434c", l => l.Floor);
+    public static readonly Color SidebarText = Pick("#dce5e7", l => l.Ink);
+    public static readonly Color SidebarCaption = Pick("#94abb1", l => l.Ink2);
+    public static readonly Color Accent = Pick("#f0b44d", l => l.Clay);
+    public static readonly Color Brand = Pick("#176d61", l => l.Sage);
+    public static readonly Color BrandDark = Pick("#0d4f46", l => l.Eyebrow);
+    public static readonly Color BrandPale = Pick("#e3f1ee", l => l.RowSelMid);
+    public static readonly Color Canvas = Pick("#f4f6f6", l => l.Surface);
+    public static readonly Color Ink = Pick("#152128", l => l.Ink);
+    public static readonly Color Muted = Pick("#627078", l => l.Ink2);
+    public static readonly Color Line = Pick("#d9e0e3", l => l.Rule);
+    public static readonly Color Danger = Pick("#b53b43", l => l.ClayInk);
+    public static readonly Color DangerPale = Pick("#fbecee", l => Solid(l, l.WarnBg));
+    public static readonly Color Warning = Pick("#9a6513", l => l.ClayInk);
+    public static readonly Color WarningPale = Pick("#fff4df", l => Solid(l, l.WarnBg));
+    public static readonly Color Info = Pick("#246c98", l => l.Eyebrow);
+    public static readonly Color InfoPale = Pick("#e9f4fa", l => Solid(l, l.ChipBg));
+    /// <summary>Cards and lists (white in the classic look, the warm surface in the skin).</summary>
+    public static readonly Color Paper = Pick("#ffffff", l => l.Surface);
+
+    private static Color Pick(string classic, Func<Look, Color> skinned) =>
+        Look.Current.Skinned ? skinned(Look.Current) : ColorTranslator.FromHtml(classic);
+
+    /// <summary>A tint that is see-through in the earlier looks falls back to the surface (BackColor can't always be transparent).</summary>
+    private static Color Solid(Look l, Color c) => c.A == 0 ? l.Surface : c;
 
     // ---- Buttons ---------------------------------------------------------------------
 
-    public static void Primary(params Button[] buttons) => StyleButtons(buttons, Brand, Color.White, Brand);
-    public static void Secondary(params Button[] buttons) => StyleButtons(buttons, Color.White, Ink, Line);
-    public static void DangerButton(params Button[] buttons) => StyleButtons(buttons, Color.White, Danger, Danger);
+    public static void Primary(params Button[] buttons) => Style(buttons, Role.Primary, Brand, Color.White, Brand);
+    public static void Secondary(params Button[] buttons) => Style(buttons, Role.Button, Color.White, Ink, Line);
+    public static void DangerButton(params Button[] buttons) => Style(buttons, Role.Danger, Color.White, Danger, Danger);
+
+    private static void Style(Button[] buttons, Role role, Color back, Color fore, Color border)
+    {
+        if (Skin.On)
+        {
+            foreach (var b in buttons) Skin.SetRole(b, role);
+            return;
+        }
+        StyleButtons(buttons, back, fore, border);
+    }
 
     private static void StyleButtons(Button[] buttons, Color back, Color fore, Color border)
     {
@@ -79,6 +101,11 @@ internal static class UiKit
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.RowHeadersVisible = false;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        if (Skin.On)
+        {
+            GridSkin.Apply(grid);
+            return;
+        }
         grid.BackgroundColor = Color.White;
         grid.BorderStyle = BorderStyle.FixedSingle;
         grid.GridColor = Line;
@@ -100,6 +127,54 @@ internal static class UiKit
         // Statuses are plain text (no coloured cells): colour is kept for buttons and dashboard cards.
     }
 
+    /// <summary>
+    /// The version 3 tables show what staff decide with: only these columns, in this order, with these
+    /// headers and widths (fill weights). Every other bound column is hidden (its data stays on the row
+    /// for the screen's own use). Call after each bind: generated columns are re-created then.
+    /// </summary>
+    public static void Columns(DataGridView grid, params (string Property, string Header, float Weight)[] columns)
+    {
+        var shown = new HashSet<DataGridViewColumn>();
+        var index = 0;
+        foreach (var (property, header, weight) in columns)
+        {
+            var column = grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault(c => c.DataPropertyName == property || c.Name == property);
+            if (column is null) continue;
+            column.Visible = true;
+            column.HeaderText = header;
+            column.FillWeight = weight;
+            column.DisplayIndex = Math.Min(index++, grid.Columns.Count - 1);
+            shown.Add(column);
+        }
+        foreach (DataGridViewColumn column in grid.Columns)
+            if (!shown.Contains(column) && column.DataPropertyName.Length > 0) column.Visible = false;
+    }
+
+    /// <summary>
+    /// Dates written "MMM d, yyyy" in these columns, alone or inside a sentence ("Nov 30, 2026 (today)",
+    /// "Paolo Reyes, Nov 23, 2026"), read "Nov 30" when they fall in this year, so the narrow version 3
+    /// columns fit them; other years keep the year.
+    /// </summary>
+    public static void ShortDates(DataGridView grid, params string[] properties)
+    {
+        var names = new HashSet<string>(properties);
+        grid.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || !names.Contains(grid.Columns[e.ColumnIndex].DataPropertyName) || e.Value is not string { Length: > 0 } text) return;
+            var shorter = ShortDate(text);
+            if (shorter == text) return;
+            e.Value = shorter;
+            e.FormattingApplied = true;
+        };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex DateInText =
+        new(@"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>"Nov 30, 2026" → "Nov 30" in this year's dates, wherever they are in the text.</summary>
+    public static string ShortDate(string text) =>
+        DateInText.Replace(text, m => int.Parse(m.Groups[3].Value) == DateTime.Today.Year ? $"{m.Groups[1].Value} {m.Groups[2].Value}" : m.Value);
+
     public static T? SelectedRow<T>(DataGridView grid) where T : class => grid.CurrentRow?.DataBoundItem as T;
 
     public static T? RowAt<T>(DataGridView grid, int rowIndex) where T : class =>
@@ -118,9 +193,9 @@ internal static class UiKit
             {
                 Name = name,
                 HeaderText = header,
-                LinkColor = Brand,
-                ActiveLinkColor = BrandDark,
-                VisitedLinkColor = Brand,
+                LinkColor = Skin.On ? Look.Current.Eyebrow : Brand,
+                ActiveLinkColor = Skin.On ? Look.Current.Ink : BrandDark,
+                VisitedLinkColor = Skin.On ? Look.Current.Eyebrow : Brand,
                 TrackVisitedState = false,
                 LinkBehavior = LinkBehavior.HoverUnderline,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
@@ -137,6 +212,21 @@ internal static class UiKit
     /// <summary>Clickable count / status badge: plain grey chip (statuses are not colour-coded).</summary>
     public static Label Badge(string text, string toneKey, EventHandler? onClick = null)
     {
+        if (Skin.On)
+        {
+            var chip = new Label
+            {
+                AutoSize = true,
+                Text = text,
+                Padding = new Padding(10, 4, 10, 4),
+                Margin = new Padding(0, 3, 8, 3),
+                Font = SkinFonts.Records(8.25f, bold: true),
+                Cursor = onClick is null ? Cursors.Default : Cursors.Hand
+            };
+            Skin.SetRole(chip, Role.Chip);
+            if (onClick is not null) chip.Click += onClick;
+            return chip;
+        }
         var badge = new Label
         {
             AutoSize = true,

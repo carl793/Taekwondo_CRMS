@@ -17,245 +17,223 @@ partial class PaymentsTab
 
     private void InitializeComponent()
     {
-        pnlCard = new Panel();
+        tblLayout = new TableLayoutPanel();
+        pnlList = new Panel();
         grid = new DataGridView();
         pnlFooter = new Panel();
-        pnlToolbar = new Panel();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        txtSearch = new TextBox();
-        cboStatus = new ComboBox();
-        cboType = new ComboBox();
-        lblFrom = new Label();
-        dtpFrom = new DateTimePicker();
-        lblTo = new Label();
-        dtpTo = new DateTimePicker();
-        btnRecord = new Button();
         lblCount = new Label();
-        lblRule = new Label();
+        btnRefund = new Button();
+        btnVoid = new Button();
+        flpFilters = new FlowLayoutPanel();
+        txtSearch = new TextBox();
+        flpStatus = new FlowLayoutPanel();
+        cboType = new ComboBox();
+        btnDates = new Button();
+        pnlCounter = new Panel();
+        counter = new PaymentCounter();
+        tblLayout.SuspendLayout();
+        pnlList.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
-        pnlCard.SuspendLayout();
         pnlFooter.SuspendLayout();
-        pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
+        flpFilters.SuspendLayout();
+        pnlCounter.SuspendLayout();
         SuspendLayout();
-        // 
-        // pnlCard
-        // 
-        pnlCard.Controls.Add(grid);
-        pnlCard.Controls.Add(pnlFooter);
-        pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
-        pnlCard.Dock = DockStyle.Fill;
-        pnlCard.BackColor = Color.White;
-        pnlCard.BorderStyle = BorderStyle.FixedSingle;
-        pnlCard.Padding = new Padding(16, 12, 16, 6);
-        pnlCard.Location = new Point(0, 8);
-        pnlCard.Name = "pnlCard";
-        pnlCard.Size = new Size(1080, 552);
-        pnlCard.TabIndex = 0;
-        // 
+        //
+        // tblLayout
+        //
+        tblLayout.ColumnCount = 2;
+        tblLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60.78F));
+        tblLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 39.22F));
+        tblLayout.Controls.Add(pnlList, 0, 0);
+        tblLayout.Controls.Add(pnlCounter, 1, 0);
+        tblLayout.Dock = DockStyle.Fill;
+        tblLayout.Location = new Point(0, 8);
+        tblLayout.Name = "tblLayout";
+        tblLayout.RowCount = 1;
+        tblLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        tblLayout.Size = new Size(1080, 552);
+        tblLayout.TabIndex = 0;
+        //
+        // pnlList
+        //
+        pnlList.BackColor = Color.White;
+        pnlList.BorderStyle = BorderStyle.FixedSingle;
+        pnlList.Controls.Add(grid);
+        pnlList.Controls.Add(pnlFooter);
+        pnlList.Controls.Add(flpFilters);
+        pnlList.Dock = DockStyle.Fill;
+        pnlList.Location = new Point(0, 0);
+        pnlList.Margin = new Padding(0, 0, 9, 0);
+        pnlList.Name = "pnlList";
+        pnlList.Padding = new Padding(18, 14, 18, 6);
+        pnlList.Size = new Size(647, 552);
+        pnlList.TabIndex = 0;
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 120);
+        grid.Location = new Point(18, 62);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 300);
-        grid.TabIndex = 0;
-        grid.CellDoubleClick += grid_CellDoubleClick;
+        grid.Size = new Size(609, 434);
+        grid.TabIndex = 1;
+        grid.CellClick += grid_CellClick;
         grid.SelectionChanged += grid_SelectionChanged;
-        grid.CellContentClick += grid_CellContentClick;
-        // 
+        grid.KeyDown += grid_KeyDown;
+        //
         // pnlFooter
-        // 
+        //
         pnlFooter.Controls.Add(lblCount);
-        pnlFooter.Controls.Add(lblRule);
+        pnlFooter.Controls.Add(btnRefund);
+        pnlFooter.Controls.Add(btnVoid);
         pnlFooter.Dock = DockStyle.Bottom;
-        pnlFooter.Location = new Point(16, 500);
+        pnlFooter.Location = new Point(18, 496);
         pnlFooter.Name = "pnlFooter";
-        pnlFooter.Size = new Size(1046, 44);
-        pnlFooter.TabIndex = 1;
-        // 
-        // pnlToolbar
-        // 
-        pnlToolbar.Controls.Add(txtSearch);
-        pnlToolbar.Controls.Add(cboStatus);
-        pnlToolbar.Controls.Add(cboType);
-        pnlToolbar.Controls.Add(lblFrom);
-        pnlToolbar.Controls.Add(dtpFrom);
-        pnlToolbar.Controls.Add(lblTo);
-        pnlToolbar.Controls.Add(dtpTo);
-        pnlToolbar.Controls.Add(btnRecord);
-        pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 70);
-        pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 44);
-        pnlToolbar.TabIndex = 2;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 56);
-        pnlHeader.TabIndex = 3;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Charges && payments";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblSubtitle.Location = new Point(1, 28);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(1040, 24);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "Direct enrollment collects the first membership payment in the enrollment view. This is the collection point for renewals and all later charge types; no partial payments.";
-        // 
+        pnlFooter.Size = new Size(609, 48);
+        pnlFooter.TabIndex = 2;
+        //
+        // lblCount
+        //
+        lblCount.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        lblCount.AutoEllipsis = true;
+        lblCount.ForeColor = Color.FromArgb(98, 112, 120);
+        lblCount.Location = new Point(2, 9);
+        lblCount.Name = "lblCount";
+        lblCount.Size = new Size(345, 34);
+        lblCount.TabIndex = 0;
+        lblCount.TextAlign = ContentAlignment.MiddleLeft;
+        lblCount.UseMnemonic = false;
+        //
+        // btnRefund
+        //
+        btnRefund.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnRefund.Location = new Point(355, 9);
+        btnRefund.Name = "btnRefund";
+        btnRefund.Size = new Size(104, 34);
+        btnRefund.TabIndex = 1;
+        btnRefund.Text = "Refund";
+        btnRefund.Visible = false;
+        btnRefund.Click += btnRefund_Click;
+        //
+        // btnVoid
+        //
+        btnVoid.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnVoid.Location = new Point(469, 9);
+        btnVoid.Name = "btnVoid";
+        btnVoid.Size = new Size(140, 34);
+        btnVoid.TabIndex = 2;
+        btnVoid.Text = "Void charge";
+        btnVoid.Click += btnVoid_Click;
+        //
+        // flpFilters
+        //
+        flpFilters.AutoSize = true;
+        flpFilters.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpFilters.Controls.Add(txtSearch);
+        flpFilters.Controls.Add(btnDates);
+        flpFilters.Controls.Add(cboType);
+        flpFilters.Controls.Add(flpStatus);
+        flpFilters.Dock = DockStyle.Top;
+        flpFilters.Location = new Point(18, 14);
+        flpFilters.Name = "flpFilters";
+        flpFilters.Padding = new Padding(0, 0, 0, 8);
+        flpFilters.Size = new Size(609, 48);
+        flpFilters.TabIndex = 0;
+        //
         // txtSearch
-        // 
-        txtSearch.PlaceholderText = "Search athlete";
-        txtSearch.Location = new Point(0, 8);
+        //
+        txtSearch.Location = new Point(3, 9);
+        txtSearch.Margin = new Padding(3, 9, 12, 8);
         txtSearch.Name = "txtSearch";
-        txtSearch.Size = new Size(180, 23);
+        txtSearch.PlaceholderText = "Search athlete";
+        txtSearch.Size = new Size(186, 23);
         txtSearch.TabIndex = 0;
         txtSearch.TextChanged += FilterChanged;
-        // 
-        // cboStatus
-        // 
-        cboStatus.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboStatus.Location = new Point(190, 8);
-        cboStatus.Name = "cboStatus";
-        cboStatus.Size = new Size(140, 23);
-        cboStatus.TabIndex = 1;
-        cboStatus.SelectedIndexChanged += FilterChanged;
-        // 
+        //
+        // flpStatus
+        //
+        flpStatus.AutoSize = true;
+        flpStatus.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpStatus.Location = new Point(0, 40);
+        flpStatus.Margin = new Padding(0, 0, 0, 0);
+        flpStatus.Name = "flpStatus";
+        flpStatus.Padding = new Padding(5);
+        flpStatus.Size = new Size(10, 40);
+        flpStatus.TabIndex = 1;
+        flpStatus.WrapContents = false;
+        //
         // cboType
-        // 
+        //
         cboType.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboType.Location = new Point(340, 8);
+        cboType.Location = new Point(379, 9);
+        cboType.Margin = new Padding(3, 9, 12, 8);
         cboType.Name = "cboType";
-        cboType.Size = new Size(170, 23);
+        cboType.Size = new Size(150, 23);
         cboType.TabIndex = 2;
         cboType.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblFrom
-        // 
-        lblFrom.AutoSize = true;
-        lblFrom.ForeColor = Color.FromArgb(98, 112, 120);
-        lblFrom.Location = new Point(522, 11);
-        lblFrom.Name = "lblFrom";
-        lblFrom.TabIndex = 3;
-        lblFrom.Text = "From";
-        // 
-        // dtpFrom
-        // 
-        dtpFrom.Format = DateTimePickerFormat.Short;
-        dtpFrom.ShowCheckBox = true;
-        dtpFrom.Checked = false;
-        dtpFrom.Location = new Point(558, 8);
-        dtpFrom.Name = "dtpFrom";
-        dtpFrom.Size = new Size(126, 23);
-        dtpFrom.TabIndex = 4;
-        dtpFrom.ValueChanged += FilterChanged;
-        // 
-        // lblTo
-        // 
-        lblTo.AutoSize = true;
-        lblTo.ForeColor = Color.FromArgb(98, 112, 120);
-        lblTo.Location = new Point(692, 11);
-        lblTo.Name = "lblTo";
-        lblTo.TabIndex = 5;
-        lblTo.Text = "to";
-        // 
-        // dtpTo
-        // 
-        dtpTo.Format = DateTimePickerFormat.Short;
-        dtpTo.ShowCheckBox = true;
-        dtpTo.Checked = false;
-        dtpTo.Location = new Point(712, 8);
-        dtpTo.Name = "dtpTo";
-        dtpTo.Size = new Size(126, 23);
-        dtpTo.TabIndex = 6;
-        dtpTo.ValueChanged += FilterChanged;
-        // 
-        // btnRecord
-        // 
-        btnRecord.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnRecord.Location = new Point(896, 4);
-        btnRecord.Name = "btnRecord";
-        btnRecord.Size = new Size(150, 32);
-        btnRecord.TabIndex = 7;
-        btnRecord.Text = "Record payment";
-        btnRecord.Click += btnRecord_Click;
-        // 
-        // lblCount
-        // 
-        lblCount.AutoSize = true;
-        lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 12);
-        lblCount.Name = "lblCount";
-        lblCount.TabIndex = 0;
-        lblCount.Text = "";
-        // 
-        // lblRule
-        // 
-        lblRule.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        lblRule.ForeColor = Color.FromArgb(98, 112, 120);
-        lblRule.TextAlign = ContentAlignment.TopRight;
-        lblRule.Location = new Point(580, 12);
-        lblRule.Name = "lblRule";
-        lblRule.Size = new Size(466, 20);
-        lblRule.TabIndex = 1;
-        lblRule.Text = "Due / paid dates filter on payment date for paid charges, due date otherwise.";
-        // 
+        //
+        // btnDates
+        //
+        btnDates.Location = new Point(204, 9);
+        btnDates.Margin = new Padding(3, 9, 12, 8);
+        btnDates.Name = "btnDates";
+        btnDates.Size = new Size(160, 23);
+        btnDates.TabIndex = 3;
+        btnDates.Text = "Any date";
+        btnDates.TextAlign = ContentAlignment.MiddleLeft;
+        //
+        // pnlCounter
+        //
+        pnlCounter.BackColor = Color.White;
+        pnlCounter.BorderStyle = BorderStyle.FixedSingle;
+        pnlCounter.Controls.Add(counter);
+        pnlCounter.Dock = DockStyle.Fill;
+        pnlCounter.Location = new Point(665, 0);
+        pnlCounter.Margin = new Padding(9, 0, 0, 0);
+        pnlCounter.Name = "pnlCounter";
+        pnlCounter.Padding = new Padding(18, 12, 18, 8);
+        pnlCounter.Size = new Size(415, 552);
+        pnlCounter.TabIndex = 1;
+        //
+        // counter
+        //
+        counter.Dock = DockStyle.Fill;
+        counter.Location = new Point(18, 12);
+        counter.Name = "counter";
+        counter.Size = new Size(377, 530);
+        counter.TabIndex = 0;
+        //
         // PaymentsTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
-        Controls.Add(pnlCard);
+        Controls.Add(tblLayout);
         Name = "PaymentsTab";
+        Size = new Size(1080, 560);
+        tblLayout.ResumeLayout(false);
+        pnlList.ResumeLayout(false);
+        pnlList.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)grid).EndInit();
-        pnlCard.ResumeLayout(false);
-        pnlCard.PerformLayout();
         pnlFooter.ResumeLayout(false);
-        pnlFooter.PerformLayout();
-        pnlToolbar.ResumeLayout(false);
-        pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
+        flpFilters.ResumeLayout(false);
+        flpFilters.PerformLayout();
+        pnlCounter.ResumeLayout(false);
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
 
-    private Panel pnlCard;
+    private TableLayoutPanel tblLayout;
+    private Panel pnlList;
     private DataGridView grid;
     private Panel pnlFooter;
-    private Panel pnlToolbar;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
-    private TextBox txtSearch;
-    private ComboBox cboStatus;
-    private ComboBox cboType;
-    private Label lblFrom;
-    private DateTimePicker dtpFrom;
-    private Label lblTo;
-    private DateTimePicker dtpTo;
-    private Button btnRecord;
     private Label lblCount;
-    private Label lblRule;
+    private Button btnRefund;
+    private Button btnVoid;
+    private FlowLayoutPanel flpFilters;
+    private TextBox txtSearch;
+    private FlowLayoutPanel flpStatus;
+    private ComboBox cboType;
+    private Button btnDates;
+    private Panel pnlCounter;
+    private PaymentCounter counter;
 }

@@ -3,6 +3,7 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Licensing;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Business;
 
@@ -10,7 +11,8 @@ namespace NTA_CRMS.Views.Business;
 /// Business Management → Catalog (Admin, Main branch only): the club-wide lists, one at a time
 /// (picked on the left). Entries are added and edited; plans, promos, fees and inquiry reasons are
 /// switched off instead of deleted; belts and categories are edited only. Other branches receive
-/// the catalog when they sync.
+/// the catalog when they sync. Version 3: the lists are a carved section menu (the open one carved in
+/// sage, like the sidebar), and each list's explanation is in the "How this page works" card.
 /// </summary>
 public partial class CatalogTab : DataTabBase
 {
@@ -24,12 +26,21 @@ public partial class CatalogTab : DataTabBase
         _canWrite = services.Session.CanWrite(Features.Catalog);
         InitializeComponent();
         UiKit.StyleGrid(grid);
-        UiKit.Primary(btnAdd, btnEdit);
-        UiKit.Secondary(btnToggle);
+        UiKit.Primary(btnAdd);
+        UiKit.Secondary(btnEdit, btnToggle);
         lblKind.ForeColor = UiKit.Ink;
-        lstKinds.BackColor = Color.White;
+        lstKinds.BackColor = UiKit.Paper;
+        if (Skin.On) Skin.SetRole(lblKinds, Role.Eyebrow);
         foreach (var kind in services.Catalog.Kinds) lstKinds.Items.Add(new ListOption(kind, CatalogKinds.Label(kind)));
     }
+
+    public override string HelpText =>
+        "The club-wide lists, one at a time: pick one on the left. Entries are added and edited; plans, promos, fees and inquiry reasons " +
+        "are switched off instead of deleted (records that use them keep them), and belts and categories are edited only. Other branches " +
+        "receive the catalog when they sync.";
+
+    /// <summary>What the open list is for.</summary>
+    public override string? HelpNote => Hint(_kind) is { Length: > 0 } hint ? hint : null;
 
     protected override void InitializeFilters() => lstKinds.SelectedIndex = 0;
 
@@ -38,7 +49,7 @@ public partial class CatalogTab : DataTabBase
         if (lstKinds.SelectedItem is not ListOption { Value: string kind }) return;
         _kind = kind;
         lblKind.Text = CatalogKinds.Label(kind);
-        lblKindHint.Text = Hint(kind);
+        OnHelpChanged();
         btnAdd.Visible = CatalogKinds.CanAdd(kind);
         btnToggle.Visible = CatalogKinds.CanDeactivate(kind);
         btnAdd.Text = "Add " + Singular(kind);
@@ -64,7 +75,7 @@ public partial class CatalogTab : DataTabBase
         });
     }
 
-    private void grid_CurrentCellChanged(object? sender, EventArgs e) => UpdateButtons();
+    private void grid_CurrentCellChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
 
     private void UpdateButtons()
     {
@@ -103,12 +114,34 @@ public partial class CatalogTab : DataTabBase
         if (UiKit.Check(FindForm(), _services.Catalog.SetActive(_kind, row.Id, on), CatalogKinds.Label(_kind))) RefreshData();
     }
 
-    /// <summary>The list on the left: the selected entry highlighted like the sidebar.</summary>
+    /// <summary>The list on the left: the open list carved in sage, like the sidebar's open module.</summary>
     private void lstKinds_DrawItem(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0) return;
         var selected = (e.State & DrawItemState.Selected) != 0;
-        using var back = new SolidBrush(selected ? UiKit.BrandPale : Color.White);
+        if (Skin.On)
+        {
+            var s = Skin.Scale(lstKinds);
+            var look = Look.Current;
+            using (var well = new SolidBrush(lstKinds.BackColor)) e.Graphics.FillRectangle(well, e.Bounds);
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var item = Rectangle.Inflate(e.Bounds, -Skin.Px(lstKinds, 2), -Skin.Px(lstKinds, 3));
+            if (selected) Painters.Selection(e.Graphics, item, 12 * s, s);
+            e.Graphics.SmoothingMode = smoothing;
+            var label = lstKinds.Items[e.Index].ToString() ?? "";
+            var text = new Rectangle(item.X + Skin.Px(lstKinds, 12), item.Y, item.Width - Skin.Px(lstKinds, 14), item.Height);
+            const TextFormatFlags line = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            if (selected && look.Emboss)
+            {
+                var shifted = text;
+                shifted.Offset(1, 1);
+                TextRenderer.DrawText(e.Graphics, label, SkinFonts.Ui(9f, UiWeight.ExtraBold), shifted, look.EmbossInk, line);
+            }
+            TextRenderer.DrawText(e.Graphics, label, SkinFonts.Ui(9f, selected ? UiWeight.ExtraBold : UiWeight.SemiBold), text, selected ? look.Ink : look.Ink2, line);
+            return;
+        }
+        using var back = new SolidBrush(selected ? UiKit.BrandPale : UiKit.Paper);
         e.Graphics.FillRectangle(back, e.Bounds);
         var font = selected ? new Font(lstKinds.Font, FontStyle.Bold) : lstKinds.Font;
         TextRenderer.DrawText(e.Graphics, lstKinds.Items[e.Index].ToString(), font,

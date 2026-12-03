@@ -22,15 +22,28 @@ public sealed class DashboardSummary
     public DashboardCard? NextEvent { get; init; }
     /// <summary>The feature the Next event card opens (promotion tests or tournaments).</summary>
     public string NextEventFeature { get; init; } = "";
+    /// <summary>Trial classes booked for the next 7 days (shown when a plan or role has no event cards).</summary>
+    public DashboardCard? TrialsThisWeek { get; init; }
+    /// <summary>System-drafted emails waiting for a person to review them.</summary>
+    public DashboardCard? EmailsToReview { get; init; }
+    /// <summary>The "Needs attention" list: only lines whose count is above zero.</summary>
+    public List<AttentionItem> Attention { get; init; } = new();
     public List<RecentCheckInItem> RecentCheckIns { get; init; } = new();
 }
 
-/// <param name="Attention">True when the note describes something that needs action (shown in amber).</param>
+/// <param name="Attention">True when the note describes something that needs action (shown in clay).</param>
 /// <param name="Display">Shown instead of <paramref name="Value"/> when set (e.g. a peso amount).</param>
 public sealed record DashboardCard(int Value, string Note, bool Attention, string? Display = null);
 
+/// <summary>One line of the dashboard's "Needs attention" list: a count, what it counts, and the module that deals with it.</summary>
+/// <param name="Kind">Stable key: Complaints, Emails, Stock or Overrides.</param>
+/// <param name="Urgent">Shown with the clay tint (complaints waiting for an Admin).</param>
+public sealed record AttentionItem(string Kind, int Count, string Text, string Feature, bool Urgent);
+
 public sealed class RecentCheckInItem
 {
+    /// <summary>When it happened (UTC), for screens that show it more briefly than <see cref="Time"/>.</summary>
+    [Browsable(false)] public DateTime CheckedInUtc { get; init; }
     public string Athlete { get; init; } = "";
     public string Time { get; init; } = "";
     public string Status { get; init; } = "";
@@ -61,6 +74,8 @@ public sealed class AthleteRecordItem
     /// <summary>The expiry date: the first day the membership no longer covers.</summary>
     [DisplayName("Expires")] public string ValidUntil { get; init; } = "";
     [DisplayName("Last Check-in")] public string LastCheckIn { get; init; } = "";
+    /// <summary>Age and weight category in one line: "Teens · Fin" (either part alone when the other is not set).</summary>
+    public string Category { get; init; } = "";
 }
 
 /// <summary>An athlete's complete record, as shown in the profile window.</summary>

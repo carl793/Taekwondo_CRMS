@@ -1,5 +1,6 @@
 using NTA.APPLICATION.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -12,6 +13,7 @@ public partial class ChoiceReasonForm : Form
     {
         _reasonRequired = reasonRequired;
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblPrompt.Text = prompt;
         lblChoice.Text = choiceLabel;

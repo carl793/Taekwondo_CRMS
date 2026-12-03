@@ -7,14 +7,13 @@ using NTA_CRMS.UI;
 namespace NTA_CRMS.Views.Payments;
 
 /// <summary>
-/// "Feedback & complaints" (mock + spec 4.3). Columns: Type · About · Status · Filed By · Date ·
-/// Recorded By · Action. Admin sees "Resolve" (and "Under review" while Pending); everyone else
-/// sees "Read-only" — the service enforces Admin regardless.
+/// "Feedback & complaints" (version 3 design; spec 4.3–4.5). Columns: Date · Type · About · Filed by ·
+/// Status; the selected entry is shown in full under the table (with who recorded it). Under review,
+/// Resolve and Dismiss act on the selected entry and are shown to Admins only; the service enforces
+/// Admin regardless.
 /// </summary>
 public partial class FeedbackTab : DataTabBase
 {
-    private const string ResolveColumn = "colResolve";
-    private const string ReviewColumn = "colReview";
     private readonly AppServices _services;
 
     internal FeedbackTab(AppServices services)
@@ -23,12 +22,23 @@ public partial class FeedbackTab : DataTabBase
         InitializeComponent();
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnLog);
-        lblTitle.ForeColor = UiKit.Ink;
-        grid.CellFormatting += grid_CellFormatting;
-        lblAdminNote.Text = services.Session.IsAdmin
-            ? "Resolving or dismissing requires resolution notes."
-            : "Status is read-only for your role — only an Admin can review, resolve or dismiss.";
+        UiKit.Secondary(btnReview, btnResolve, btnDismiss);
+        btnReview.Visible = btnResolve.Visible = btnDismiss.Visible = services.Session.IsAdmin;
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            (nameof(FeedbackListItem.Date), "Date", 90),
+            (nameof(FeedbackListItem.Type), "Type", 90),
+            (nameof(FeedbackListItem.About), "About", 150),
+            (nameof(FeedbackListItem.FiledBy), "Filed by", 150),
+            (nameof(FeedbackListItem.Status), "Status", 100));
     }
+
+    public override string HelpText =>
+        "Every compliment, suggestion and complaint, kept apart from payments. The athlete (optional) is who filed it; " +
+        "About is the staff member or manager it concerns (Admins are never in that list).\r\n" +
+        "Only an Admin moves an entry to Under review, resolves it or dismisses it, always with notes. Other roles log entries " +
+        "and follow their status.";
+
+    public override string HelpNote => "Select an entry to read it in full under the table, with its review and resolution notes.";
 
     protected override void InitializeFilters()
     {
@@ -43,63 +53,55 @@ public partial class FeedbackTab : DataTabBase
             Type = UiKit.SelectedCode(cboType),
             Status = UiKit.SelectedCode(cboStatus)
         };
+        var keep = UiKit.SelectedRow<FeedbackListItem>(grid)?.FeedbackId;
         LoadAsync(() => _services.Feedback.List(filter), rows =>
         {
             grid.DataSource = rows;
-            UiKit.ActionColumn(grid, ResolveColumn, "Action", 80);
-            if (_services.Session.IsAdmin) UiKit.ActionColumn(grid, ReviewColumn, "", 100);
+            if (keep is { } id && grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => (r.DataBoundItem as FeedbackListItem)?.FeedbackId == id) is { } again)
+                grid.CurrentCell = again.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.Visible) ?? grid.CurrentCell;
             lblCount.Text = $"Showing {rows.Count} entr{(rows.Count == 1 ? "y" : "ies")} · {rows.Count(r => r.IsOpen)} open";
             ShowDetails();
         });
     }
 
-    private void grid_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
-    {
-        if (UiKit.RowAt<FeedbackListItem>(grid, e.RowIndex) is not { } row) return;
-        var column = grid.Columns[e.ColumnIndex].Name;
-        if (column == ResolveColumn)
-        {
-            var canResolve = _services.Session.IsAdmin && row.IsOpen;
-            e.Value = canResolve ? "Resolve" : "Read-only";
-            if (!canResolve && e.CellStyle is not null) e.CellStyle.ForeColor = UiKit.Muted;
-        }
-        else if (column == ReviewColumn)
-        {
-            e.Value = row.Status == Labels.FeedbackStatus(FeedbackStatuses.Pending) ? "Under review" : "";
-        }
-    }
+    private void grid_SelectionChanged(object? sender, EventArgs e) => AfterGrid(ShowDetails);   // after the table's own change
 
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
-    {
-        if (UiKit.RowAt<FeedbackListItem>(grid, e.RowIndex) is not { } row || !_services.Session.IsAdmin) return;
-        var column = grid.Columns[e.ColumnIndex].Name;
-        if (column == ResolveColumn && row.IsOpen)
-        {
-            if (ResolveFeedbackForm.Open(FindForm()!, _services, row)) RefreshData();
-        }
-        else if (column == ReviewColumn && row.Status == Labels.FeedbackStatus(FeedbackStatuses.Pending))
-        {
-            var notes = ReasonPromptForm.Ask(FindForm()!, "Start review", $"What is being reviewed? * (who you will talk to, what you are checking). Kept with the entry.", "Under review");
-            if (notes is not null && UiKit.Check(FindForm(), _services.Feedback.MarkUnderReview(row.FeedbackId, notes), "Feedback")) RefreshData();
-        }
-    }
+    private FeedbackListItem? Row => UiKit.SelectedRow<FeedbackListItem>(grid);
 
-    private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e) { }
+    private bool IsPending(FeedbackListItem row) => row.Status == Labels.FeedbackStatus(FeedbackStatuses.Pending);
 
-    private void grid_SelectionChanged(object? sender, EventArgs e) => ShowDetails();
-
-    /// <summary>The full description (and resolution) of the selected entry, under the table.</summary>
+    /// <summary>The full description (and review and resolution) of the selected entry, under the table; the buttons follow it.</summary>
     private void ShowDetails()
     {
-        var row = UiKit.SelectedRow<FeedbackListItem>(grid);
+        var row = Row;
         txtDetails.Text = row is null
             ? "Select an entry to read its description."
             : $"{row.Type} about {row.About} — filed by {row.FiledBy} on {row.Date} (recorded by {row.RecordedBy})\r\n\r\n{row.Description}" +
               (row.ReviewSummary.Length > 0 ? $"\r\n\r\n{row.ReviewSummary}" : "") +
               (row.ResolutionSummary.Length > 0 ? $"\r\n\r\n{row.ResolutionSummary}" : "");
+        btnReview.Enabled = row is not null && IsPending(row);
+        btnResolve.Enabled = btnDismiss.Enabled = row is { IsOpen: true };
     }
 
-    private void btnLog_Click(object sender, EventArgs e)
+    private void btnReview_Click(object? sender, EventArgs e)
+    {
+        if (!_services.Session.IsAdmin || Row is not { } row || !IsPending(row)) return;
+        var notes = ReasonPromptForm.Ask(FindForm()!, "Start review", $"What is being reviewed? * (who you will talk to, what you are checking). Kept with the entry.", "Under review");
+        if (notes is not null && UiKit.Check(FindForm(), _services.Feedback.MarkUnderReview(row.FeedbackId, notes), "Feedback")) RefreshData();
+    }
+
+    private void btnResolve_Click(object? sender, EventArgs e) => Settle(dismiss: false);
+
+    private void btnDismiss_Click(object? sender, EventArgs e) => Settle(dismiss: true);
+
+    /// <summary>Resolve or Dismiss: the same dialog (required notes), opened on the chosen outcome.</summary>
+    private void Settle(bool dismiss)
+    {
+        if (!_services.Session.IsAdmin || Row is not { IsOpen: true } row) return;
+        if (ResolveFeedbackForm.Open(FindForm()!, _services, row, dismiss)) RefreshData();
+    }
+
+    private void btnLog_Click(object? sender, EventArgs e)
     {
         if (LogFeedbackForm.Open(FindForm()!, _services)) RefreshData();
     }

@@ -3,38 +3,60 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Athletes;
 
 /// <summary>
-/// Attendance (mock + spec 3.3): Table = check-in history; Cards = pick a student to open the
-/// same check-in view. Admin-only "Override" appears per denied row (status stays Denied).
+/// Attendance (spec 3.3): Table = check-in history; Cards = pick a student to open the same check-in view.
+/// Version 3: Table / Cards as pills; columns Athlete · Time · Result · Note (the denial reason and the
+/// override's state) · Recorded by; Check in is the main button. Admins review a requested override with
+/// Review override (the entry itself stays Denied).
 /// </summary>
 public partial class AttendanceTab : DataTabBase
 {
-    private const string OverrideColumn = "colOverride";
     private readonly AppServices _services;
     private bool _cardsView;
+    private DateRange? _dates;
 
     internal AttendanceTab(AppServices services)
     {
         _services = services;
         InitializeComponent();
+        flpCards.Resize += (_, _) => AthleteCards.Fit(flpCards);   // each row fills the width
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnCheckIn);
-        lblTitle.ForeColor = UiKit.Ink;
-        flpCards.BackColor = Color.White;
-        grid.CellFormatting += grid_CellFormatting;
-        lblOverrideNote.Text = "A denied entry stays Denied. Staff can request an override; an Admin approves or rejects it in Business Management → Operations.";
+        UiKit.Secondary(btnOverride);
+        btnOverride.Visible = services.Session.IsAdmin;
+        flpCards.BackColor = UiKit.Paper;
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            ("AthleteName", "Athlete", 24), ("CheckInDateTime", "Time", 19), ("Status", "Result", 15), ("Note", "Note", 27), ("RecordedBy", "Recorded by", 15));
+        grid.CellToolTipTextNeeded += (_, e) =>
+        {
+            // Who asked for the override, who decided, and why.
+            if (e.RowIndex >= 0 && UiKit.RowAt<AttendanceListItem>(grid, e.RowIndex) is { Override.Length: > 0 } row) e.ToolTipText = row.Override;
+        };
+        Pills.Set(flpView, [("table", "Table"), ("cards", "Cards")], "table", view =>
+        {
+            ShowView(cards: Equals(view, "cards"));
+            RefreshData();
+        });
         ShowView(cards: false);
     }
+
+    public override string HelpText =>
+        "Table shows the check-in history (the last 7 days at first: choose Any date in the date filter to see everything). Cards lists the athletes: " +
+        "click a card to check that athlete in.\r\n" +
+        "The system decides Allowed or Denied from the membership and any overdue charges, once a day per athlete. A denied entry stays " +
+        "recorded as Denied. Staff can ask for an override; an Admin approves or rejects it (Review override, or Business Management → " +
+        "Operations), always with a reason. Point at a note to see who asked and why.";
 
     protected override void InitializeFilters()
     {
         BindStatusFilter();
-        // Default to the last 7 days; untick "From" to see everything.
-        dtpFrom.Value = DateTime.Today.AddDays(-6);
-        dtpFrom.Checked = true;
+        // Default to the last 7 days (open-ended, so today's check-ins always show); "Any date" shows everything.
+        _dates = DateRange.Attach(btnDates, RefreshData, DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
     }
 
     public override void RefreshData()
@@ -51,36 +73,30 @@ public partial class AttendanceTab : DataTabBase
         {
             Search = txtSearch.Text,
             Status = UiKit.SelectedCode(cboStatus),
-            From = UiKit.CheckedDate(dtpFrom),
-            To = UiKit.CheckedDate(dtpTo)
+            From = _dates?.From,
+            To = _dates?.To
         };
         LoadAsync(() => _services.Attendance.List(filter), rows =>
         {
             grid.DataSource = rows;
-            if (_services.Session.IsAdmin) UiKit.ActionColumn(grid, OverrideColumn, "Action", 80);
             var byOverride = rows.Count(r => r.Status == AttendanceDisplayStatuses.AllowedByOverride);
             var pending = rows.Count(r => r.Status == AttendanceDisplayStatuses.OverridePending);
             lblCount.Text = $"Showing {rows.Count} check-in record(s) · {rows.Count(r => r.Status == AttendanceDisplayStatuses.Denied)} denied" +
                             (byOverride > 0 ? $" · {byOverride} let in by override" : "") + (pending > 0 ? $" · {pending} override(s) pending" : "");
+            UpdateButtons();
         });
     }
 
-    private void grid_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
-    {
-        if (grid.Columns[e.ColumnIndex].Name != OverrideColumn || UiKit.RowAt<AttendanceListItem>(grid, e.RowIndex) is not { } row) return;
-        e.Value = row.OverrideRequested ? "Review" : "";
-    }
+    private void UpdateButtons() =>
+        btnOverride.Enabled = !_cardsView && UiKit.SelectedRow<AttendanceListItem>(grid) is { OverrideRequested: true };
 
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
+    private void grid_SelectionChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
+
+    private void btnOverride_Click(object? sender, EventArgs e)
     {
-        if (grid.Columns[e.ColumnIndex].Name == OverrideColumn && UiKit.RowAt<AttendanceListItem>(grid, e.RowIndex) is { OverrideRequested: true } row
-            && OverrideReviewForm.Open(FindForm()!, _services, row))
+        if (UiKit.SelectedRow<AttendanceListItem>(grid) is { OverrideRequested: true } row && OverrideReviewForm.Open(FindForm()!, _services, row))
             RefreshData();
     }
-
-    private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e) { }
-
-    private void grid_SelectionChanged(object? sender, EventArgs e) { }
 
     // ---- Cards view --------------------------------------------------------------------------
 
@@ -94,45 +110,24 @@ public partial class AttendanceTab : DataTabBase
             foreach (Control c in flpCards.Controls.Cast<Control>().ToList()) c.Dispose();
             flpCards.Controls.Clear();
             foreach (var a in athletes) flpCards.Controls.Add(BuildCard(a));
+            AthleteCards.Fit(flpCards);
             flpCards.ResumeLayout();
-            lblCount.Text = $"Showing {athletes.Count} student card(s) — click a card to check that student in";
+            lblCount.Text = $"Showing {athletes.Count} athlete card(s): click a card to check that athlete in";
         });
     }
 
     private Control BuildCard(AthleteListItem a)
     {
-        var card = new Panel
+        var validity = a.MembershipStatus switch
         {
-            Size = new Size(248, 96),
-            Margin = new Padding(0, 0, 12, 12),
-            BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-            Cursor = Cursors.Hand
+            MembershipStatuses.Active => $"Expires {a.MembershipExpiry}",
+            MembershipStatuses.Suspended => "Membership suspended",
+            _ => "Membership expired"
         };
-        var name = new Label { Text = a.Name, Font = new Font("Segoe UI", 10F, FontStyle.Bold), ForeColor = UiKit.Ink, Location = new Point(10, 8), Size = new Size(226, 20) };
-        var belt = new Label { Text = a.BeltRank, ForeColor = UiKit.Muted, Location = new Point(10, 28), AutoSize = true };
-        var badge = UiKit.Badge(a.MembershipStatus, a.MembershipStatus);
-        badge.Location = new Point(10, 50);
-        var validity = new Label
-        {
-            Text = a.MembershipStatus switch
-            {
-                MembershipStatuses.Active => $"Expires {a.MembershipExpiry}",
-                MembershipStatuses.Suspended => "Membership suspended",
-                _ => "Membership expired"
-            },
-            ForeColor = UiKit.Muted, Location = new Point(96, 52), AutoSize = true
-        };
-        var age = new Label { Text = a.AgeCategory, ForeColor = UiKit.Muted, Location = new Point(10, 74), AutoSize = true };
-        card.Controls.AddRange([name, belt, badge, validity, age]);
-
-        void Open(object? s, EventArgs e)
+        return AthleteCards.Build(a.Name, a.BeltRank, a.MembershipStatus, [validity, a.AgeCategory], UiKit.Paper, (_, _) =>
         {
             if (CheckInForm.Open(FindForm()!, _services, a.AthleteId)) RefreshData();
-        }
-        card.Click += Open;
-        foreach (Control child in card.Controls) { child.Click += Open; child.Cursor = Cursors.Hand; }
-        return card;
+        });
     }
 
     // ---- Toolbar ------------------------------------------------------------------------------
@@ -143,12 +138,9 @@ public partial class AttendanceTab : DataTabBase
         grid.Visible = !cards;
         flpCards.Visible = cards;
         // Table = check-in records (status + dates); cards = athletes (membership status).
-        lblFrom.Visible = dtpFrom.Visible = lblTo.Visible = dtpTo.Visible = !cards;
-        lblOverrideNote.Visible = !cards;
+        btnDates.Visible = !cards;
         BindStatusFilter();
-        if (cards) { UiKit.Primary(btnCards); UiKit.Secondary(btnTable); }
-        else { UiKit.Primary(btnTable); UiKit.Secondary(btnCards); }
-        UiKit.Primary(btnCheckIn);
+        UpdateButtons();
     }
 
     private void BindStatusFilter()
@@ -168,9 +160,12 @@ public partial class AttendanceTab : DataTabBase
         }
     }
 
-    private void btnTable_Click(object sender, EventArgs e) { ShowView(cards: false); RefreshData(); }
-
-    private void btnCards_Click(object sender, EventArgs e) { ShowView(cards: true); RefreshData(); }
+    /// <summary>The dashboard's quick action opens the same dialog as btnCheckIn.</summary>
+    public override bool StartMainAction()
+    {
+        btnCheckIn_Click(btnCheckIn, EventArgs.Empty);
+        return true;
+    }
 
     private void btnCheckIn_Click(object sender, EventArgs e)
     {

@@ -1,4 +1,5 @@
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -8,6 +9,7 @@ public partial class ReasonPromptForm : Form
     public ReasonPromptForm(string title, string prompt, string confirmText, bool danger = false)
     {
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblPrompt.Text = prompt;
         btnOk.Text = confirmText;

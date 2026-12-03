@@ -3,17 +3,19 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Development;
 
 /// <summary>
-/// Development &amp; Retention → Athlete Records. Table or cards; either opens the athlete's full
-/// profile (personal details, membership, attendance, payments, and — when the plan tracks
-/// development — promotion and tournament history). Editing stays in the profile (Manager+).
+/// Development &amp; Retention → Athlete Records (version 3 design). Columns: Athlete · Belt ·
+/// Specialization · Category ("Teens · Fin") · Membership · Expires · Last check-in. Table or cards;
+/// Open profile (or a double-click, or a click on a card) opens the athlete's full profile (personal
+/// details, membership, attendance, payments, and — when the plan tracks development — promotion and
+/// tournament history). Editing stays in the profile (Manager+).
 /// </summary>
 public partial class AthleteRecordsTab : DataTabBase
 {
-    private const string OpenColumn = "colOpen";
     private readonly AppServices _services;
     private bool _cardsView;
 
@@ -21,13 +23,33 @@ public partial class AthleteRecordsTab : DataTabBase
     {
         _services = services;
         InitializeComponent();
+        flpCards.Resize += (_, _) => AthleteCards.Fit(flpCards);   // each row fills the width
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnOpen);
-        lblTitle.ForeColor = UiKit.Ink;
-        flpCards.BackColor = Color.White;
-        grid.CellFormatting += grid_CellFormatting;
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
+        else flpCards.BackColor = Color.White;
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            (nameof(AthleteRecordItem.Athlete), "Athlete", 22),
+            (nameof(AthleteRecordItem.BeltRank), "Belt", 11),
+            (nameof(AthleteRecordItem.Specialization), "Specialization", 14),
+            (nameof(AthleteRecordItem.Category), "Category", 17),
+            (nameof(AthleteRecordItem.MembershipStatus), "Membership", 13),
+            (nameof(AthleteRecordItem.ValidUntil), "Expires", 12),
+            (nameof(AthleteRecordItem.LastCheckIn), "Last check-in", 13));
+        Pills.Set(flpView, [("table", "Table"), ("cards", "Cards")], "table", view =>
+        {
+            ShowView(cards: Equals(view, "cards"));
+            RefreshData();
+        });
         ShowView(cards: false);
     }
+
+    public override string HelpText =>
+        "Every athlete's record: personal details, membership, attendance and payments, and (when the plan includes development) " +
+        "promotion tests and tournaments. Open profile, a double-click, or a click on a card opens it; Managers and Admins edit from there.";
+
+    public override string HelpNote =>
+        "Category is the age category and the weight category, kept up to date from the birthdate and the weight. Last check-in counts let-in visits only.";
 
     protected override void InitializeFilters()
     {
@@ -49,30 +71,22 @@ public partial class AthleteRecordsTab : DataTabBase
         LoadAsync(() => _services.AthleteRecords.List(filter), rows =>
         {
             if (_cardsView) RenderCards(rows);
-            else
-            {
-                grid.DataSource = rows;
-                UiKit.ActionColumn(grid, OpenColumn, "Profile", 80);
-            }
+            else grid.DataSource = rows;
             var active = rows.Count(r => r.MembershipStatus == MembershipStatuses.Active);
-            lblCount.Text = $"Showing {rows.Count} athlete(s) · {active} with an active membership";
+            lblCount.Text = $"Showing {rows.Count} athlete(s) · {active} with an active membership" + (_cardsView ? " · click a card to open the profile" : "");
         });
-    }
-
-    private void grid_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
-    {
-        if (grid.Columns[e.ColumnIndex].Name == OpenColumn && e.RowIndex >= 0) e.Value = "Open";
-    }
-
-    private void grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
-    {
-        if (grid.Columns[e.ColumnIndex].Name == OpenColumn && UiKit.RowAt<AthleteRecordItem>(grid, e.RowIndex) is { } row)
-            OpenProfile(row.AthleteId);
     }
 
     private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {
         if (UiKit.RowAt<AthleteRecordItem>(grid, e.RowIndex) is { } row) OpenProfile(row.AthleteId);
+    }
+
+    private void grid_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode != Keys.Enter || UiKit.SelectedRow<AthleteRecordItem>(grid) is not { } row) return;
+        e.Handled = true;
+        OpenProfile(row.AthleteId);
     }
 
     private void btnOpen_Click(object? sender, EventArgs e)
@@ -94,55 +108,21 @@ public partial class AthleteRecordsTab : DataTabBase
         foreach (Control c in flpCards.Controls.Cast<Control>().ToList()) c.Dispose();
         flpCards.Controls.Clear();
         foreach (var r in rows) flpCards.Controls.Add(BuildCard(r));
+        AthleteCards.Fit(flpCards);
         flpCards.ResumeLayout();
     }
 
     private Control BuildCard(AthleteRecordItem a)
     {
-        var card = new Panel
+        var validity = a.MembershipStatus switch
         {
-            Size = new Size(248, 124),
-            Margin = new Padding(0, 0, 12, 12),
-            BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-            Cursor = Cursors.Hand
+            MembershipStatuses.Active => $"Expires {a.ValidUntil}",
+            MembershipStatuses.Suspended => "Membership suspended",
+            _ => "Membership expired"
         };
-        var initials = new Label
-        {
-            Text = Initials(a.Athlete),
-            Size = new Size(36, 36),
-            Location = new Point(10, 10),
-            TextAlign = ContentAlignment.MiddleCenter,
-            BackColor = UiKit.Canvas,
-            ForeColor = UiKit.Ink,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
-        };
-        var name = new Label { Text = a.Athlete, Font = new Font("Segoe UI", 10F, FontStyle.Bold), ForeColor = UiKit.Ink, Location = new Point(54, 10), Size = new Size(184, 20), AutoEllipsis = true };
-        var belt = new Label { Text = a.BeltRank, ForeColor = UiKit.Muted, Location = new Point(54, 30), AutoSize = true };
-        var badge = UiKit.Badge(a.MembershipStatus, a.MembershipStatus);
-        badge.Location = new Point(10, 56);
-        var validity = new Label
-        {
-            Text = a.MembershipStatus switch
-            {
-                MembershipStatuses.Active => $"Expires {a.ValidUntil}",
-                MembershipStatuses.Suspended => "Membership suspended",
-                _ => "Membership expired"
-            },
-            ForeColor = UiKit.Muted, Location = new Point(96, 58), AutoSize = true
-        };
-        var category = new Label { Text = $"{a.AgeCategory} · {a.WeightCategory} · {a.Specialization}", ForeColor = UiKit.Muted, Location = new Point(10, 82), Size = new Size(228, 18), AutoEllipsis = true };
-        var last = new Label { Text = $"Last check-in: {a.LastCheckIn}", ForeColor = UiKit.Muted, Location = new Point(10, 100), AutoSize = true };
-        card.Controls.AddRange([initials, name, belt, badge, validity, category, last]);
-
-        void Open(object? s, EventArgs e) => OpenProfile(a.AthleteId);
-        card.Click += Open;
-        foreach (Control child in card.Controls) { child.Click += Open; child.Cursor = Cursors.Hand; }
-        return card;
+        return AthleteCards.Build(a.Athlete, a.BeltRank, a.MembershipStatus,
+            [validity, $"{a.Category} · {a.Specialization}", $"Last check-in: {a.LastCheckIn}"], Color.White, (_, _) => OpenProfile(a.AthleteId));
     }
-
-    private static string Initials(string name) =>
-        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
 
     // ---- Toolbar ------------------------------------------------------------------------
 
@@ -152,11 +132,5 @@ public partial class AthleteRecordsTab : DataTabBase
         grid.Visible = !cards;
         flpCards.Visible = cards;
         btnOpen.Visible = !cards;   // a card opens its profile when clicked
-        if (cards) { UiKit.Primary(btnCards); UiKit.Secondary(btnTable); }
-        else { UiKit.Primary(btnTable); UiKit.Secondary(btnCards); }
     }
-
-    private void btnTable_Click(object? sender, EventArgs e) { ShowView(cards: false); RefreshData(); }
-
-    private void btnCards_Click(object? sender, EventArgs e) { ShowView(cards: true); RefreshData(); }
 }

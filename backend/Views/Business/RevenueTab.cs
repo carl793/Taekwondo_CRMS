@@ -3,6 +3,7 @@ using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Business;
 
@@ -11,7 +12,8 @@ namespace NTA_CRMS.Views.Business;
 /// discounts, voids, price changes and unpaid balances. Every figure comes from the payments
 /// recorded in Registration and Payments; nothing is entered here. Filters: period, charge type,
 /// payment type and the staff member who recorded the payment. "Show" picks the breakdown, or
-/// every payment (Transactions) for auditing.
+/// every payment (Transactions) for auditing. Version 3: the six figures are one KPI strip (each
+/// explains itself when you point at it) above the table, which is unchanged.
 /// </summary>
 public partial class RevenueTab : DataTabBase
 {
@@ -19,6 +21,9 @@ public partial class RevenueTab : DataTabBase
     private readonly AppServices _services;
     private readonly ToolTip _tip = new();
     private bool _settingPeriod;
+    private DateRange? _dates;
+    private string? _viewHint;
+    private Font? _bold;
 
     internal RevenueTab(AppServices services)
     {
@@ -26,12 +31,24 @@ public partial class RevenueTab : DataTabBase
         InitializeComponent();
         UiKit.StyleGrid(grid);
         UiKit.Secondary(btnClear);
-        lblTitle.ForeColor = UiKit.Ink;
-        lblSubtitle.Text = "Money recorded in Registration and Payments, by the date it was received. The CRMS records income only (no expenses), so this is revenue, not profit.";
-        flpTiles.Resize += (_, _) => SizeTiles();
+        if (Skin.On) Skin.SetRole(lblStripTitle, Role.Eyebrow);
+        flpTiles.Resize += (_, _) => KpiStrip.Even(flpTiles);
         grid.CellFormatting += grid_CellFormatting;
-        Disposed += (_, _) => _tip.Dispose();
+        Disposed += (_, _) =>
+        {
+            _tip.Dispose();
+            _bold?.Dispose();
+        };
     }
+
+    public override string HelpText =>
+        "Money recorded in Registration and Payments, by the date it was received. The CRMS records income only (no expenses), so " +
+        "this is revenue, not profit.\r\n" +
+        "The period and the filters apply to the numbers and the table, except Unpaid now, which is every open charge today. Point at a " +
+        "number to read how it is counted. Show picks the breakdown, or every payment (Transactions) for auditing.";
+
+    /// <summary>What the chosen breakdown shows.</summary>
+    public override string? HelpNote => _viewHint;
 
     protected override void InitializeFilters()
     {
@@ -41,6 +58,7 @@ public partial class RevenueTab : DataTabBase
             new ListOption("lastmonth", "Last month"), new ListOption("year", "This year"), new ListOption("all", "All time"),
             new ListOption(Custom, "Custom range")
         ], "month");
+        _dates = DateRange.Attach(btnDates, DatesPicked);
         ApplyPeriod("month");
         UiKit.Bind(cboType, ListOption.WithAll(_services.Payments.ChargeTypeFilterOptions(), "All charge types"));
         UiKit.Bind(cboMethod, ListOption.WithAll(ListOption.FromCodes(PaymentMethods.All, m => m), "All payment types"));
@@ -60,21 +78,26 @@ public partial class RevenueTab : DataTabBase
     {
         var filter = new RevenueFilter
         {
-            From = UiKit.CheckedDate(dtpFrom),
-            To = UiKit.CheckedDate(dtpTo),
+            From = _dates?.From,
+            To = _dates?.To,
             ChargeType = UiKit.SelectedCode(cboType),
             PaymentMethod = UiKit.SelectedCode(cboMethod),
             RecordedBy = UiKit.SelectedGuid(cboStaff),
             View = UiKit.SelectedCode(cboView) ?? RevenueViews.ByType
         };
-        lblViewHint.Text = filter.View switch
+        var hint = filter.View switch
         {
             RevenueViews.ByType => "Membership is split by the plan each period was bought on.",
             RevenueViews.Transactions => "Every payment, voided ones included (never counted). Notes flag voids, price changes, promos and late entries.",
             RevenueViews.ByStaff => "Who recorded the money: use it to check each staff member's cash.",
             RevenueViews.ByEvent => "Promotion test and tournament fees, by the event they belong to.",
-            _ => ""
+            _ => null
         };
+        if (hint != _viewHint)
+        {
+            _viewHint = hint;
+            OnHelpChanged();
+        }
         LoadAsync(() => _services.Revenue.Get(filter), report =>
         {
             BuildTiles(report);
@@ -116,63 +139,36 @@ public partial class RevenueTab : DataTabBase
 
     // ---------------------------------------------------------------- tiles
 
-    private void BuildTiles(RevenueReport r)
-    {
-        flpTiles.SuspendLayout();
-        foreach (var old in flpTiles.Controls.Cast<Control>().ToList()) old.Dispose();
-        Tile("Collected", Money(r.Collected), $"{r.Payments} paid · list {Money(r.ListTotal)}",
-            "Money received in the period: the amount due of every payment that was not voided. Change handed back is not counted.");
-        Tile("Discounts given", Money(r.Discounts), r.DiscountedPayments == 0 ? "No promos used" : $"Promos on {r.DiscountedPayments} payment(s)",
-            "Promo discounts on the payments above. List price = collected + discounts.");
-        Tile("Voided", Money(r.Voided), r.VoidedPayments == 0 ? "No voided payments" : $"{r.VoidedPayments} payment(s), not counted",
-            "Payments an Admin voided. They are kept for audit and never counted as collected.");
-        Tile("Refunded", Money(r.Refunded), r.Refunds == 0 ? "No refunds" : $"{r.Refunds} refund(s) · net {Money(r.Net)}",
-            "Money given back in the period, by refund date. The refunded payment keeps its own date. Net = collected − refunded.");
-        Tile("Price changes", r.PriceChanges.ToString("#,##0"),
+    /// <summary>The six figures in one strip; each explains itself when you point at it.</summary>
+    private void BuildTiles(RevenueReport r) => KpiStrip.Fill(flpTiles, _tip,
+    [
+        new("Collected", Money(r.Collected), $"{r.Payments} paid · list {Money(r.ListTotal)}",
+            "Money received in the period: the amount due of every payment that was not voided. Change handed back is not counted."),
+        new("Discounts given", Money(r.Discounts), r.DiscountedPayments == 0 ? "No promos used" : $"Promos on {r.DiscountedPayments} payment(s)",
+            "Promo discounts on the payments above. List price = collected + discounts."),
+        new("Voided", Money(r.Voided), r.VoidedPayments == 0 ? "No voided payments" : $"{r.VoidedPayments} payment(s), not counted",
+            "Payments an Admin voided. They are kept for audit and never counted as collected."),
+        new("Refunded", Money(r.Refunded), r.Refunds == 0 ? "No refunds" : $"{r.Refunds} refund(s) · net {Money(r.Net)}",
+            "Money given back in the period, by refund date. The refunded payment keeps its own date. Net = collected − refunded."),
+        new("Price changes", r.PriceChanges.ToString("#,##0"),
             r.PriceChanges == 0 ? "All charged at the club price" : $"{Signed(r.PriceChangeDifference)} against club prices",
-            "Charges priced differently from the Catalog (plan price or fee). Each one is in the audit log; Show → Transactions lists them.");
-        Tile("Unpaid now", Money(r.UnpaidNow),
+            "Charges priced differently from the Catalog (plan price or fee). Each one is in the audit log; Show → Transactions lists them."),
+        new("Unpaid now", Money(r.UnpaidNow),
             r.UnpaidCharges == 0 ? "Nothing owed today" : $"{r.UnpaidCharges} open · {Money(r.OverdueNow)} overdue",
-            "Every open charge right now, whatever the period (only the charge-type filter applies).");
-        SizeTiles();
-        flpTiles.ResumeLayout();
-    }
+            "Every open charge right now, whatever the period (only the charge-type filter applies).")
+    ]);
 
-    private void Tile(string title, string value, string note, string tip)
-    {
-        var panel = new Panel { Height = 76, Margin = new Padding(0, 0, 10, 0), BackColor = UiKit.Canvas, BorderStyle = BorderStyle.FixedSingle };
-        var lblTile = new Label { Text = title, Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = UiKit.Ink, Location = new Point(10, 6), AutoSize = true };
-        var lblValue = new Label { Text = value, Font = new Font("Segoe UI", 15F, FontStyle.Bold), ForeColor = UiKit.Ink, Location = new Point(8, 24), AutoSize = true };
-        var lblNote = new Label { Text = note, ForeColor = UiKit.Muted, Font = new Font("Segoe UI", 8.25F), Location = new Point(10, 54), AutoSize = true };
-        panel.Controls.AddRange([lblTile, lblValue, lblNote]);
-        _tip.SetToolTip(panel, tip);
-        foreach (Control child in panel.Controls) _tip.SetToolTip(child, tip);
-        flpTiles.Controls.Add(panel);
-    }
-
-    /// <summary>Tiles share the row's width evenly.</summary>
-    private void SizeTiles()
-    {
-        var tiles = flpTiles.Controls.Cast<Control>().ToList();
-        if (tiles.Count == 0) return;
-        var width = (flpTiles.ClientSize.Width - 10 * (tiles.Count - 1) - 2) / tiles.Count;
-        foreach (var t in tiles)
-        {
-            t.Width = Math.Max(150, width);
-            t.Margin = new Padding(0, 0, t == tiles[^1] ? 0 : 10, 0);
-        }
-    }
-
-    private static string Money(decimal amount) => AppClock.FormatMoney(amount);
+    /// <summary>Whole pesos read without ".00" in the strip, as on Reports and in the version 3 design; centavos stay when there are any.</summary>
+    private static string Money(decimal amount) => AppClock.FormatMoney(amount) is var money && money.EndsWith(".00") ? money[..^3] : money;
 
     private static string Signed(decimal amount) =>
-        amount < 0 ? "−" + AppClock.FormatMoney(-amount) : "+" + AppClock.FormatMoney(amount);
+        amount < 0 ? "−" + Money(-amount) : "+" + Money(amount);
 
     private void grid_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
     {
         if (e.CellStyle is null) return;
         if (UiKit.RowAt<RevenueBreakdownRow>(grid, e.RowIndex) is { IsTotal: true })
-            e.CellStyle.Font = new Font(grid.Font, FontStyle.Bold);
+            e.CellStyle.Font = _bold ??= new Font(grid.Font, FontStyle.Bold);   // one font, not a new one on every paint
         else if (UiKit.RowAt<RevenueLedgerRow>(grid, e.RowIndex) is { IsVoided: true })
             e.CellStyle.ForeColor = UiKit.Muted;
         else if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].DataPropertyName == nameof(RevenueBreakdownRow.Refunded) && e.Value is "")
@@ -188,7 +184,7 @@ public partial class RevenueTab : DataTabBase
         RefreshData();
     }
 
-    /// <summary>Sets the From / To pickers for a quick period ("Custom range" leaves them as they are).</summary>
+    /// <summary>Sets the date range for a quick period ("Custom range" leaves it as it is).</summary>
     private void ApplyPeriod(string? code)
     {
         if (code is null or Custom) return;
@@ -206,8 +202,7 @@ public partial class RevenueTab : DataTabBase
         _settingPeriod = true;
         try
         {
-            SetPicker(dtpFrom, from);
-            SetPicker(dtpTo, to);
+            _dates?.Set(from, to);
         }
         finally
         {
@@ -215,14 +210,8 @@ public partial class RevenueTab : DataTabBase
         }
     }
 
-    private static void SetPicker(DateTimePicker picker, DateOnly? date)
-    {
-        if (date is { } d) UiKit.SetDate(picker, d);
-        picker.Checked = date is not null;
-    }
-
-    /// <summary>Editing a date by hand turns the period into "Custom range".</summary>
-    private void Date_ValueChanged(object? sender, EventArgs e)
+    /// <summary>Picking dates by hand turns the period into "Custom range".</summary>
+    private void DatesPicked()
     {
         if (Loading || _settingPeriod) return;
         _settingPeriod = true;

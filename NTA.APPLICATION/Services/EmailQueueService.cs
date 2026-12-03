@@ -39,6 +39,7 @@ public sealed class EmailQueueService : ServiceBase
                 EmailId = e.EmailId,
                 StatusCode = e.Status,
                 Recipient = r?.Name ?? "(unknown)",
+                Email = e.ToAddress ?? r?.Email ?? "",
                 RecipientType = e.RecipientType,
                 TemplateType = TemplateName(templates, e.TemplateType),
                 Status = Labels.EmailStatus(e.Status),

@@ -343,7 +343,8 @@ public static class ReportExport
     {
         var width = 17.8;
         var first = 4.0;
-        string Value(double v) => chart.IsMoney ? Money((decimal)v) : v.ToString("#,##0");
+        // A heat map's day outside the period is NaN: an empty cell.
+        string Value(double v) => double.IsNaN(v) ? "" : chart.IsMoney ? Money((decimal)v) : v.ToString("#,##0");
         // A long single series (e.g. 26 weeks) reads better in three side-by-side blocks.
         if (chart.Series.Count == 1 && chart.Labels.Length > 10)
         {
@@ -357,14 +358,14 @@ public static class ReportExport
         }
         var columns = new List<(string, double, bool)> { (chart.LabelHeader, first, false) };
         columns.AddRange(chart.Series.Select(s => (s.Name, (width - first) / Math.Max(3, chart.Series.Count + 1), true)));
-        var total = chart.Series.Count > 1 && chart.Kind == ReportChartKind.StackedColumns;
+        var total = chart.Series.Count > 1 && chart.Kind is ReportChartKind.StackedColumns or ReportChartKind.Heatmap;
         if (total) columns.Add(("Total", (width - first) / Math.Max(3, chart.Series.Count + 1), true));
         var table = Pdf.NewTable(section, columns.ToArray());
         for (var i = 0; i < chart.Labels.Length; i++)
         {
             var cells = new List<string> { chart.Labels[i].Replace('\n', ' ') };
             cells.AddRange(chart.Series.Select(s => Value(s.Values[i])));
-            if (total) cells.Add(Value(chart.Series.Sum(s => s.Values[i])));
+            if (total) cells.Add(Value(chart.Series.Where(s => !double.IsNaN(s.Values[i])).Sum(s => s.Values[i])));
             Pdf.AddRow(table, cells.ToArray());
         }
     }
@@ -413,6 +414,7 @@ public static class ReportExport
                 for (var s = 0; s < chart.Series.Count; s++)
                 {
                     var cell = sheet.Cell(i + 4, s + 2);
+                    if (double.IsNaN(chart.Series[s].Values[i])) continue;   // a heat map's day outside the period
                     if (chart.IsMoney)
                     {
                         cell.SetValue((decimal)chart.Series[s].Values[i]);

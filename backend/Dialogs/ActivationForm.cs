@@ -1,5 +1,6 @@
 using NTA_CRMS.Infrastructure;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -15,6 +16,7 @@ public partial class ActivationForm : Form
     {
         _workstation = workstation;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnActivate);
         UiKit.Secondary(btnCancel);
         lblStatus.ForeColor = UiKit.Danger;

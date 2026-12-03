@@ -1,4 +1,5 @@
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -8,6 +9,7 @@ public partial class DateTimePromptForm : Form
     public DateTimePromptForm(string title, string prompt, DateTime initialLocal)
     {
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblPrompt.Text = prompt;
         dtpDate.MinDate = DateTime.Today;

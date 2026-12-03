@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
@@ -5,14 +6,23 @@ using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
 /// <summary>
 /// Add / Edit Athlete (spec 3.2), also the Lead → Athlete conversion form (2.5).
-/// New registrations include the first MEMBERSHIP PAYMENT (mock "Membership payment" step):
-/// plan price − discount = amount due, tendered → change, payment type, received-at.
-/// Saving creates the athlete, the membership charge and the payment in one transaction.
+///
+/// A new enrollment (walk-in or lead conversion) is a two-step wizard (Angga, 2026-11-29):
+///   1. the athlete (details, contact, guardian, belt). Next checks these with the same rules the save
+///      uses (AthleteService.CheckDetails) and writes nothing;
+///   2. the membership and its first payment: plan price − discount = amount due, tendered → change,
+///      payment type, received-at.
+/// Only "Complete enrollment" saves, and it saves everything in one transaction (athlete, membership
+/// charge, payment). Cancel, or closing the window, at any step leaves no record. Problems show in the
+/// dialog, and the first field to fix gets the focus (on its step).
+///
+/// Editing or viewing an existing athlete shows the same two pages as pills, without the payment.
 /// All derived values come from AthleteService.Derive — the same rules the save path uses.
 /// </summary>
 public partial class AthleteEditForm : Form
@@ -25,6 +35,9 @@ public partial class AthleteEditForm : Form
     private readonly Mode _mode;
     private bool _startFollowsEnrollment;
     private bool _syncing;
+    private bool _dirty;
+    private bool _saved;
+    private int _step = 1;
 
     private bool TakesPayment => _mode is Mode.Register or Mode.Convert;
 
@@ -35,9 +48,20 @@ public partial class AthleteEditForm : Form
         _model = model;
         _mode = mode;
         InitializeComponent();
-        UiKit.Primary(btnSave);
-        UiKit.Secondary(btnCancel);
+        Skin.Attach(this);
+        _recheck.Tick += (_, _) => RecheckErrors();
+        Disposed += (_, _) => _recheck.Dispose();
+        UiKit.Primary(btnNext, btnSave);
+        UiKit.Secondary(btnCancel, btnBack);
         lblPaymentProblem.ForeColor = UiKit.Danger;
+        lblError.ForeColor = UiKit.Danger;
+        lblSummary.ForeColor = UiKit.Muted;
+        pnlProgress.Paint += PaintProgress;
+        Skin.SetRole(pnlProgress, Role.Skip);   // painted here (the bar), not by the skin
+        if (Skin.On)
+        {
+            foreach (var record in new[] { lblError, lblSummary, lblPaymentProblem }) record.Font = SkinFonts.Records(9f);
+        }
 
         _syncing = true;
         UiKit.Prompt(cboGender, "Select gender");
@@ -82,46 +106,50 @@ public partial class AthleteEditForm : Form
         _syncing = false;
 
         grpPayment.Visible = lblPaymentProblem.Visible = TakesPayment;
+        string help;
         switch (mode)
         {
             case Mode.Register:
                 Text = "Direct walk-in enrollment";
-                btnSave.Text = "Complete enrollment";
-                lblMode.Text = "Direct walk-in enrollment. If this person inquired first, use Convert on their lead instead so the inquiry history is kept.";
+                help = "Direct walk-in enrollment, in two steps: the athlete first, then the membership and its first payment. " +
+                       "Nothing is saved until you click Complete enrollment; Cancel at any step leaves no record.\r\n" +
+                       "If this person inquired first, use Convert on their lead instead, so the inquiry history is kept.";
                 break;
             case Mode.Convert:
                 Text = "Convert lead to athlete";
-                btnSave.Text = "Complete enrollment";
-                lblMode.Text = $"Converting lead \"{leadName}\". Name, contact, email and guardian were copied from the lead; complete the rest. " +
-                               "The lead is marked Converted only if this enrollment saves.";
+                help = $"Converting lead \"{leadName}\". Name, contact, email and guardian were copied from the lead; complete the rest. " +
+                       "Step 1 is the athlete, step 2 the membership and its first payment. The lead is marked Converted only when the " +
+                       "enrollment is completed; Cancel at any step leaves the lead as it was.";
                 break;
             case Mode.Edit:
                 Text = $"Edit athlete — {model.FirstName} {model.LastName}";
-                btnSave.Text = "Save";
-                lblMode.Text = "Age and weight categories are re-derived on save. The plan, start and expiry follow what was paid: renewals are recorded in Payments, and an Admin can correct a wrong start date from the profile.";
+                help = "Age and weight categories are re-derived on save. The plan, start and expiry follow what was paid: renewals are " +
+                       "recorded in Payments, and an Admin can correct a wrong start date from the profile.";
                 cboPlan.Enabled = dtpStart.Enabled = false;   // the service ignores them too
                 _startFollowsEnrollment = false;
                 if (services.Athletes.BeltIsLocked)
                 {
                     cboBelt.Enabled = false;   // the service ignores it too
-                    lblMode.Text += " The belt changes through a promotion test.";
+                    help += " The belt changes through a promotion test.";
                 }
                 break;
-            case Mode.View:
+            default:
                 Text = $"Athlete — {model.FirstName} {model.LastName}";
-                btnSave.Visible = false;
-                btnCancel.Text = "Close";
-                lblMode.Text = "View only — editing an existing athlete record requires a Manager or Admin.";
-                foreach (var group in new[] { grpPersonal, grpGuardian, grpMembership })
+                help = "View only — editing an existing athlete record requires a Manager or Admin.";
+                foreach (var group in new Control[] { grpPersonal, grpContact, grpGuardian, grpMembership })
                     foreach (Control c in group.Controls)
                         if (c is TextBox { ReadOnly: false } or ComboBox or DateTimePicker or NumericUpDown or CheckBox) c.Enabled = false;
                 break;
         }
-        btnSave.Width = TakesPayment ? 160 : 98;
-        btnSave.Left = ClientSize.Width - 12 - btnSave.Width;
-        btnCancel.Left = btnSave.Left - 6 - btnCancel.Width;
+        PageHelp.Attach(btnHelp, help);
+        SetUpPages();
         RefreshDerived();
+        TrackChanges(this);
+        Shown += (_, _) => _shown = true;
+        FormClosing += ConfirmDiscard;
     }
+
+    private bool _shown;
 
     // ---- Entry points --------------------------------------------------------------------
 
@@ -155,6 +183,223 @@ public partial class AthleteEditForm : Form
     }
 
     public Guid? SavedAthleteId { get; private set; }
+
+    // ---- Steps and pages ------------------------------------------------------------------
+
+    /// <summary>An enrollment walks through two steps; an existing athlete's pages switch with pills.</summary>
+    private void SetUpPages()
+    {
+        if (TakesPayment)
+        {
+            flpPages.Visible = false;
+            ShowStep(1);
+            return;
+        }
+        lblStep1.Visible = lblStep2.Visible = pnlProgress.Visible = false;
+        btnNext.Visible = btnBack.Visible = false;
+        btnSave.Text = "Save";
+        btnSave.Visible = _mode == Mode.Edit;
+        btnCancel.Text = _mode == Mode.View ? "Close" : "Cancel";
+        AcceptButton = _mode == Mode.Edit ? btnSave : null;
+        flpPages.Visible = true;
+        Pills.Set(flpPages, [(1, "Athlete details"), (2, "Membership")], 1, page => ShowPage(page is 2 ? 2 : 1));
+        ShowPage(1);
+    }
+
+    private void ShowPage(int page)
+    {
+        _step = page;
+        pnlPage1.Visible = page == 1;
+        pnlPage2.Visible = page == 2;
+        Pills.Select(flpPages, page);
+    }
+
+    private void ShowStep(int step)
+    {
+        _step = step;
+        pnlPage1.Visible = step == 1;
+        pnlPage2.Visible = step == 2;
+        btnBack.Visible = step == 2;
+        btnNext.Visible = step == 1;
+        btnSave.Visible = step == 2;
+        AcceptButton = step == 1 ? btnNext : btnSave;
+        lblStep1.ForeColor = step == 1 ? UiKit.Ink : UiKit.Muted;
+        lblStep2.ForeColor = step == 2 ? UiKit.Ink : UiKit.Muted;
+        pnlProgress.Invalidate();
+        ShowErrors(null);
+        if (step == 2) DescribeEnrollment();
+        (step == 1 ? (Control)txtFirst : cboPlan).Focus();
+    }
+
+    /// <summary>Who is being enrolled, at the top of step 2.</summary>
+    private void DescribeEnrollment()
+    {
+        var d = AthleteService.Derive(ReadForm(), _lookups);
+        var belt = _lookups.BeltRankName(UiKit.SelectedGuid(cboBelt));
+        var parts = new[] { $"{txtFirst.Text.Trim()} {txtLast.Text.Trim()}".Trim(), d.AgeText, d.AgeCategory, belt + " belt" }
+            .Where(p => !string.IsNullOrWhiteSpace(p) && p != "—" && p != "— belt");
+        lblSummary.Text = "Enrolling: " + string.Join(" · ", parts);
+    }
+
+    /// <summary>The two-part progress bar: half full on step 1, full on step 2.</summary>
+    private void PaintProgress(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var bar = new Rectangle(0, 0, pnlProgress.Width - 1, pnlProgress.Height - 1);
+        var filled = new Rectangle(0, 0, (int)Math.Round(bar.Width * (_step / 2.0)), bar.Height);
+        if (!Skin.On)
+        {
+            g.Clear(BackColor);
+            using var track = new SolidBrush(UiKit.Line);
+            using var fill = new SolidBrush(UiKit.Brand);
+            g.FillRectangle(track, bar);
+            g.FillRectangle(fill, filled);
+            return;
+        }
+        var look = Look.Current;
+        var s = Skin.Scale(pnlProgress);
+        Skin.Backdrop(pnlProgress, g, pnlProgress.ClientRectangle);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var radius = bar.Height / 2f;
+        Painters.Fill(g, bar, radius, look.Surface);
+        Depth.Inner(g, bar, radius, look.InsetSm, s);
+        Depth.Face(g, filled, radius, look.ToggleA, look.ToggleB);
+        Depth.Inner(g, filled, radius, look.PrimaryInner, s);
+        // The divide between the two steps.
+        using var pen = new Pen(Look.Alpha(look.Hi, 0.9), 2f * s);
+        var mid = bar.Width / 2f;
+        g.DrawLine(pen, mid, 2 * s, mid, bar.Height - 2 * s);
+    }
+
+    private void btnNext_Click(object? sender, EventArgs e)
+    {
+        // Step 1 is checked with the save's own rules; nothing is written.
+        var check = _services.Athletes.CheckDetails(ReadForm());
+        if (!check.Succeeded)
+        {
+            ShowErrors(check.Errors);
+            return;
+        }
+        ShowStep(2);
+    }
+
+    private void btnBack_Click(object? sender, EventArgs e) => ShowStep(1);
+
+    private void btnCancel_Click(object? sender, EventArgs e) => Close();   // FormClosing asks before discarding typed details
+
+    // ---- Problems -------------------------------------------------------------------------
+
+    /// <summary>Lists the problems under the form and puts the cursor on the first field to fix (on its step).</summary>
+    private void ShowErrors(IReadOnlyList<string>? errors)
+    {
+        if (errors is null || errors.Count == 0)
+        {
+            ShowErrorLine(null);
+            return;
+        }
+        // First go to the step (or page) holding the first field to fix; switching steps clears the line.
+        var field = FieldFor(errors[0]);
+        if (field is not null)
+        {
+            var page = pnlPage1.Contains(field) ? 1 : 2;
+            if (page != _step)
+            {
+                if (TakesPayment) ShowStep(page);
+                else ShowPage(page);
+            }
+        }
+        ShowErrorLine(errors);
+        field?.Focus();
+    }
+
+    /// <summary>The problem line under the form (all of them when pointed at).</summary>
+    private void ShowErrorLine(IReadOnlyList<string>? errors)
+    {
+        _recheck.Stop();
+        if (errors is null || errors.Count == 0)
+        {
+            lblError.Text = "";
+            _errorTip.SetToolTip(lblError, null);
+            return;
+        }
+        lblError.Text = errors.Count == 1
+            ? errors[0]
+            : $"Please check {errors.Count} things: " + string.Join(" ", errors.Take(3)) + (errors.Count > 3 ? $" (and {errors.Count - 3} more)" : "");
+        _errorTip.SetToolTip(lblError, string.Join(Environment.NewLine, errors));
+    }
+
+    /// <summary>
+    /// Enrollment, step 1: after Next found problems, the line follows the fixes as they are made (the same
+    /// check as Next, nothing saved), so it never lists a problem that is already fixed. The cursor stays put.
+    /// </summary>
+    private void RecheckErrors()
+    {
+        _recheck.Stop();
+        if (IsDisposed || !TakesPayment || _step != 1 || lblError.Text.Length == 0) return;
+        var check = _services.Athletes.CheckDetails(ReadForm());
+        ShowErrorLine(check.Succeeded ? null : check.Errors);
+    }
+
+    private readonly ToolTip _errorTip = new();
+
+    /// <summary>Checks step 1 again half a second after the last change, while its problems are listed.</summary>
+    private readonly System.Windows.Forms.Timer _recheck = new() { Interval = 500 };
+
+    /// <summary>The field a service message is about (the messages are the save's own).</summary>
+    private Control? FieldFor(string error)
+    {
+        var map = new (string Start, Control Field)[]
+        {
+            ("First name", txtFirst), ("Last name", txtLast), ("Birthdate", dtpBirthdate), ("Gender", cboGender),
+            ("Weight", numWeight), ("Specialization", cboSpecialization), ("Emergency contact", txtEmergency),
+            ("Email address", txtEmail), ("Belt rank", cboBelt), ("Guardian name", txtGuardianName),
+            ("Guardian contact", txtGuardianContact), ("Membership plan", cboPlan), ("Enrollment date", dtpEnrollment),
+            ("Membership start", dtpStart), ("Payment type", cboMethod), ("Received-at", dtpReceived),
+            ("Amount tendered", numTendered), ("The selected discount", cboDiscount), ("The \"", cboPlan), ("The ", cboPlan)
+        };
+        foreach (var (start, field) in map)
+            if (error.StartsWith(start, StringComparison.OrdinalIgnoreCase)) return field;
+        return null;
+    }
+
+    // ---- Leaving without saving -------------------------------------------------------------
+
+    /// <summary>Any typing marks the form as changed, so leaving asks first.</summary>
+    private void TrackChanges(Control parent)
+    {
+        // Only what happens after the window is shown counts (setting up and skinning it changes values too).
+        void Changed(object? sender, EventArgs e)
+        {
+            if (!_shown) return;
+            _dirty = true;
+            if (TakesPayment && _step == 1 && lblError.Text.Length > 0)
+            {
+                _recheck.Stop();
+                _recheck.Start();
+            }
+        }
+        foreach (Control c in parent.Controls)
+        {
+            switch (c)
+            {
+                case TextBox { ReadOnly: false } t: t.TextChanged += Changed; break;
+                case ComboBox box: box.SelectedIndexChanged += Changed; break;
+                case DateTimePicker d: d.ValueChanged += Changed; break;
+                case NumericUpDown n: n.ValueChanged += Changed; break;
+                case CheckBox k: k.CheckedChanged += Changed; break;
+            }
+            TrackChanges(c);
+        }
+    }
+
+    private void ConfirmDiscard(object? sender, FormClosingEventArgs e)
+    {
+        if (_saved || !_dirty || _mode == Mode.View) return;
+        var question = TakesPayment
+            ? "Cancel this enrollment? Nothing has been saved, and the details you entered will be discarded."
+            : "Close without saving your changes?";
+        if (!UiKit.Confirm(this, question, TakesPayment ? "Cancel enrollment" : "Discard changes")) e.Cancel = true;
+    }
 
     // ---- Live derived values --------------------------------------------------------------
 
@@ -229,6 +474,7 @@ public partial class AthleteEditForm : Form
         // Same rule as Record Payment: no partial payments — Save stays disabled while short.
         var tendered = LiveValue(numTendered);
         btnSave.Enabled = !(collectNow && d.AmountDue is { } amount && tendered > 0 && tendered < amount);
+        if (_step == 2) DescribeEnrollment();
     }
 
     private void AnyField_Changed(object? sender, EventArgs e)
@@ -279,8 +525,13 @@ public partial class AthleteEditForm : Form
                 result = _services.Athletes.Update(model);
                 break;
         }
-        if (!UiKit.Check(this, result)) return;
+        if (!result.Succeeded)
+        {
+            ShowErrors(result.Errors);
+            return;
+        }
 
+        _saved = true;
         if (TakesPayment)
         {
             UiKit.ShowInfo(this, model.CollectPaymentNow

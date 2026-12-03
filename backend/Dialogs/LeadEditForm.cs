@@ -4,6 +4,7 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Services;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -18,10 +19,15 @@ public partial class LeadEditForm : Form
     private LeadFormModel _model;
     private bool _canBook;
 
-    private LeadEditForm(AppServices services, Guid? leadId)
+    private LeadEditForm(AppServices services, Guid? leadId, bool bookTrial = false)
     {
         _services = services;
         InitializeComponent();
+        Skin.Attach(this);
+        PageHelp.Attach(btnTrialHelp, "Mark Attended, Mark No-Show, Reschedule and Cancel Trial save at once, without the Save button. " +
+            "Reschedule keeps the old booking in the trial history below." + Environment.NewLine +
+            "Mark No-Show drafts a follow-up email for review in Leads & Inquiries → Emails when that automatic email is switched on; " +
+            "Cancel Trial drafts nothing. The system never marks a trial by itself.");
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel, btnConvert, btnAttended, btnNoShow, btnReschedule);
         UiKit.DangerButton(btnCancelTrial);
@@ -64,6 +70,12 @@ public partial class LeadEditForm : Form
         ApplyMode();
         RenderTrialSection();
         cboReason_SelectedIndexChanged(this, EventArgs.Empty);
+        if (bookTrial && _canBook)
+        {
+            // Leads → Book trial: the booking is ready to fill in (an active trial shows instead, if there is one).
+            chkSchedule.Checked = true;
+            Shown += (_, _) => dtpTrialDate.Focus();
+        }
     }
 
     /// <summary>Opens the form. Returns true if anything was saved (caller should refresh).</summary>
@@ -71,9 +83,9 @@ public partial class LeadEditForm : Form
         OpenForSavedId(owner, services, leadId) is not null;
 
     /// <summary>Opens the form; returns the saved lead's id (a new lead gets one on first save), or null if nothing was saved.</summary>
-    internal static Guid? OpenForSavedId(IWin32Window owner, AppServices services, Guid? leadId)
+    internal static Guid? OpenForSavedId(IWin32Window owner, AppServices services, Guid? leadId, bool bookTrial = false)
     {
-        using var form = new LeadEditForm(services, leadId);
+        using var form = new LeadEditForm(services, leadId, bookTrial);
         form.ShowDialog(owner);
         return form.Changed ? form._model.LeadId : null;
     }

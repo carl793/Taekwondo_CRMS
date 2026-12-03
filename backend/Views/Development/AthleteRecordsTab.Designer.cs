@@ -20,255 +20,173 @@ partial class AthleteRecordsTab
         pnlCard = new Panel();
         grid = new DataGridView();
         flpCards = new FlowLayoutPanel();
-        pnlActions = new Panel();
+        pnlFooter = new Panel();
         lblCount = new Label();
-        btnOpen = new Button();
+        pnlView = new Panel();
+        flpView = new FlowLayoutPanel();
         pnlToolbar = new Panel();
-        lblSearch = new Label();
         txtSearch = new TextBox();
-        lblBelt = new Label();
         cboBelt = new ComboBox();
-        lblStatus = new Label();
         cboStatus = new ComboBox();
-        lblSpec = new Label();
         cboSpec = new ComboBox();
-        btnTable = new Button();
-        btnCards = new Button();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
+        btnOpen = new Button();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlCard.SuspendLayout();
-        flpCards.SuspendLayout();
-        pnlActions.SuspendLayout();
+        pnlFooter.SuspendLayout();
+        pnlView.SuspendLayout();
         pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlCard
-        // 
-        pnlCard.Controls.Add(grid);
-        pnlCard.Controls.Add(flpCards);
-        pnlCard.Controls.Add(pnlActions);
-        pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
-        pnlCard.Dock = DockStyle.Fill;
+        //
         pnlCard.BackColor = Color.White;
         pnlCard.BorderStyle = BorderStyle.FixedSingle;
-        pnlCard.Padding = new Padding(16, 12, 16, 8);
+        pnlCard.Controls.Add(grid);
+        pnlCard.Controls.Add(flpCards);
+        pnlCard.Controls.Add(pnlFooter);
+        pnlCard.Controls.Add(pnlView);
+        pnlCard.Controls.Add(pnlToolbar);
+        pnlCard.Dock = DockStyle.Fill;
         pnlCard.Location = new Point(0, 8);
         pnlCard.Name = "pnlCard";
+        pnlCard.Padding = new Padding(20, 12, 20, 6);
         pnlCard.Size = new Size(1080, 552);
         pnlCard.TabIndex = 0;
-        // 
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 120);
+        grid.Location = new Point(20, 108);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 380);
-        grid.TabIndex = 0;
+        grid.Size = new Size(1038, 404);
+        grid.TabIndex = 2;
         grid.CellDoubleClick += grid_CellDoubleClick;
-        grid.CellContentClick += grid_CellContentClick;
-        // 
+        grid.KeyDown += grid_KeyDown;
+        //
         // flpCards
-        // 
-        flpCards.Dock = DockStyle.Fill;
+        //
         flpCards.AutoScroll = true;
-        flpCards.Visible = false;
-        flpCards.Location = new Point(16, 120);
+        flpCards.Dock = DockStyle.Fill;
+        flpCards.Location = new Point(20, 108);
         flpCards.Name = "flpCards";
-        flpCards.Size = new Size(1046, 380);
-        flpCards.TabIndex = 1;
-        // 
-        // pnlActions
-        // 
-        pnlActions.Controls.Add(lblCount);
-        pnlActions.Controls.Add(btnOpen);
-        pnlActions.Dock = DockStyle.Bottom;
-        pnlActions.Location = new Point(16, 500);
-        pnlActions.Name = "pnlActions";
-        pnlActions.Size = new Size(1046, 44);
-        pnlActions.TabIndex = 2;
-        // 
+        flpCards.Padding = new Padding(4, 8, 0, 0);
+        flpCards.Size = new Size(1038, 404);
+        flpCards.TabIndex = 3;
+        flpCards.Visible = false;
+        //
+        // pnlFooter
+        //
+        pnlFooter.Controls.Add(lblCount);
+        pnlFooter.Dock = DockStyle.Bottom;
+        pnlFooter.Location = new Point(20, 512);
+        pnlFooter.Name = "pnlFooter";
+        pnlFooter.Size = new Size(1038, 32);
+        pnlFooter.TabIndex = 4;
+        //
         // lblCount
-        // 
+        //
         lblCount.AutoSize = true;
         lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 14);
+        lblCount.Location = new Point(2, 9);
         lblCount.Name = "lblCount";
+        lblCount.Size = new Size(0, 15);
         lblCount.TabIndex = 0;
-        lblCount.Text = "";
-        // 
-        // btnOpen
-        // 
-        btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnOpen.Location = new Point(896, 8);
-        btnOpen.Name = "btnOpen";
-        btnOpen.Size = new Size(150, 30);
-        btnOpen.TabIndex = 1;
-        btnOpen.Text = "Open full profile";
-        btnOpen.Click += btnOpen_Click;
-        // 
+        //
+        // pnlView
+        //
+        pnlView.Controls.Add(flpView);
+        pnlView.Dock = DockStyle.Top;
+        pnlView.Location = new Point(20, 60);
+        pnlView.Name = "pnlView";
+        pnlView.Size = new Size(1038, 48);
+        pnlView.TabIndex = 1;
+        //
+        // flpView
+        //
+        flpView.AutoSize = true;
+        flpView.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpView.Location = new Point(0, 4);
+        flpView.Name = "flpView";
+        flpView.Padding = new Padding(5);
+        flpView.Size = new Size(10, 10);
+        flpView.TabIndex = 0;
+        flpView.WrapContents = false;
+        //
         // pnlToolbar
-        // 
-        pnlToolbar.Controls.Add(lblSearch);
+        //
         pnlToolbar.Controls.Add(txtSearch);
-        pnlToolbar.Controls.Add(lblBelt);
         pnlToolbar.Controls.Add(cboBelt);
-        pnlToolbar.Controls.Add(lblStatus);
         pnlToolbar.Controls.Add(cboStatus);
-        pnlToolbar.Controls.Add(lblSpec);
         pnlToolbar.Controls.Add(cboSpec);
-        pnlToolbar.Controls.Add(btnTable);
-        pnlToolbar.Controls.Add(btnCards);
+        pnlToolbar.Controls.Add(btnOpen);
         pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 64);
+        pnlToolbar.Location = new Point(20, 12);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 56);
-        pnlToolbar.TabIndex = 3;
-        // 
-        // lblSearch
-        // 
-        lblSearch.AutoSize = true;
-        lblSearch.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSearch.Location = new Point(0, 2);
-        lblSearch.Name = "lblSearch";
-        lblSearch.TabIndex = 0;
-        lblSearch.Text = "Search";
-        // 
+        pnlToolbar.Size = new Size(1038, 48);
+        pnlToolbar.TabIndex = 0;
+        //
         // txtSearch
-        // 
-        txtSearch.PlaceholderText = "Name, phone or email";
-        txtSearch.Location = new Point(0, 22);
+        //
+        txtSearch.Location = new Point(3, 12);
         txtSearch.Name = "txtSearch";
-        txtSearch.Size = new Size(220, 23);
-        txtSearch.TabIndex = 1;
+        txtSearch.PlaceholderText = "Search name, phone or email";
+        txtSearch.Size = new Size(230, 23);
+        txtSearch.TabIndex = 0;
         txtSearch.TextChanged += FilterChanged;
-        // 
-        // lblBelt
-        // 
-        lblBelt.AutoSize = true;
-        lblBelt.ForeColor = Color.FromArgb(98, 112, 120);
-        lblBelt.Location = new Point(232, 2);
-        lblBelt.Name = "lblBelt";
-        lblBelt.TabIndex = 2;
-        lblBelt.Text = "Belt rank";
-        // 
+        //
         // cboBelt
-        // 
+        //
         cboBelt.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboBelt.Location = new Point(232, 22);
+        cboBelt.Location = new Point(251, 12);
         cboBelt.Name = "cboBelt";
         cboBelt.Size = new Size(150, 23);
-        cboBelt.TabIndex = 3;
+        cboBelt.TabIndex = 1;
         cboBelt.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblStatus
-        // 
-        lblStatus.AutoSize = true;
-        lblStatus.ForeColor = Color.FromArgb(98, 112, 120);
-        lblStatus.Location = new Point(394, 2);
-        lblStatus.Name = "lblStatus";
-        lblStatus.TabIndex = 4;
-        lblStatus.Text = "Membership";
-        // 
+        //
         // cboStatus
-        // 
+        //
         cboStatus.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboStatus.Location = new Point(394, 22);
+        cboStatus.Location = new Point(419, 12);
         cboStatus.Name = "cboStatus";
-        cboStatus.Size = new Size(150, 23);
-        cboStatus.TabIndex = 5;
+        cboStatus.Size = new Size(160, 23);
+        cboStatus.TabIndex = 2;
         cboStatus.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblSpec
-        // 
-        lblSpec.AutoSize = true;
-        lblSpec.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSpec.Location = new Point(556, 2);
-        lblSpec.Name = "lblSpec";
-        lblSpec.TabIndex = 6;
-        lblSpec.Text = "Specialization";
-        // 
+        //
         // cboSpec
-        // 
+        //
         cboSpec.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboSpec.Location = new Point(556, 22);
+        cboSpec.Location = new Point(597, 12);
         cboSpec.Name = "cboSpec";
-        cboSpec.Size = new Size(150, 23);
-        cboSpec.TabIndex = 7;
+        cboSpec.Size = new Size(170, 23);
+        cboSpec.TabIndex = 3;
         cboSpec.SelectedIndexChanged += FilterChanged;
-        // 
-        // btnTable
-        // 
-        btnTable.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnTable.Location = new Point(930, 20);
-        btnTable.Name = "btnTable";
-        btnTable.Size = new Size(58, 27);
-        btnTable.TabIndex = 8;
-        btnTable.Text = "Table";
-        btnTable.Click += btnTable_Click;
-        // 
-        // btnCards
-        // 
-        btnCards.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnCards.Location = new Point(988, 20);
-        btnCards.Name = "btnCards";
-        btnCards.Size = new Size(58, 27);
-        btnCards.TabIndex = 9;
-        btnCards.Text = "Cards";
-        btnCards.Click += btnCards_Click;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 52);
-        pnlHeader.TabIndex = 4;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Athlete records";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(1, 26);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(1040, 22);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "Every athlete's complete record. Open a profile for personal details, membership, attendance and payments.";
-        // 
+        //
+        // btnOpen
+        //
+        btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnOpen.Location = new Point(898, 7);
+        btnOpen.Name = "btnOpen";
+        btnOpen.Size = new Size(140, 34);
+        btnOpen.TabIndex = 4;
+        btnOpen.Text = "Open profile";
+        btnOpen.Click += btnOpen_Click;
+        //
         // AthleteRecordsTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
         Controls.Add(pnlCard);
         Name = "AthleteRecordsTab";
+        Size = new Size(1080, 560);
         ((System.ComponentModel.ISupportInitialize)grid).EndInit();
         pnlCard.ResumeLayout(false);
-        pnlCard.PerformLayout();
-        flpCards.ResumeLayout(false);
-        flpCards.PerformLayout();
-        pnlActions.ResumeLayout(false);
-        pnlActions.PerformLayout();
+        pnlFooter.ResumeLayout(false);
+        pnlFooter.PerformLayout();
+        pnlView.ResumeLayout(false);
+        pnlView.PerformLayout();
         pnlToolbar.ResumeLayout(false);
         pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
@@ -276,21 +194,14 @@ partial class AthleteRecordsTab
     private Panel pnlCard;
     private DataGridView grid;
     private FlowLayoutPanel flpCards;
-    private Panel pnlActions;
+    private Panel pnlFooter;
     private Label lblCount;
-    private Button btnOpen;
+    private Panel pnlView;
+    private FlowLayoutPanel flpView;
     private Panel pnlToolbar;
-    private Label lblSearch;
     private TextBox txtSearch;
-    private Label lblBelt;
     private ComboBox cboBelt;
-    private Label lblStatus;
     private ComboBox cboStatus;
-    private Label lblSpec;
     private ComboBox cboSpec;
-    private Button btnTable;
-    private Button btnCards;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
+    private Button btnOpen;
 }

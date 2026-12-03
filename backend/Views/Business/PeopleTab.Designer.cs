@@ -19,212 +19,148 @@ partial class PeopleTab
     {
         pnlCard = new Panel();
         grid = new DataGridView();
-        pnlActions = new Panel();
+        pnlFooter = new Panel();
         lblCount = new Label();
+        btnEdit = new Button();
         pnlToolbar = new Panel();
-        lblSearch = new Label();
         txtSearch = new TextBox();
-        lblRole = new Label();
         cboRole = new ComboBox();
-        lblStatus = new Label();
         cboStatus = new ComboBox();
         btnAdd = new Button();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlCard.SuspendLayout();
-        pnlActions.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
+        pnlFooter.SuspendLayout();
         pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlCard
-        // 
-        pnlCard.Controls.Add(grid);
-        pnlCard.Controls.Add(pnlActions);
-        pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
-        pnlCard.Dock = DockStyle.Fill;
+        //
         pnlCard.BackColor = Color.White;
         pnlCard.BorderStyle = BorderStyle.FixedSingle;
-        pnlCard.Padding = new Padding(16, 12, 16, 8);
+        pnlCard.Controls.Add(grid);
+        pnlCard.Controls.Add(pnlFooter);
+        pnlCard.Controls.Add(pnlToolbar);
+        pnlCard.Dock = DockStyle.Fill;
         pnlCard.Location = new Point(0, 8);
         pnlCard.Name = "pnlCard";
+        pnlCard.Padding = new Padding(20, 12, 20, 6);
         pnlCard.Size = new Size(1080, 552);
         pnlCard.TabIndex = 0;
-        // 
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 122);
+        grid.Location = new Point(20, 60);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 376);
-        grid.TabIndex = 0;
-        grid.CellContentClick += grid_CellContentClick;
+        grid.Size = new Size(1038, 436);
+        grid.TabIndex = 1;
         grid.CellDoubleClick += grid_CellDoubleClick;
-        // 
-        // pnlActions
-        // 
-        pnlActions.Controls.Add(lblCount);
-        pnlActions.Dock = DockStyle.Bottom;
-        pnlActions.Location = new Point(16, 498);
-        pnlActions.Name = "pnlActions";
-        pnlActions.Size = new Size(1046, 44);
-        pnlActions.TabIndex = 1;
-        // 
+        grid.CurrentCellChanged += grid_CurrentCellChanged;
+        //
+        // pnlFooter
+        //
+        pnlFooter.Controls.Add(lblCount);
+        pnlFooter.Controls.Add(btnEdit);
+        pnlFooter.Dock = DockStyle.Bottom;
+        pnlFooter.Location = new Point(20, 496);
+        pnlFooter.Name = "pnlFooter";
+        pnlFooter.Size = new Size(1038, 48);
+        pnlFooter.TabIndex = 2;
+        //
         // lblCount
-        // 
+        //
         lblCount.AutoSize = true;
         lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 14);
+        lblCount.Location = new Point(2, 16);
         lblCount.Name = "lblCount";
+        lblCount.Size = new Size(0, 15);
         lblCount.TabIndex = 0;
-        lblCount.Text = "";
-        // 
+        //
+        // btnEdit
+        //
+        btnEdit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnEdit.Location = new Point(918, 7);
+        btnEdit.Name = "btnEdit";
+        btnEdit.Size = new Size(120, 34);
+        btnEdit.TabIndex = 1;
+        btnEdit.Text = "Edit";
+        btnEdit.Click += btnEdit_Click;
+        //
         // pnlToolbar
-        // 
-        pnlToolbar.Controls.Add(lblSearch);
+        //
         pnlToolbar.Controls.Add(txtSearch);
-        pnlToolbar.Controls.Add(lblRole);
         pnlToolbar.Controls.Add(cboRole);
-        pnlToolbar.Controls.Add(lblStatus);
         pnlToolbar.Controls.Add(cboStatus);
         pnlToolbar.Controls.Add(btnAdd);
         pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 64);
+        pnlToolbar.Location = new Point(20, 12);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 58);
-        pnlToolbar.TabIndex = 2;
-        // 
-        // lblSearch
-        // 
-        lblSearch.AutoSize = true;
-        lblSearch.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSearch.Location = new Point(0, 2);
-        lblSearch.Name = "lblSearch";
-        lblSearch.TabIndex = 0;
-        lblSearch.Text = "Search";
-        // 
+        pnlToolbar.Size = new Size(1038, 48);
+        pnlToolbar.TabIndex = 0;
+        //
         // txtSearch
-        // 
-        txtSearch.PlaceholderText = "Name or email";
-        txtSearch.Location = new Point(0, 22);
+        //
+        txtSearch.Location = new Point(3, 12);
         txtSearch.Name = "txtSearch";
-        txtSearch.Size = new Size(240, 23);
-        txtSearch.TabIndex = 1;
+        txtSearch.PlaceholderText = "Search name or email";
+        txtSearch.Size = new Size(230, 23);
+        txtSearch.TabIndex = 0;
         txtSearch.TextChanged += FilterChanged;
-        // 
-        // lblRole
-        // 
-        lblRole.AutoSize = true;
-        lblRole.ForeColor = Color.FromArgb(98, 112, 120);
-        lblRole.Location = new Point(252, 2);
-        lblRole.Name = "lblRole";
-        lblRole.TabIndex = 2;
-        lblRole.Text = "Role";
-        // 
+        //
         // cboRole
-        // 
+        //
         cboRole.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboRole.Location = new Point(252, 22);
+        cboRole.Location = new Point(251, 12);
         cboRole.Name = "cboRole";
         cboRole.Size = new Size(150, 23);
-        cboRole.TabIndex = 3;
+        cboRole.TabIndex = 1;
         cboRole.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblStatus
-        // 
-        lblStatus.AutoSize = true;
-        lblStatus.ForeColor = Color.FromArgb(98, 112, 120);
-        lblStatus.Location = new Point(414, 2);
-        lblStatus.Name = "lblStatus";
-        lblStatus.TabIndex = 4;
-        lblStatus.Text = "Status";
-        // 
+        //
         // cboStatus
-        // 
+        //
         cboStatus.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboStatus.Location = new Point(414, 22);
+        cboStatus.Location = new Point(419, 12);
         cboStatus.Name = "cboStatus";
         cboStatus.Size = new Size(150, 23);
-        cboStatus.TabIndex = 5;
+        cboStatus.TabIndex = 2;
         cboStatus.SelectedIndexChanged += FilterChanged;
-        // 
+        //
         // btnAdd
-        // 
+        //
         btnAdd.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnAdd.Location = new Point(916, 18);
+        btnAdd.Location = new Point(898, 7);
         btnAdd.Name = "btnAdd";
-        btnAdd.Size = new Size(130, 30);
-        btnAdd.TabIndex = 6;
+        btnAdd.Size = new Size(140, 34);
+        btnAdd.TabIndex = 3;
         btnAdd.Text = "Add staff";
         btnAdd.Click += btnAdd_Click;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 52);
-        pnlHeader.TabIndex = 3;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Staff accounts";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(1, 26);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(1040, 22);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "Accounts are deactivated, never deleted. You can't deactivate yourself, and the club always keeps one active Admin.";
-        // 
+        //
         // PeopleTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
         Controls.Add(pnlCard);
         Name = "PeopleTab";
-        ((System.ComponentModel.ISupportInitialize)grid).EndInit();
+        Size = new Size(1080, 560);
         pnlCard.ResumeLayout(false);
-        pnlCard.PerformLayout();
-        pnlActions.ResumeLayout(false);
-        pnlActions.PerformLayout();
+        ((System.ComponentModel.ISupportInitialize)grid).EndInit();
+        pnlFooter.ResumeLayout(false);
+        pnlFooter.PerformLayout();
         pnlToolbar.ResumeLayout(false);
         pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
 
     private Panel pnlCard;
     private DataGridView grid;
-    private Panel pnlActions;
+    private Panel pnlFooter;
     private Label lblCount;
+    private Button btnEdit;
     private Panel pnlToolbar;
-    private Label lblSearch;
     private TextBox txtSearch;
-    private Label lblRole;
     private ComboBox cboRole;
-    private Label lblStatus;
     private ComboBox cboStatus;
     private Button btnAdd;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
 }

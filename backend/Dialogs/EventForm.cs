@@ -1,6 +1,7 @@
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -20,6 +21,7 @@ public partial class EventForm : Form
         _isTest = isTest;
         _id = id;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;

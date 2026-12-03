@@ -1,0 +1,751 @@
+<title>NTA CRMS Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+/* Layout: one column of raised panels on a warm putty surface; mock screens sit in wide carved trays that scroll sideways on phones.
+   Look: version 3 (colour) is the default; [data-look="v2"] and [data-look="v1"] restore those versions' values for comparison. */
+:root {
+  --surface: #E7DDCD;   /* warmer than v2: more of the sand and background tones */
+  --floor: #DDD2BF;     /* bottom of a neutral carved hollow */
+  --paper: #F8F6EE;
+  --hi: #FFFDF8;
+  --lo: #C7B9A1;
+  --lo-deep: #AA987C;
+  --ink: #2E3A2F;       /* primary */
+  --ink-2: #535E4E;     /* 5.1:1 on the surface */
+  --sage: #6B7F5B;      /* secondary */
+  --sand: #D9C9B2;      /* tertiary */
+  --clay: #C96F4F;      /* accent */
+  --clay-ink: #8A412D;  /* 5.4:1 on the surface, 4.9:1 on the darkest face */
+  --rule: rgba(46, 58, 47, 0.10);
+  --font-ui: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-data: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --face: linear-gradient(145deg, #F1E9DB, #DDD2BE);
+  --face-lg: linear-gradient(160deg, #ECE3D4, #E1D7C5);
+  --bevel: inset 1px 1px 0 rgba(255, 253, 248, 0.75), inset -1px -1px 0 rgba(46, 58, 47, 0.08);
+  --raise: 10px 10px 22px var(--lo), -9px -9px 20px var(--hi), var(--bevel);
+  --raise-sm: 5px 5px 11px var(--lo), -5px -5px 11px var(--hi), var(--bevel);
+  --raise-hover: 7px 7px 14px var(--lo), -7px -7px 14px var(--hi), var(--bevel);
+  --inset: inset 7px 7px 14px var(--lo), inset -7px -7px 14px var(--hi);
+  --inset-sm: inset 3px 3px 7px var(--lo), inset -3px -3px 7px var(--hi);
+  --carve: inset 2px 2px 0 rgba(46, 58, 47, 0.16), inset 7px 7px 11px var(--lo-deep), inset -6px -6px 10px var(--hi);
+  --emboss: 1px 1px 0 rgba(255, 253, 248, 0.85);
+  --primary-face: linear-gradient(145deg, #4B5E4C, #222C23);
+  --primary-shadow: 5px 5px 11px var(--lo), -5px -5px 11px var(--hi), inset 1px 1px 0 rgba(255, 255, 255, 0.2);
+  /* selections: carved in sage */
+  --sel-bg: linear-gradient(145deg, #B8C2A2, #CDD5BB);
+  --sel-shadow: inset 2px 2px 0 rgba(46, 58, 47, 0.18), inset 6px 6px 10px #93A07E, inset -5px -5px 9px rgba(255, 253, 248, 0.8);
+  --sel-ink: var(--ink);
+  --sel-weight: 800;
+  --seg-bg: var(--face);
+  --seg-track: var(--raise-sm);
+  --nav-on-bg: var(--sel-bg);
+  --nav-on-shadow: var(--sel-shadow);
+  --nav-icon: var(--sage);
+  --nav-on-icon: var(--ink);
+  --row-sel-bg: linear-gradient(145deg, #C9D0B6, #DADFCB);
+  --row-sel-shadow: inset 2px 2px 0 rgba(46, 58, 47, 0.14), inset 5px 5px 9px #A2AE8E, inset -4px -4px 8px rgba(255, 253, 248, 0.8);
+  --press-bg: var(--floor);
+  --press: var(--carve);
+  --tray-bg: var(--floor);
+  /* colour presence */
+  --eyebrow: #4E5F43;               /* dark sage, 4.6:1 or better on every face */
+  --chip-bg: #DCCCB2;               /* sand inlay */
+  --chip-ink: var(--ink);
+  --warn-bg: #EDCFBE;               /* light terracotta */
+  --warn-ink: #8A412D;              /* 4.9:1 on the tint */
+  --badge-bg: linear-gradient(145deg, #AE583D, #93452F);
+  --count-bg: #DCCCB2;
+  --hot-bg: #EDCFBE;
+  --mark-bg: var(--primary-face);
+  --brand-ink: #E8D9BE;
+  --logo-bg: var(--primary-face);
+  --logo-shadow: var(--primary-shadow);
+  --logo-box-w: 46px; --logo-box-h: 34px; --logo-w: 31px; --logo-h: 20px;
+  --iw-size: 30px; --iw-pad: 6px; --iw-bg: #D5DBC4; --iw-shadow: var(--inset-sm); --iw-ink: #4E5F43;
+  color-scheme: light;
+}
+:root[data-look="v2"] {
+  --surface: #E6E0D3; --floor: #DBD3C3; --hi: #FFFFFF; --lo: #C2B7A2; --lo-deep: #A99C83;
+  --clay-ink: #974A34; --rule: rgba(46, 58, 47, 0.09);
+  --face: linear-gradient(145deg, #EFEAE0, #DCD5C6); --face-lg: linear-gradient(160deg, #EAE5DA, #E0D9CA);
+  --bevel: inset 1px 1px 0 rgba(255, 255, 255, 0.7), inset -1px -1px 0 rgba(46, 58, 47, 0.07);
+  --carve: inset 2px 2px 0 rgba(46, 58, 47, 0.14), inset 7px 7px 11px var(--lo-deep), inset -6px -6px 10px var(--hi);
+  --emboss: 1px 1px 0 rgba(255, 255, 255, 0.85);
+  --primary-face: linear-gradient(145deg, #435444, #212A22);
+  --sel-bg: var(--floor); --sel-shadow: var(--carve);
+  --nav-on-bg: var(--floor); --nav-on-shadow: var(--carve); --nav-icon: currentColor; --nav-on-icon: var(--sage);
+  --row-sel-bg: var(--floor); --row-sel-shadow: var(--carve);
+  --eyebrow: var(--ink-2); --chip-bg: transparent; --chip-ink: var(--ink-2); --warn-bg: transparent; --warn-ink: var(--clay-ink);
+  --badge-bg: var(--clay); --count-bg: transparent; --hot-bg: transparent;
+  --mark-bg: var(--face); --brand-ink: var(--ink); --logo-bg: transparent; --logo-shadow: none;
+  --logo-box-w: 38px; --logo-box-h: 25px; --logo-w: 38px; --logo-h: 25px;
+  --iw-size: 18px; --iw-pad: 0px; --iw-bg: transparent; --iw-shadow: none; --iw-ink: var(--sage);
+}
+:root[data-look="v1"] {
+  --surface: #EEE9DD; --floor: #EEE9DD; --hi: #FFFFFF; --lo: #CFC6B3; --lo-deep: #CFC6B3;
+  --ink-2: #5B6655; --clay-ink: #A2513A; --rule: rgba(46, 58, 47, 0.08);
+  --face: #EEE9DD; --face-lg: #EEE9DD; --bevel: 0 0 0 transparent;
+  --raise: 6px 6px 14px var(--lo), -6px -6px 14px var(--hi);
+  --raise-sm: 3px 3px 7px var(--lo), -3px -3px 7px var(--hi);
+  --raise-hover: 4px 4px 9px var(--lo), -4px -4px 9px var(--hi);
+  --inset: inset 4px 4px 9px var(--lo), inset -4px -4px 9px var(--hi);
+  --inset-sm: inset 2px 2px 5px var(--lo), inset -2px -2px 5px var(--hi);
+  --carve: var(--inset-sm);
+  --emboss: none;
+  --primary-face: linear-gradient(145deg, #3B4A3C, #252F26);
+  --primary-shadow: var(--raise-sm);
+  --sel-bg: var(--surface); --sel-shadow: var(--raise-sm); --sel-weight: 600;
+  --seg-bg: transparent; --seg-track: var(--inset-sm);
+  --nav-on-bg: transparent; --nav-on-shadow: var(--inset-sm); --nav-icon: currentColor; --nav-on-icon: var(--sage);
+  --row-sel-bg: rgba(255, 255, 255, 0.55); --row-sel-shadow: none;
+  --press-bg: var(--surface); --press: var(--inset-sm);
+  --tray-bg: transparent;
+  --eyebrow: var(--ink-2); --chip-bg: transparent; --chip-ink: var(--ink-2); --warn-bg: transparent; --warn-ink: var(--clay-ink);
+  --badge-bg: var(--clay); --count-bg: transparent; --hot-bg: transparent;
+  --mark-bg: var(--face); --brand-ink: var(--ink); --logo-bg: transparent; --logo-shadow: none;
+  --logo-box-w: 38px; --logo-box-h: 25px; --logo-w: 38px; --logo-h: 25px;
+  --iw-size: 18px; --iw-pad: 0px; --iw-bg: transparent; --iw-shadow: none; --iw-ink: var(--sage);
+}
+
+* { box-sizing: border-box; }
+body { background: var(--surface); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px;
+  transition: background-color 0.25s; }
+.page { max-width: 1180px; margin: 0 auto; display: grid; gap: 34px; }
+h1, h2, h3 { font-family: var(--font-ui); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; text-shadow: var(--emboss); }
+h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
+h3 { font-size: 17px; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--ink-2); }
+.eyebrow { font: 700 11px/1.2 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--eyebrow); }
+.stack { display: grid; gap: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.only-v2, .only-v1 { display: none; }
+:root[data-look="v2"] .only-v2, :root[data-look="v1"] .only-v1 { display: inline; }
+:root[data-look="v2"] .only-v3, :root[data-look="v1"] .only-v3 { display: none; }
+
+/* surfaces */
+.panel { background: var(--face-lg); border-radius: 26px; box-shadow: var(--raise); padding: 26px; display: grid; gap: 18px; min-width: 0; }
+.card { background: var(--face); border-radius: 18px; box-shadow: var(--raise-sm); padding: 16px; min-width: 0; }
+.tray { background: var(--tray-bg); border-radius: 22px; box-shadow: var(--inset); padding: 24px; overflow-x: auto; }
+.well { background: var(--surface); border-radius: 12px; box-shadow: var(--inset-sm); padding: 8px 12px; font: 400 13px var(--font-data); color: var(--ink-2); min-height: 34px; display: flex; align-items: center; gap: 8px; }
+
+/* controls */
+.btn { font: 600 13px var(--font-ui); padding: 9px 18px; border-radius: 999px; border: 0; background: var(--face); color: var(--ink);
+  box-shadow: var(--raise-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.btn:hover { box-shadow: var(--raise-hover); }
+.btn:active, .btn.pressed { background: var(--press-bg); box-shadow: var(--press); }
+.btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
+.btn.primary { background: var(--primary-face); color: var(--paper); box-shadow: var(--primary-shadow); }
+.btn.danger { color: var(--clay-ink); }
+.btn.round { width: 46px; height: 46px; padding: 0; justify-content: center; border-radius: 50%; }
+.btn svg, .nav svg, .ico { width: 18px; height: 18px; flex: none; }
+.seg { display: inline-flex; gap: 4px; padding: 5px; border-radius: 999px; background: var(--seg-bg); box-shadow: var(--seg-track); }
+.seg button { font: 600 12px var(--font-ui); border: 0; background: transparent; color: var(--ink-2); padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sel-bg); color: var(--sel-ink); box-shadow: var(--sel-shadow); font-weight: var(--sel-weight); text-shadow: var(--emboss); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font: 700 11px var(--font-data); color: var(--chip-ink); background: var(--chip-bg); box-shadow: var(--inset-sm); white-space: nowrap; }
+.chip.warn { color: var(--warn-ink); background: var(--warn-bg); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clay); flex: none; }
+.toggle { width: 46px; height: 24px; border-radius: 999px; box-shadow: var(--inset-sm); position: relative; display: inline-block; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--face); box-shadow: var(--raise-sm); }
+.toggle.on { background: linear-gradient(145deg, #7A8E69, #5D6F4F); }
+.toggle.on::after { left: 25px; }
+
+/* intro */
+.hero { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+.mark { width: 92px; height: 92px; border-radius: 28px; background: var(--mark-bg); color: var(--brand-ink); box-shadow: var(--raise); display: grid; place-items: center; }
+.mark svg { width: 62px; height: 40px; }
+.meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.changes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 26px; font-size: 14px; }
+.changes div { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+
+/* layer diagram */
+.layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.layer { display: grid; gap: 8px; align-content: start; }
+.layer .n { font: 800 13px var(--font-ui); width: 30px; height: 30px; border-radius: 50%; background: var(--count-bg); box-shadow: var(--inset-sm); display: grid; place-items: center; }
+.layer p { font-size: 14px; }
+.limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 26px; font-size: 14px; }
+.limits div { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+
+/* palette */
+.swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.sw { display: grid; gap: 8px; }
+.sw b { height: 74px; border-radius: 18px; box-shadow: var(--raise-sm); display: block; }
+.sw span { font: 700 12px var(--font-data); }
+.sw small { font: 400 12px var(--font-data); color: var(--ink-2); }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.gallery .card { display: grid; gap: 12px; align-content: start; }
+
+/* font specimens */
+.spec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.spec .big { font: 800 34px/1.05 var(--font-ui); letter-spacing: -0.01em; text-shadow: var(--emboss); }
+.spec .data { font: 400 15px/1.6 var(--font-data); font-variant-numeric: tabular-nums; }
+
+/* plan table */
+table { border-collapse: collapse; width: 100%; font-family: var(--font-data); font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font: 700 10.5px var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--eyebrow); padding: 8px 10px; }
+td { padding: 9px 10px; border-top: 1px solid var(--rule); vertical-align: top; }
+
+/* record lists in the mocks: a selected record is carved */
+.tlist { display: grid; gap: 2px; }
+.trow { display: grid; grid-template-columns: 1.3fr 1.75fr 0.95fr 0.85fr 0.6fr; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px;
+  font: 400 13px var(--font-data); font-variant-numeric: tabular-nums; border-top: 1px solid var(--rule); }
+.trow.th { border-top: 0; font: 700 10.5px var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--eyebrow); padding-block: 4px 6px; }
+.trow .num { text-align: right; }
+.trow.sel { background: var(--row-sel-bg); box-shadow: var(--row-sel-shadow); border-top-color: transparent; color: var(--sel-ink); font-weight: 700; text-shadow: var(--emboss); }
+.trow.sel + .trow { border-top-color: transparent; }
+
+/* mock app */
+.app { width: 1120px; display: grid; grid-template-columns: 196px 1fr; gap: 20px; padding: 18px; border-radius: 30px; background: var(--face-lg); box-shadow: var(--raise); }
+.side { display: grid; align-content: start; gap: 6px; padding: 6px 4px; }
+.brand { display: flex; gap: 10px; align-items: center; margin: 4px 6px 18px; font: 800 15px/1.1 var(--font-ui); }
+.brand .logo { width: var(--logo-box-w); height: var(--logo-box-h); border-radius: 11px; background: var(--logo-bg); box-shadow: var(--logo-shadow); color: var(--brand-ink); display: grid; place-items: center; flex: none; }
+.brand .logo svg { width: var(--logo-w); height: var(--logo-h); }
+.brand small { display: block; font: 600 10px var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--eyebrow); }
+.nav { display: flex; gap: 11px; align-items: center; padding: 10px 12px; border-radius: 14px; font: 600 13px var(--font-ui); color: var(--ink-2); }
+.nav svg { color: var(--nav-icon); }
+.nav.on { background: var(--nav-on-bg); box-shadow: var(--nav-on-shadow); color: var(--sel-ink); font-weight: var(--sel-weight); text-shadow: var(--emboss); }
+.nav.on svg { color: var(--nav-on-icon); }
+.side .club { margin-top: 26px; padding: 12px; border-radius: 14px; background: var(--face); box-shadow: var(--raise-sm); font: 400 11.5px/1.45 var(--font-data); color: var(--ink-2); }
+.main { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.top h2 { font-size: 28px; text-shadow: var(--emboss); }
+.who { display: flex; align-items: center; gap: 10px; font: 600 12px var(--font-ui); color: var(--ink-2); }
+.avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--face); box-shadow: var(--raise-sm); display: grid; place-items: center; font: 800 12px var(--font-ui); color: var(--ink); flex: none; }
+.badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--badge-bg); color: var(--paper); font: 700 11px/20px var(--font-data); text-align: center; }
+
+/* dashboard mock */
+.group { display: grid; gap: 10px; }
+.cards4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.stat { display: grid; gap: 4px; }
+.stat .label { display: flex; gap: 8px; align-items: center; }
+.stat .label .ico { width: var(--iw-size); height: var(--iw-size); padding: var(--iw-pad); border-radius: 50%; background: var(--iw-bg); box-shadow: var(--iw-shadow); color: var(--iw-ink); }
+.stat .v { font: 800 32px/1.1 var(--font-ui); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-shadow: var(--emboss); }
+.stat .s { font: 400 12.5px var(--font-data); color: var(--ink-2); }
+.stat .a { font: 700 12px var(--font-data); color: var(--clay-ink); display: flex; gap: 6px; align-items: center; }
+.split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.list { display: grid; gap: 4px; }
+.li { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 12px; align-items: center; padding: 8px 6px; font: 400 13px var(--font-data); }
+.li b { font-weight: 700; }
+.att { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 9px 6px; font: 400 13px var(--font-data); }
+.count { width: 34px; height: 34px; border-radius: 12px; background: var(--count-bg); box-shadow: var(--inset-sm); display: grid; place-items: center; font: 800 14px var(--font-ui); }
+.count.hot { background: var(--hot-bg); color: var(--warn-ink); }
+.actions { display: flex; gap: 14px; }
+.act { display: grid; justify-items: center; gap: 6px; font: 600 11px var(--font-ui); color: var(--ink-2); }
+
+/* payments mock */
+.counter { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.field { display: grid; gap: 5px; }
+.field .lbl { font: 700 11px var(--font-ui); letter-spacing: 0.06em; color: var(--eyebrow); }
+.field .well.strong { color: var(--ink); font-weight: 700; }
+.paying { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 14px; background: var(--row-sel-bg); box-shadow: var(--inset-sm); font: 400 12.5px var(--font-data); }
+.total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 16px; border-radius: 16px; box-shadow: var(--inset); }
+.total b { font: 800 26px var(--font-ui); font-variant-numeric: tabular-nums; text-shadow: var(--emboss); }
+.helpnote { display: grid; gap: 6px; font: 400 13px/1.5 var(--font-data); }
+
+/* reports mock */
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.strip { display: grid; gap: 10px; }
+.strip .vals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kv { display: grid; gap: 2px; }
+.kv b { font: 800 20px var(--font-ui); font-variant-numeric: tabular-nums; text-shadow: var(--emboss); }
+.kv span { font: 400 11.5px var(--font-data); color: var(--ink-2); }
+.kv em { font: 700 10.5px var(--font-data); font-style: normal; color: var(--ink-2); }
+.graphs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.graph { display: grid; gap: 8px; }
+.graph .head { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.graph .head .well { min-height: 28px; padding: 4px 10px; font-size: 11.5px; }
+.graph svg { width: 100%; height: auto; display: block; }
+.graph svg text { font-family: var(--font-data); font-size: 10px; fill: var(--ink-2); }
+.legend { display: flex; gap: 14px; font: 400 11.5px var(--font-data); color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* plan */
+.plan table td:first-child { font: 700 13px var(--font-ui); white-space: nowrap; }
+.plan td { min-width: 180px; }
+.steps { display: grid; gap: 12px; counter-reset: s; }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+.step::before { counter-increment: s; content: counter(s); width: 34px; height: 34px; border-radius: 50%; background: var(--face); box-shadow: var(--raise-sm); display: grid; place-items: center; font: 800 14px var(--font-ui); }
+.qs { display: grid; gap: 14px; }
+.q { display: grid; gap: 6px; }
+.q b { font: 700 15px var(--font-ui); }
+
+@media (max-width: 860px) {
+  .layers, .gallery, .spec, .limits, .changes { grid-template-columns: 1fr; }
+  .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero { grid-template-columns: 1fr; }
+  .panel { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="belt" viewBox="0 0 64 40"><g fill="currentColor"><path d="M2 9h22v8H2z"/><path d="M40 9h22v8H40z"/><path d="M25 4l14 1 2 15-17 1z"/><path d="M27 21h6L18 38l-7-4z"/><path d="M31 21h6l16 13-7 4z"/></g></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></g></symbol>
+    <symbol id="i-leads" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9.5h4l8-5v15l-8-5H3z"/><path d="M18 8.5a5 5 0 0 1 0 7M7 14.5l1.5 5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-dobok" viewBox="0 0 24 24"><path fill="currentColor" d="M8.5 3l3.5 4 3.5-4L21 6.5l-2.2 4.2-1.8-.9V21H7V9.8l-1.8.9L3 6.5z"/><path d="M12 7l-2.5 5.5M12 7l2.5 5.5M7.5 14h9" style="stroke:var(--surface)" stroke-width="1.4" fill="none"/></symbol>
+    <symbol id="i-pay" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="13" rx="3" fill="currentColor"/><path d="M2.5 10h19" style="stroke:var(--surface)" stroke-width="1.6"/><circle cx="16.5" cy="14.5" r="1.8" style="fill:var(--surface)"/></symbol>
+    <symbol id="i-biz" viewBox="0 0 24 24"><path d="M9 6V4.5h6V6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="6.5" width="18" height="13" rx="3" fill="currentColor"/><path d="M3 12h18" style="stroke:var(--surface)" stroke-width="1.4"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="12" width="4.5" height="9" rx="1.5"/><rect x="9.75" y="6" width="4.5" height="15" rx="1.5"/><rect x="16.5" y="9" width="4.5" height="12" rx="1.5"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19 8a7.5 7.5 0 0 0-13-1.5M5 16a7.5 7.5 0 0 0 13 1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 3.5V8h-4.5M5 20.5V16h4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6z"/><circle cx="12" cy="19.5" r="2" fill="currentColor"/></symbol>
+    <symbol id="i-boards" viewBox="0 0 24 24"><g fill="currentColor"><path d="M2.5 13l9-4.5 5 2.5-9 4.5z"/><path d="M8 17.5l9-4.5 4.5 2.2-9 4.6z"/></g></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<main class="page">
+
+  <section class="hero">
+    <div class="mark" aria-hidden="true"><svg><use href="#belt"/></svg></div>
+    <div class="stack">
+      <div class="eyebrow">NTA Athlete CRMS · design proposal, version 3</div>
+      <h1>A carved look for every club screen</h1>
+      <p class="muted">Version 3 keeps version 2's carving and brings your colours forward: selections are carved in sage, the surface is warmer, and the primary, tertiary and accent colours each show up more. Use the Look switch to compare with versions 2 and 1. Both are also saved as they were.</p>
+      <div class="meta">
+        <span class="eyebrow">Look</span>
+        <div class="seg" role="group" aria-label="Look">
+          <button type="button" id="look-v3" data-l="v3" aria-pressed="true">Colour · version 3</button>
+          <button type="button" id="look-v2" data-l="v2" aria-pressed="false">Carved · version 2</button>
+          <button type="button" id="look-v1" data-l="v1" aria-pressed="false">Soft · version 1</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">What changed in version 3</div>
+      <h2>Colour in every carving</h2>
+    </div>
+    <div class="changes">
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Selections.</b> The active module, tab and record are still carved in, but the hollow is now sage green (your secondary colour) with bold primary-green text. They stand out at a glance without becoming a flat block of colour.</span></div>
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Surface.</b> Warmer (#E7DDCD): more of your sand and background tones, less grey. The highlights are a warm white to match.</span></div>
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Primary.</b> The belt mark sits on a primary-green tile, and primary buttons have a richer gradient.</span></div>
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Secondary.</b> Module icons are sage, card icons sit in small sage wells, and section labels are dark sage.</span></div>
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Tertiary.</b> Status chips and counters are sand inlays instead of empty outlines. They are all the same colour, so statuses are still not colour-coded.</span></div>
+      <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span><b>Accent.</b> Things that need attention get terracotta: Overdue and Denied chips, waiting complaints, and the badge on Sync. Accent still means attention only.</span></div>
+    </div>
+    <p class="muted" style="font-size:13px">Every text colour was checked against the surface it sits on, including the green and terracotta tints, and reads at 4.5:1 or better.</p>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Your one rule</div>
+      <h2>The designer files stay plain drag-and-drop</h2>
+      <p class="muted">The look is a skin that the app puts on when it starts. Visual Studio keeps showing ordinary buttons, panels and tables that you can drag around exactly as now.</p>
+    </div>
+    <div class="layers">
+      <div class="card layer"><span class="n">1</span><h3>Designer files</h3><p class="muted">Standard WinForms controls only. Layout changes (the payments counter, 8 dashboard cards, 3 graphs per row) are made here, so they stay draggable.</p></div>
+      <div class="card layer"><span class="n">2</span><h3>Skin, at launch</h3><p class="muted">One shared skin goes through each screen when it opens and gives every control its colour, font, rounded shape, depth and icon. No styling is stored in the designer files.</p></div>
+      <div class="card layer"><span class="n">3</span><h3>What staff see</h3><p class="muted">The carved screens. The skin has an off switch: with it off, the app still runs with the plain look, which is also a safe fallback.</p></div>
+    </div>
+    <div class="stack">
+      <div class="eyebrow">What Windows Forms allows</div>
+      <div class="limits">
+        <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span>Curved faces, two-layer shadows, bevels, tinted carvings and sand inlays are all drawn by the skin, so version 3 carries over to the app. Shadows need a little room, so tight spots get a few pixels more space.</span></div>
+        <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span>Selected table rows are painted as a carved sage strip, and fields sit in carved wells.</span></div>
+        <div><svg class="ico" style="color:var(--sage)"><use href="#i-check"/></svg><span>Both fonts ship with the app (open licence), so no PC needs to install anything.</span></div>
+        <div><svg class="ico" style="color:var(--clay)"><use href="#i-help"/></svg><span>Windows draws the inside of text boxes, drop-down lists and date pickers itself. They get the colours and fonts, but their open lists and calendars keep the Windows shape.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Style</div>
+      <h2>Your Earthy Minimal palette, carved</h2>
+      <p class="muted">Every element is pressed out of one warm surface or into it, lit from the top left. Each of your five colours has a job, and each one now shows.</p>
+    </div>
+    <div class="swatches">
+      <div class="sw"><b style="background:#2E3A2F"></b><span>#2E3A2F · Primary</span><small>Text, primary buttons, the brand tile, selected text</small></div>
+      <div class="sw"><b style="background:#6B7F5B"></b><span>#6B7F5B · Secondary</span><small>Selections, module icons, icon wells, switches</small></div>
+      <div class="sw"><b style="background:#D9C9B2"></b><span>#D9C9B2 · Tertiary</span><small>Chip and counter inlays, the warm surface</small></div>
+      <div class="sw"><b style="background:#C96F4F"></b><span>#C96F4F · Accent</span><small>Attention only: badges, Overdue, Cancel and Void</small></div>
+      <div class="sw"><b style="background:var(--surface)"></b><span><span class="only-v3">#E7DDCD</span><span class="only-v2">#E6E0D3</span><span class="only-v1">#EEE9DD</span> · Surface</span><small>From #F8F6EE and #D9C9B2</small></div>
+    </div>
+    <div class="gallery">
+      <div class="card">
+        <div class="eyebrow">Buttons</div>
+        <div class="row"><button class="btn primary" type="button"><svg><use href="#i-check"/></svg>Save payment</button><button class="btn" type="button">Cancel</button></div>
+        <div class="row"><button class="btn pressed" type="button">Pressed</button><button class="btn danger" type="button">Void payment</button><button class="btn round" type="button" aria-label="Add"><svg><use href="#i-plus"/></svg></button></div>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Fields</div>
+        <div class="well"><svg class="ico"><use href="#i-search"/></svg>Search athletes</div>
+        <div class="well" style="justify-content:space-between"><span>Cash</span><svg class="ico"><use href="#i-down"/></svg></div>
+        <div class="row"><span class="toggle on" role="img" aria-label="Switch on"></span><span class="muted" style="font-size:13px">Email opt-in</span></div>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Tabs, records and statuses</div>
+        <div class="seg" role="group" aria-label="Example tabs"><button type="button" aria-pressed="true">Payments</button><button type="button" aria-pressed="false">Feedback</button></div>
+        <div class="tlist" style="gap:0">
+          <div class="trow sel" style="grid-template-columns:1fr auto;border-top:0"><span>Vicente Garcia</span><span class="chip">Unpaid</span></div>
+          <div class="trow" style="grid-template-columns:1fr auto"><span>Rosario Lim</span><span class="chip warn"><span class="dot"></span>Overdue</span></div>
+        </div>
+        <p class="muted" style="font-size:12.5px">Statuses share one sand chip, so they stay neutral as you asked earlier. Terracotta appears only on things that need attention.</p>
+      </div>
+    </div>
+    <div class="spec">
+      <div class="card stack">
+        <div class="eyebrow">Main font · titles, buttons, labels</div>
+        <div class="big">Kaizen · Promotion test, Dec 8</div>
+        <p class="muted" style="font-size:13px">Decided: Bricolage Grotesque. Its slightly hand-cut shapes suit a martial-arts club.</p>
+      </div>
+      <div class="card stack">
+        <div class="eyebrow">Table font · records and numbers</div>
+        <div class="data">Vicente Garcia · Quarterly · ₱3,300.00<br>Jericho Flores · Promotion test · ₱850.00<br>Il1 O0 · Nov 28, 2026 7:45 pm</div>
+        <p class="muted" style="font-size:13px">Decided: Atkinson Hyperlegible. Look-alike characters (I l 1, O 0) can't be confused, which matters in names and amounts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Screen 1 of 3</div>
+      <h2>Dashboard: 8 cards in two groups</h2>
+      <p class="muted">Today's operations on top and follow-ups below. Open feedback and low stock are no longer cards: they move into a short Needs attention list, which only shows lines that aren't zero. The buttons at the top become everyday tasks.</p>
+    </div>
+    <div class="tray">
+      <div class="app">
+        <aside class="side">
+          <div class="brand"><span class="logo"><svg><use href="#belt"/></svg></span><span>NTA<small>Athlete CRMS</small></span></div>
+          <div class="nav on"><svg><use href="#i-dash"/></svg>Dashboard</div>
+          <div class="nav"><svg><use href="#i-leads"/></svg>Leads &amp; Inquiries</div>
+          <div class="nav"><svg><use href="#i-dobok"/></svg>Athletes</div>
+          <div class="nav"><svg><use href="#i-pay"/></svg>Payments &amp; Feedback</div>
+          <div class="nav"><svg viewBox="0 0 64 40"><use href="#belt"/></svg>Development</div>
+          <div class="nav"><svg><use href="#i-biz"/></svg>Business</div>
+          <div class="nav"><svg><use href="#i-chart"/></svg>Reports</div>
+          <div class="club">Kaizen · Kiazen TKD Main<br>Standard plan · active</div>
+        </aside>
+        <div class="main">
+          <div class="top">
+            <h2>Good evening, Ana</h2>
+            <div class="row">
+              <button class="btn" type="button"><svg><use href="#i-sync"/></svg>Sync to cloud <span class="badge">1,762</span></button>
+              <div class="who"><span class="avatar">AV</span>Admin</div>
+            </div>
+          </div>
+          <div class="row" style="justify-content:space-between">
+            <span class="eyebrow">Sunday, Nov 29, 2026</span>
+            <div class="actions">
+              <div class="act"><button class="btn round primary" type="button" aria-label="Check in"><svg><use href="#i-check"/></svg></button>Check in</div>
+              <div class="act"><button class="btn round" type="button" aria-label="Enroll"><svg><use href="#i-dobok"/></svg></button>Enroll</div>
+              <div class="act"><button class="btn round" type="button" aria-label="Add lead"><svg><use href="#i-leads"/></svg></button>Add lead</div>
+              <div class="act"><button class="btn round" type="button" aria-label="Take payment"><svg><use href="#i-pay"/></svg></button>Take payment</div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="eyebrow">Today at the club</span>
+            <div class="cards4">
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-check"/></svg><span class="eyebrow">Check-ins today</span></span><span class="v">18</span><span class="s">2 denied, 1 override waiting</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-dobok"/></svg><span class="eyebrow">Active members</span></span><span class="v">27</span><span class="a"><span class="dot"></span>5 expire this week</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-cal"/></svg><span class="eyebrow">Next event</span></span><span class="v">Dec 8</span><span class="s">December promotion test · 6 athletes</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-boards"/></svg><span class="eyebrow">Ready to test</span></span><span class="v">5</span><span class="s">enough sessions, not in a test yet</span></div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="eyebrow">Follow up</span>
+            <div class="cards4">
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-leads"/></svg><span class="eyebrow">Open leads</span></span><span class="v">21</span><span class="s">3 trial classes in the next 7 days</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-bell"/></svg><span class="eyebrow">At-risk athletes</span></span><span class="v">7</span><span class="a"><span class="dot"></span>2 with no action yet</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-pay"/></svg><span class="eyebrow">Unpaid balances</span></span><span class="v">₱9,400</span><span class="a"><span class="dot"></span>₱1,500 overdue</span></div>
+              <div class="card stat"><span class="label"><svg class="ico"><use href="#i-chart"/></svg><span class="eyebrow">Collected this month</span></span><span class="v">₱36,670</span><span class="s">₱2,700 refunded</span></div>
+            </div>
+          </div>
+          <div class="split">
+            <div class="card stack">
+              <div class="row" style="justify-content:space-between"><h3>Recent check-ins</h3><span class="chip">Latest 12</span></div>
+              <div class="list">
+                <div class="li"><span class="avatar">SS</span><b>Samantha Salazar</b><span class="muted">7:45 pm</span><span class="chip">Allowed</span></div>
+                <div class="li"><span class="avatar">RF</span><b>Rafael Flores</b><span class="muted">6:32 pm</span><span class="chip">Allowed</span></div>
+                <div class="li"><span class="avatar">JG</span><b>Jericho Garcia</b><span class="muted">6:30 pm</span><span class="chip warn"><span class="dot"></span>Denied</span></div>
+                <div class="li"><span class="avatar">LC</span><b>Lorenzo Cruz</b><span class="muted">6:29 pm</span><span class="chip">Allowed</span></div>
+              </div>
+            </div>
+            <div class="card stack">
+              <h3>Needs attention</h3>
+              <div class="list">
+                <div class="att"><span class="count hot">3</span><span>complaints waiting for an Admin</span><svg class="ico"><use href="#i-down"/></svg></div>
+                <div class="att"><span class="count">4</span><span>email drafts to review</span><svg class="ico"><use href="#i-down"/></svg></div>
+                <div class="att"><span class="count">1</span><span>stock item at its reorder level</span><svg class="ico"><use href="#i-down"/></svg></div>
+                <div class="att"><span class="count">1</span><span>check-in override waiting</span><svg class="ico"><use href="#i-down"/></svg></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="muted" style="font-size:13px">Figures are examples in the shape of the Kaizen demo data. On the Basic plan, the cards for Standard features swap for Basic ones (open feedback, trials this week, emails to review), so there are always 8.</p>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Screen 2 of 3</div>
+      <h2>Payments: a counter that is always open</h2>
+      <p class="muted">The list stays on the left and the payment form is fixed on the right, like a grocery counter. It asks for exactly what Record payment asks for, with the same price, discount, amount-due and change calculations and the same checks. Clicking an unpaid row loads it into the counter. Void, refund and the late-payment reason work as they do now. The ? button is shown pressed, with this page's instructions open.</p>
+    </div>
+    <div class="tray">
+      <div class="app" style="grid-template-columns:196px 1fr">
+        <aside class="side">
+          <div class="brand"><span class="logo"><svg><use href="#belt"/></svg></span><span>NTA<small>Athlete CRMS</small></span></div>
+          <div class="nav"><svg><use href="#i-dash"/></svg>Dashboard</div>
+          <div class="nav"><svg><use href="#i-leads"/></svg>Leads &amp; Inquiries</div>
+          <div class="nav"><svg><use href="#i-dobok"/></svg>Athletes</div>
+          <div class="nav on"><svg><use href="#i-pay"/></svg>Payments &amp; Feedback</div>
+          <div class="nav"><svg viewBox="0 0 64 40"><use href="#belt"/></svg>Development</div>
+          <div class="nav"><svg><use href="#i-biz"/></svg>Business</div>
+          <div class="nav"><svg><use href="#i-chart"/></svg>Reports</div>
+        </aside>
+        <div class="main">
+          <div class="top">
+            <div class="row"><h2>Payments &amp; Feedback</h2><button class="btn round pressed" type="button" aria-label="How this page works" aria-expanded="true" style="width:34px;height:34px"><svg><use href="#i-help"/></svg></button></div>
+            <div class="seg" role="group" aria-label="Tabs"><button type="button" aria-pressed="true">Payments</button><button type="button" aria-pressed="false">Feedback &amp; Complaints</button></div>
+          </div>
+          <div class="card helpnote">
+            <span class="eyebrow">How this page works</span>
+            <span>Enrollment collects an athlete's first membership payment. This counter takes renewals and every other charge, always in full: there are no partial payments.</span>
+            <span class="muted">The date filter looks at the payment date for paid charges and at the due date for unpaid ones.</span>
+          </div>
+          <div class="counter">
+            <div class="card stack">
+              <div class="filters">
+                <div class="well" style="flex:1 1 160px"><svg class="ico"><use href="#i-search"/></svg>Search athlete</div>
+                <div class="seg" role="group" aria-label="Status"><button type="button" aria-pressed="false">All</button><button type="button" aria-pressed="true">Unpaid</button><button type="button" aria-pressed="false">Paid</button></div>
+                <div class="well">All charge types <svg class="ico"><use href="#i-down"/></svg></div>
+                <div class="well"><svg class="ico"><use href="#i-cal"/></svg>Nov 1 – Nov 29</div>
+              </div>
+              <div class="tlist" role="table" aria-label="Charges">
+                <div class="trow th" role="row"><span role="columnheader">Athlete</span><span role="columnheader">For</span><span role="columnheader" class="num">Amount</span><span role="columnheader">Status</span><span role="columnheader">Due</span></div>
+                <div class="trow sel" role="row"><span role="cell">Vicente Garcia</span><span role="cell">Promotion test · December</span><span role="cell" class="num">₱850.00</span><span role="cell"><span class="chip">Unpaid</span></span><span role="cell">Dec 7</span></div>
+                <div class="trow" role="row"><span role="cell">Rosario Lim</span><span role="cell">Promotion test · December</span><span role="cell" class="num">₱850.00</span><span role="cell"><span class="chip">Unpaid</span></span><span role="cell">Dec 7</span></div>
+                <div class="trow" role="row"><span role="cell">Bianca Manalo</span><span role="cell">Promotion test · December</span><span role="cell" class="num">₱850.00</span><span role="cell"><span class="chip">Unpaid</span></span><span role="cell">Dec 7</span></div>
+                <div class="trow" role="row"><span role="cell">Emilio Navarro</span><span role="cell">Tournament · City Open</span><span role="cell" class="num">₱1,500.00</span><span role="cell"><span class="chip warn"><span class="dot"></span>Overdue</span></span><span role="cell">Nov 25</span></div>
+                <div class="trow" role="row"><span role="cell">Jericho Garcia</span><span role="cell">Membership · Monthly</span><span role="cell" class="num">₱1,200.00</span><span role="cell"><span class="chip">Unpaid</span></span><span role="cell">Nov 30</span></div>
+              </div>
+              <div class="row" style="justify-content:space-between"><span class="muted" style="font:400 12.5px var(--font-data)">8 open · ₱9,400.00 · ₱1,500.00 overdue</span><div class="row"><button class="btn danger" type="button">Void charge</button></div></div>
+            </div>
+            <div class="card stack">
+              <div class="row" style="justify-content:space-between"><h3>Counter</h3><button class="btn" type="button" style="padding:6px 14px">New payment</button></div>
+              <div class="paying"><span class="dot" style="background:var(--sage)"></span>Paying an open charge: Promotion test, December</div>
+              <div class="form">
+                <div class="field"><span class="lbl">Athlete payee</span><div class="well strong">Vicente Garcia</div></div>
+                <div class="field"><span class="lbl">Pay for</span><div class="well">Open charge: Promotion test</div></div>
+                <div class="field"><span class="lbl">Charge type</span><div class="well">Promotion test</div></div>
+                <div class="field"><span class="lbl">Price</span><div class="well">850.00</div></div>
+                <div class="field"><span class="lbl">Discount</span><div class="well">No discount</div></div>
+                <div class="field"><span class="lbl">Payment type</span><div class="well">Cash</div></div>
+                <div class="field"><span class="lbl">Amount tendered</span><div class="well strong">1,000.00</div></div>
+                <div class="field"><span class="lbl">Received at</span><div class="well">Nov 29, 2026</div></div>
+              </div>
+              <div class="total"><span class="eyebrow">Amount due</span><b>₱850.00</b></div>
+              <div class="total" style="background:var(--face);box-shadow:var(--raise-sm)"><span class="eyebrow">Change</span><b>₱150.00</b></div>
+              <div class="row" style="justify-content:space-between"><span class="muted" style="font:400 12px var(--font-data)">Recorded by Ana Villanueva</span><button class="btn primary" type="button"><svg><use href="#i-check"/></svg>Save payment</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Screen 3 of 3</div>
+      <h2>Reports: 4 grouped KPI strips, 3 graphs per row</h2>
+      <p class="muted">The 16 KPI boxes become 4 strips with 4 numbers each. Each number keeps its "before" comparison, and its explanation shows when you point at it. Every graph gets its own filter next to its title, on top of the period filter for the whole page.</p>
+    </div>
+    <div class="tray">
+      <div class="app" style="grid-template-columns:1fr; width:1120px">
+        <div class="main">
+          <div class="top">
+            <h2>Reports</h2>
+            <div class="row">
+              <div class="seg" role="group" aria-label="Period"><button type="button" aria-pressed="false">This month</button><button type="button" aria-pressed="false">3 months</button><button type="button" aria-pressed="true">6 months</button><button type="button" aria-pressed="false">Year</button></div>
+              <div class="well"><svg class="ico"><use href="#i-cal"/></svg>Jun 1 – Nov 29, 2026</div>
+              <button class="btn" type="button">Export PDF</button><button class="btn" type="button">Export Excel</button>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="card strip"><span class="eyebrow">Money</span><div class="vals">
+              <div class="kv"><b>₱134,630</b><span>Collected</span><em>none before</em></div>
+              <div class="kv"><b>₱2,700</b><span>Refunded</span><em>none before</em></div>
+              <div class="kv"><b>₱131,930</b><span>Net collected</span><em>none before</em></div>
+              <div class="kv"><b>₱9,400</b><span>Outstanding now</span><em>₱1,500 overdue</em></div></div></div>
+            <div class="card strip"><span class="eyebrow">Members</span><div class="vals">
+              <div class="kv"><b>27</b><span>Active today</span><em>5 expire in 7 days</em></div>
+              <div class="kv"><b>34</b><span>New enrolments</span><em>none before</em></div>
+              <div class="kv"><b>26</b><span>Renewals</span><em>none before</em></div>
+              <div class="kv"><b>77%</b><span>Renewal rate</span><em>24 of 31</em></div></div></div>
+            <div class="card strip"><span class="eyebrow">Training and growth</span><div class="vals">
+              <div class="kv"><b>728</b><span>Let-ins</span><em>none before</em></div>
+              <div class="kv"><b>1.0</b><span>Per member a week</span><em>before 0.0</em></div>
+              <div class="kv"><b>45%</b><span>Lead conversion</span><em>18 of 40</em></div>
+              <div class="kv"><b>87%</b><span>Trial show rate</span><em>20 of 23</em></div></div></div>
+            <div class="card strip"><span class="eyebrow">Retention and development</span><div class="vals">
+              <div class="kv"><b>7</b><span>At risk now</span><em>24 flagged</em></div>
+              <div class="kv"><b>63%</b><span>Recovered</span><em>15 of 24</em></div>
+              <div class="kv"><b>83%</b><span>Promotion pass rate</span><em>5 of 6</em></div>
+              <div class="kv"><b>8</b><span>Tournament entries</span><em>none before</em></div></div></div>
+          </div>
+          <div class="graphs">
+            <div class="card graph">
+              <div class="head"><div><h3>Revenue per month</h3><span class="muted" style="font-size:12px">Collected</span></div><div class="well">All charge types <svg class="ico"><use href="#i-down"/></svg></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="Revenue per month, June to November: 18.2, 20.4, 22.1, 19.8, 23.5 and 30.6 thousand pesos">
+                <g stroke="rgba(46,58,47,.12)"><line x1="30" y1="130" x2="290" y2="130"/><line x1="30" y1="92.5" x2="290" y2="92.5"/><line x1="30" y1="55" x2="290" y2="55"/><line x1="30" y1="17.5" x2="290" y2="17.5"/></g>
+                <text x="26" y="133" text-anchor="end">0</text><text x="26" y="95.5" text-anchor="end">10k</text><text x="26" y="58" text-anchor="end">20k</text><text x="26" y="20.5" text-anchor="end">30k</text>
+                <g fill="#6B7F5B"><rect x="38.7" y="61.75" width="26" height="68.25" rx="4"/><rect x="82" y="53.5" width="26" height="76.5" rx="4"/><rect x="125.3" y="47.1" width="26" height="82.9" rx="4"/><rect x="168.7" y="55.75" width="26" height="74.25" rx="4"/><rect x="212" y="41.9" width="26" height="88.1" rx="4"/><rect x="255.3" y="15.25" width="26" height="114.75" rx="4"/></g>
+                <g text-anchor="middle"><text x="51.7" y="146">Jun</text><text x="95" y="146">Jul</text><text x="138.3" y="146">Aug</text><text x="181.7" y="146">Sep</text><text x="225" y="146">Oct</text><text x="268.3" y="146">Nov</text></g>
+              </svg>
+            </div>
+            <div class="card graph">
+              <div class="head"><div><h3>Attendance</h3><span class="muted" style="font-size:12px">Let in per week</span></div><div class="seg" role="group" aria-label="Group by"><button type="button" aria-pressed="false" style="padding:4px 9px">Day</button><button type="button" aria-pressed="true" style="padding:4px 9px">Week</button><button type="button" aria-pressed="false" style="padding:4px 9px">Month</button></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="Let-ins per week, Sep 7 to Nov 23, rising from 22 to 36">
+                <g stroke="rgba(46,58,47,.12)"><line x1="30" y1="130" x2="290" y2="130"/><line x1="30" y1="70" x2="290" y2="70"/><line x1="30" y1="10" x2="290" y2="10"/></g>
+                <text x="26" y="133" text-anchor="end">0</text><text x="26" y="73" text-anchor="end">20</text><text x="26" y="13" text-anchor="end">40</text>
+                <path d="M30 64 L53.6 55 L77.3 58 L100.9 46 L124.5 40 L148.2 49 L171.8 37 L195.5 43 L219.1 31 L242.7 25 L266.4 34 L290 22 L290 130 L30 130 Z" fill="rgba(46,58,47,.08)"/>
+                <path d="M30 64 L53.6 55 L77.3 58 L100.9 46 L124.5 40 L148.2 49 L171.8 37 L195.5 43 L219.1 31 L242.7 25 L266.4 34 L290 22" fill="none" stroke="#2E3A2F" stroke-width="2"/>
+                <circle cx="290" cy="22" r="4" fill="#2E3A2F" style="stroke:var(--surface)" stroke-width="2"/>
+                <text x="30" y="146">Sep 7</text><text x="148.2" y="146" text-anchor="middle">Oct 12</text><text x="290" y="146" text-anchor="end">Nov 23</text>
+              </svg>
+            </div>
+            <div class="card graph">
+              <div class="head"><div><h3>Membership status</h3><span class="muted" style="font-size:12px">As of today</span></div><div class="well">All plans <svg class="ico"><use href="#i-down"/></svg></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="Membership status: 22 active, 5 expiring within 7 days, 6 expired, 1 suspended">
+                <g text-anchor="end"><text x="84" y="33">Active</text><text x="84" y="63">Expiring</text><text x="84" y="93">Expired</text><text x="84" y="123">Suspended</text></g>
+                <g fill="#2E3A2F"><rect x="90" y="20" width="176" height="18" rx="5"/><rect x="90" y="50" width="40" height="18" rx="5"/><rect x="90" y="80" width="48" height="18" rx="5"/><rect x="90" y="110" width="8" height="18" rx="4"/></g>
+                <text x="272" y="33">22</text><text x="136" y="63">5</text><text x="144" y="93">6</text><text x="104" y="123">1</text>
+              </svg>
+            </div>
+            <div class="card graph">
+              <div class="head"><div><h3>From lead to athlete</h3><span class="muted" style="font-size:12px">Leads in the period</span></div><div class="well">All sources <svg class="ico"><use href="#i-down"/></svg></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="Lead funnel: 40 leads, 23 booked a trial, 20 attended, 18 converted">
+                <g text-anchor="end"><text x="84" y="33">Leads</text><text x="84" y="63">Booked trial</text><text x="84" y="93">Attended</text><text x="84" y="123">Converted</text></g>
+                <g fill="#6B7F5B"><rect x="90" y="20" width="200" height="18" rx="5"/><rect x="90" y="50" width="115" height="18" rx="5"/><rect x="90" y="80" width="100" height="18" rx="5"/><rect x="90" y="110" width="90" height="18" rx="5"/></g>
+                <text x="282" y="33" text-anchor="end" style="fill:#F8F6EE">40</text><text x="211" y="63">23</text><text x="196" y="93">20</text><text x="186" y="123">18</text>
+              </svg>
+            </div>
+            <div class="card graph">
+              <div class="head"><div><h3>At-risk athletes</h3><span class="muted" style="font-size:12px">Per month</span></div><div class="well">All reasons <svg class="ico"><use href="#i-down"/></svg></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="At-risk athletes per month, June to November. Flagged: 2, 3, 4, 5, 6, 4. Recovered: 1, 2, 3, 3, 4, 2">
+                <g stroke="rgba(46,58,47,.12)"><line x1="30" y1="130" x2="290" y2="130"/><line x1="30" y1="70" x2="290" y2="70"/><line x1="30" y1="10" x2="290" y2="10"/></g>
+                <text x="26" y="133" text-anchor="end">0</text><text x="26" y="73" text-anchor="end">4</text><text x="26" y="13" text-anchor="end">8</text>
+                <g fill="#2E3A2F"><rect x="38.7" y="100" width="12" height="30" rx="3"/><rect x="82" y="85" width="12" height="45" rx="3"/><rect x="125.3" y="70" width="12" height="60" rx="3"/><rect x="168.7" y="55" width="12" height="75" rx="3"/><rect x="212" y="40" width="12" height="90" rx="3"/><rect x="255.3" y="70" width="12" height="60" rx="3"/></g>
+                <g fill="#C2B39A"><rect x="52.7" y="115" width="12" height="15" rx="3"/><rect x="96" y="100" width="12" height="30" rx="3"/><rect x="139.3" y="85" width="12" height="45" rx="3"/><rect x="182.7" y="85" width="12" height="45" rx="3"/><rect x="226" y="70" width="12" height="60" rx="3"/><rect x="269.3" y="100" width="12" height="30" rx="3"/></g>
+                <g text-anchor="middle"><text x="51.7" y="146">Jun</text><text x="95" y="146">Jul</text><text x="138.3" y="146">Aug</text><text x="181.7" y="146">Sep</text><text x="225" y="146">Oct</text><text x="268.3" y="146">Nov</text></g>
+              </svg>
+              <div class="legend"><span><i style="background:#2E3A2F"></i>Flagged</span><span><i style="background:#C2B39A"></i>Recovered</span></div>
+            </div>
+            <div class="card graph">
+              <div class="head"><div><h3>Promotion results</h3><span class="muted" style="font-size:12px">Tests in the period</span></div><div class="well">All belts <svg class="ico"><use href="#i-down"/></svg></div></div>
+              <svg viewBox="0 0 300 160" role="img" aria-label="Promotion results. September test: 5 passed, 1 failed. October: 4 passed, 2 failed. November: 5 passed, 2 failed">
+                <g stroke="rgba(46,58,47,.12)"><line x1="30" y1="130" x2="290" y2="130"/><line x1="30" y1="70" x2="290" y2="70"/><line x1="30" y1="10" x2="290" y2="10"/></g>
+                <text x="26" y="133" text-anchor="end">0</text><text x="26" y="73" text-anchor="end">3</text><text x="26" y="13" text-anchor="end">6</text>
+                <g fill="#2E3A2F"><rect x="55" y="30" width="16" height="100" rx="4"/><rect x="141.7" y="50" width="16" height="80" rx="4"/><rect x="228.3" y="30" width="16" height="100" rx="4"/></g>
+                <g fill="#C2B39A"><rect x="73" y="110" width="16" height="20" rx="4"/><rect x="159.7" y="90" width="16" height="40" rx="4"/><rect x="246.3" y="90" width="16" height="40" rx="4"/></g>
+                <g text-anchor="middle"><text x="72" y="146">Sep test</text><text x="158.7" y="146">Oct test</text><text x="245.3" y="146">Nov test</text></g>
+              </svg>
+              <div class="legend"><span><i style="background:#2E3A2F"></i>Passed</span><span><i style="background:#C2B39A"></i>Not passed</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="muted" style="font-size:13px">The graph filters need small additions to the reports service (for example revenue by charge type, attendance by month). The PDF and Excel exports keep their current content. The light chart series is a darker sand (#C2B39A) so its bars stay visible on the surface.</p>
+  </section>
+
+  <section class="panel plan">
+    <div class="stack">
+      <div class="eyebrow">Every module</div>
+      <h2>What changes on each screen</h2>
+      <p class="muted">The same three rules on every screen. First, tables show what staff decide with, and the rest moves to the detail panel or the record. Second, row links such as View/Edit, Convert, Pay and Void move to buttons above the table that act on the selected row, and double-click still opens it. Third, how-it-works sentences leave the screen: each page gets a ? button beside its title that opens them, as on the Payments mock above. Lines that report the current state stay (counts, warnings, why something can't be saved).</p>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Screen</th><th>Columns now</th><th>Columns after</th><th>Layout and actions</th></tr></thead>
+        <tbody>
+          <tr><td>Main window</td><td>Dark top bar, dark sidebar, Windows tab strip</td><td></td><td>One carved surface. Sidebar with sage icons and the belt mark on a green tile; the active module carved in sage. The tab strip becomes a pill switcher, hidden when a module has one tab (Dashboard, Reports). The page subtitles and the "NTA ATHLETE CRMS" line above every title go.</td></tr>
+          <tr><td>Sign-in and workstation picker</td><td></td><td></td><td>A raised card with the belt mark; workstation, email and password in carved fields; one primary button.</td></tr>
+          <tr><td>Leads</td><td>Name, Contact, Source, Inquiry Reason, Status, Trial, Assigned To, Date Added, 2 links</td><td>Name, Contact, Source, Status, Next trial, Assigned to, Added</td><td>The status counters (New 10, Contacted 6...) become clickable filter pills. Open, Convert and Book trial act on the selected lead. Inquiry reason stays a filter and is shown in the lead.</td></tr>
+          <tr><td>Trial bookings</td><td>Lead Name, Scheduled, Status, Booked By, Note</td><td>Lead, When, Status, Contact, Booked by</td><td>Contact is the number to call before the class. The note shows in the lead. Attended is the main button.</td></tr>
+          <tr><td>Emails</td><td>Recipient, Recipient Type, Template Type, Status, Generated, Note, Review link</td><td>Recipient (with Lead or Athlete tag), Email, Status, Drafted, Note</td><td>Status filter as pills. Review opens on double-click or with the Review button.</td></tr>
+          <tr><td>Registration</td><td>Name, Belt Rank, Age Cat., Weight Cat., Membership Status, Expiry, 2 links</td><td>Name, Belt, Plan, Enrolled, Membership, Expires</td><td>Age and weight categories stay as filters and in the profile. Open profile, Suspend and Reinstate act on the selected athlete. Enroll walk-in is the main button.</td></tr>
+          <tr><td>Attendance</td><td>Athlete, Date/Time, Status, Denial Reason, Override, Recorded By, Action</td><td>Athlete, Time, Result, Note, Recorded by</td><td>Note joins the denial reason and the override state ("Expired membership · override waiting"). Table and Cards as a pill switcher. Check in is the main button.</td></tr>
+          <tr><td>Payments</td><td>Athlete, Charge Type, For, Amount, Status, Due, Paid on, Recorded By, 2 links</td><td>Athlete, For, Amount, Status, Due, Paid on</td><td>The counter layout above. "For" joins type and detail ("Membership · Quarterly"). Recorded by shows in the row details.</td></tr>
+          <tr><td>Feedback</td><td>Type, About, Status, Filed By, Date, Recorded By, 2 links</td><td>Date, Type, About, Filed by, Status</td><td>The detail panel stays. Under review, Resolve and Dismiss become buttons. The "Read-only" link text goes.</td></tr>
+          <tr><td>Athlete records</td><td>Athlete, Belt, Specialization, Age Cat., Weight Cat., Membership, Expires, Last Check-in, Open link</td><td>Athlete, Belt, Specialization, Category, Membership, Expires, Last check-in</td><td>Category reads "Teens · Fin". Open profile is a button.</td></tr>
+          <tr><td>Promotion tests</td><td>Fine as they are</td><td>Same</td><td>The 13 buttons become three groups: the main steps (Add athletes, Collect fees, Record results); the selected athlete (Pay, Allow unpaid, Withdraw, Waive, Refund, Correct result); and the event (Edit, lists, Cancel) under More.</td></tr>
+          <tr><td>Tournament rosters</td><td>Athlete, Age, Belt, Weight, Discipline, Division, Payment, Problems</td><td>Athlete, Belt, Division, Discipline, Payment, Problems</td><td>The division already names the age and weight group. Problems becomes a count chip with the details on hover. Buttons grouped like Promotion tests.</td></tr>
+          <tr><td>At-risk</td><td>Athlete, Reason, Last check-in, Days absent, Membership, Flagged, Status, Email, Last action</td><td>Athlete, Reason, Days away, Flagged, Status, Email, Last action</td><td>Membership and last check-in move to the detail panel. The rules sentence moves behind the ? button.</td></tr>
+          <tr><td>Inventory</td><td>Item, Category, In stock, Reorder at, Notice, Last movement</td><td>Item, Category, In stock, Reorder at, Last movement</td><td>"Reorder" shows as a chip beside the stock number. Movement list: Date, Type, Qty, After, Reason.</td></tr>
+          <tr><td>Operations</td><td>Override: Athlete, Time, Denial Reason, Request, Action. Feedback: 5 columns and 2 links</td><td>Athlete, When, Reason, Requested by. Feedback as on the Feedback tab</td><td>Approve and Reject become buttons.</td></tr>
+          <tr><td>Revenue</td><td>6 summary boxes, then the table</td><td>Same table</td><td>The 6 boxes become one KPI strip, like Reports.</td></tr>
+          <tr><td>Catalog</td><td>Fine as they are</td><td>Same</td><td>The section list becomes a carved menu, the open section carved in sage. The explanation under each heading moves behind the ? button.</td></tr>
+          <tr><td>Configuration</td><td>Email, Drafted when, Status, Subject, Wording</td><td>Email, Drafted when, On or off</td><td>Subject and wording show in the editor. On or off as a switch chip.</td></tr>
+          <tr><td>People</td><td>Name, Email, Role, Signs in at, Status, Last sign-in, Edit link</td><td>Name, Email, Role, Branch, Status, Last sign-in</td><td>Edit is a button.</td></tr>
+          <tr><td>Audit logs</td><td>Checked when building</td><td>When, Who, Action, Record</td><td>Details move to a panel under the table.</td></tr>
+          <tr><td>Reports</td><td>16 KPI boxes, 6 graphs in 2 columns</td><td></td><td>The layout above.</td></tr>
+          <tr><td>The 28 dialogs</td><td></td><td></td><td>Get the skin automatically. Only crowded ones get layout changes (Athlete form, Record payment). Their instruction lines move behind a ? button too.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted" style="font-size:13px">The Provider Console is left as it is, as you asked. A Help and documentation tab for onboarding can come later and reuse the same instruction texts.</p>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Order of work</div>
+      <h2>Six rounds, each one checked before the next</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><div><h3>Skin, fonts, icons and the main window</h3><p class="muted">Sign-in and workstation picker, sidebar, header, pill tabs, the ? button, plus the Dashboard. You see real screenshots of the app before anything else changes.</p></div></div>
+      <div class="step"><div><h3>Leads and Athletes</h3><p class="muted">Leads, Trial bookings, Emails, Registration, Attendance and their dialogs.</p></div></div>
+      <div class="step"><div><h3>Payments and Feedback</h3><p class="muted">The counter, the Feedback tab and the payment dialogs.</p></div></div>
+      <div class="step"><div><h3>Development and Retention</h3><p class="muted">Athlete records, Promotion tests, Tournament rosters, At-risk, Inventory.</p></div></div>
+      <div class="step"><div><h3>Business Management</h3><p class="muted">Operations, Revenue, Catalog, Configuration, People, Audit logs.</p></div></div>
+      <div class="step"><div><h3>Reports</h3><p class="muted">KPI strips, 3 graphs per row, the graph filters, and graph colours in the palette.</p></div></div>
+    </div>
+    <p class="muted">After every round: the three test suites (end-to-end, Lab 2, screens), screenshots of every changed screen, and the designer files opened once to check they still load.</p>
+  </section>
+
+  <section class="panel">
+    <div class="stack">
+      <div class="eyebrow">Decided</div>
+      <h2>Your answers so far</h2>
+    </div>
+    <div class="qs">
+      <div class="q"><b>The look</b><span class="muted">Version 3 if you approve it here. Version 2 is the base you chose, and both earlier versions stay saved.</span></div>
+      <div class="q"><b>Fonts</b><span class="muted">Bricolage Grotesque for titles, buttons and labels; Atkinson Hyperlegible for records and numbers.</span></div>
+      <div class="q"><b>Icons</b><span class="muted">Original icons drawn for the app, as on this page, with the belt mark as the brand. No stock images.</span></div>
+      <div class="q"><b>Instructions</b><span class="muted">A ? button on each page opens that page's instructions. No separate notes file. A Help and documentation tab comes later.</span></div>
+      <div class="q"><b>GitHub</b><span class="muted">Nothing is pushed until you say so.</span></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var buttons = document.querySelectorAll('[data-l]');
+  function use(l) {
+    if (l === 'v2' || l === 'v1') root.setAttribute('data-look', l); else root.removeAttribute('data-look');
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-l') === l)); });
+    try { localStorage.setItem('crms-look', l); } catch (e) {}
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { use(b.getAttribute('data-l')); }); });
+  var saved = null;
+  try { saved = localStorage.getItem('crms-look'); } catch (e) {}
+  if (saved === 'v3' || saved === 'v2' || saved === 'v1') use(saved);
+})();
+</script>

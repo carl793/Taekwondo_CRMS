@@ -30,7 +30,7 @@ partial class EmailReviewForm
         btnApprove = new Button();
         btnSend = new Button();
         lblWarning = new Label();
-        lblNote = new Label();
+        btnHelp = new Button();
         SuspendLayout();
         // 
         // lblRecipient
@@ -95,7 +95,7 @@ partial class EmailReviewForm
         // 
         // btnDiscard
         // 
-        btnDiscard.Location = new Point(16, 398);
+        btnDiscard.Location = new Point(56, 398);
         btnDiscard.Name = "btnDiscard";
         btnDiscard.Size = new Size(90, 32);
         btnDiscard.TabIndex = 6;
@@ -105,7 +105,7 @@ partial class EmailReviewForm
         // btnClose
         // 
         btnClose.DialogResult = DialogResult.Cancel;
-        btnClose.Location = new Point(112, 398);
+        btnClose.Location = new Point(152, 398);
         btnClose.Name = "btnClose";
         btnClose.Size = new Size(90, 32);
         btnClose.TabIndex = 7;
@@ -146,20 +146,19 @@ partial class EmailReviewForm
         lblWarning.TabIndex = 12;
         lblWarning.Text = "";
         // 
-        // lblNote
+        // btnHelp
         // 
-        lblNote.ForeColor = Color.FromArgb(98, 112, 120);
-        lblNote.Location = new Point(16, 476);
-        lblNote.Name = "lblNote";
-        lblNote.Size = new Size(588, 36);
-        lblNote.TabIndex = 10;
-        lblNote.Text = "This app does not send email by itself: approve the text, send it, then use Mark as Sent so the record stays accurate.";
+        btnHelp.Location = new Point(16, 397);
+        btnHelp.Name = "btnHelp";
+        btnHelp.Size = new Size(34, 34);
+        btnHelp.TabIndex = 10;
+        btnHelp.Text = "?";
         // 
         // EmailReviewForm
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(620, 520);
+        ClientSize = new Size(620, 486);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -181,7 +180,7 @@ partial class EmailReviewForm
         Controls.Add(btnApprove);
         Controls.Add(btnSend);
         Controls.Add(lblWarning);
-        Controls.Add(lblNote);
+        Controls.Add(btnHelp);
         Name = "EmailReviewForm";
         ResumeLayout(false);
         PerformLayout();
@@ -202,5 +201,5 @@ partial class EmailReviewForm
     private Button btnApprove;
     private Button btnSend;
     private Label lblWarning;
-    private Label lblNote;
+    private Button btnHelp;
 }

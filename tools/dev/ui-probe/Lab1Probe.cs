@@ -85,10 +85,15 @@ static class Lab1Probe
         var dash = pages.Single(p => p.Text == "Dashboard").Controls[0];
         var cards = (System.Collections.IList)dash.GetType().GetField("_cards", Any)!.GetValue(dash)!;
         if (cards.Count != expectedCards) throw new Exception($"Admin dashboard shows {cards.Count} cards, expected {expectedCards}");
-        var flp = (FlowLayoutPanel)dash.GetType().GetField("flpCards", Any)!.GetValue(dash)!;
-        if (!flp.WrapContents || flp.Height < 240) throw new Exception($"dashboard cards not in two rows (height {flp.Height})");
+        // Version 3 (2026-11-29): two groups, "Today at the club" and "Follow up", of up to four cards each.
+        var today = (TableLayoutPanel)dash.GetType().GetField("tblToday", Any)!.GetValue(dash)!;
+        var follow = (TableLayoutPanel)dash.GetType().GetField("tblFollowUp", Any)!.GetValue(dash)!;
+        if (today.Controls.Count is 0 or > 4 || follow.Controls.Count is 0 or > 4 || today.Controls.Count + follow.Controls.Count != cards.Count)
+            throw new Exception($"dashboard cards not in two groups of up to 4 ({today.Controls.Count} + {follow.Controls.Count})");
+        var cardTitles = cards.Cast<Control>().Select(c => c.Text);
         var tileTitles = tiles.Controls.Cast<Control>().Select(t => t.Controls[0].Text);
-        return $"revenue tiles: {string.Join(", ", tileTitles)}; breakdown column '{groupHeader}'; transactions view bound; dashboard {cards.Count} cards in 2 rows";
+        return $"revenue tiles: {string.Join(", ", tileTitles)}; breakdown column '{groupHeader}'; transactions view bound; " +
+               $"dashboard {cards.Count} cards ({today.Controls.Count} today, {follow.Controls.Count} follow-up): {string.Join(", ", cardTitles)}";
     }
 
     static IEnumerable<Control> All(Control root)
@@ -179,10 +184,12 @@ static class Lab1Probe
             notes.Add("once a day: check-in form blocked after the athlete was let in");
         }
         // Payment form: every plan is offered for a renewal; choosing another plan explains the switch.
+        // (Round 3: the dialog holds the same payment counter as the Payments tab.)
         using (var pay = (Form)New(desk, "NTA_CRMS.Dialogs.RecordPaymentForm", services, (Guid?)athleteId, (string)null, (Guid?)null))
         {
-            var types = (ComboBox)pay.GetType().GetField("cboChargeType", Any)!.GetValue(pay)!;
-            var auto = (Label)pay.GetType().GetField("lblAutoFill", Any)!.GetValue(pay)!;
+            var counter = pay.GetType().GetField("counter", Any)!.GetValue(pay)!;
+            var types = (ComboBox)counter.GetType().GetField("cboChargeType", Any)!.GetValue(counter)!;
+            var auto = (Label)counter.GetType().GetField("lblAutoFill", Any)!.GetValue(counter)!;
             var labels = types.Items.Cast<object>().Select(o => (string)o.GetType().GetProperty("Label")!.GetValue(o)!).ToList();
             var plansOffered = labels.Count(l => l.StartsWith("Membership"));
             if (plansOffered < 4 || !labels[types.SelectedIndex].Contains("(current plan)")) throw new Exception("payment form plans: " + string.Join(" | ", labels));

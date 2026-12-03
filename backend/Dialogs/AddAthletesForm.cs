@@ -1,6 +1,7 @@
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -13,6 +14,7 @@ public partial class AddAthletesForm : Form
     {
         _save = save;
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblIntro.Text = intro;
         lblError.ForeColor = UiKit.Danger;

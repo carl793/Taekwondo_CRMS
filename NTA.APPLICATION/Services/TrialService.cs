@@ -53,6 +53,7 @@ public sealed class TrialService : ServiceBase
                 LeadId = t.LeadId,
                 IsActionable = t.Status == TrialStatuses.Scheduled,
                 LeadName = t.Lead?.FullName ?? "",
+                Contact = t.Lead?.ContactNumber ?? t.Lead?.Email ?? "",
                 ScheduledAt = AppClock.FormatDateTime(t.ScheduledAt),
                 Status = TrialRules.IsOverdue(t, now) ? OverdueFilter : Labels.TrialStatus(t.Status),
                 BookedBy = lookups.UserName(t.BookedBy),

@@ -26,6 +26,7 @@ partial class LogFeedbackForm
         lblAthlete = new Label();
         cboAthlete = new ComboBox();
         lblNote = new Label();
+        btnHelp = new Button();
         btnCancel = new Button();
         btnSave = new Button();
         SuspendLayout();
@@ -101,16 +102,25 @@ partial class LogFeedbackForm
         // lblNote
         // 
         lblNote.ForeColor = Color.FromArgb(98, 112, 120);
-        lblNote.Location = new Point(16, 252);
+        lblNote.Location = new Point(58, 258);
         lblNote.Name = "lblNote";
-        lblNote.Size = new Size(588, 36);
+        lblNote.Size = new Size(340, 32);
         lblNote.TabIndex = 8;
         lblNote.Text = "";
+        lblNote.TextAlign = ContentAlignment.MiddleLeft;
+        // 
+        // btnHelp
+        // 
+        btnHelp.Location = new Point(16, 257);
+        btnHelp.Name = "btnHelp";
+        btnHelp.Size = new Size(34, 34);
+        btnHelp.TabIndex = 11;
+        btnHelp.Text = "?";
         // 
         // btnCancel
         // 
         btnCancel.DialogResult = DialogResult.Cancel;
-        btnCancel.Location = new Point(410, 294);
+        btnCancel.Location = new Point(410, 258);
         btnCancel.Name = "btnCancel";
         btnCancel.Size = new Size(96, 32);
         btnCancel.TabIndex = 9;
@@ -118,7 +128,7 @@ partial class LogFeedbackForm
         // 
         // btnSave
         // 
-        btnSave.Location = new Point(512, 294);
+        btnSave.Location = new Point(512, 258);
         btnSave.Name = "btnSave";
         btnSave.Size = new Size(92, 32);
         btnSave.TabIndex = 10;
@@ -129,7 +139,7 @@ partial class LogFeedbackForm
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(620, 340);
+        ClientSize = new Size(620, 306);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -148,6 +158,7 @@ partial class LogFeedbackForm
         Controls.Add(lblAthlete);
         Controls.Add(cboAthlete);
         Controls.Add(lblNote);
+        Controls.Add(btnHelp);
         Controls.Add(btnCancel);
         Controls.Add(btnSave);
         Name = "LogFeedbackForm";
@@ -166,6 +177,7 @@ partial class LogFeedbackForm
     private Label lblAthlete;
     private ComboBox cboAthlete;
     private Label lblNote;
+    private Button btnHelp;
     private Button btnCancel;
     private Button btnSave;
 }

@@ -20,185 +20,181 @@ partial class RegistrationTab
         pnlCard = new Panel();
         grid = new DataGridView();
         pnlFooter = new Panel();
-        pnlToolbar = new Panel();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        txtSearch = new TextBox();
-        cboBelt = new ComboBox();
-        cboMembership = new ComboBox();
-        cboAgeCategory = new ComboBox();
-        btnRegister = new Button();
         lblCount = new Label();
-        lblHint = new Label();
+        pnlFilters = new Panel();
+        cboBelt = new ComboBox();
+        cboAgeCategory = new ComboBox();
+        cboWeightCategory = new ComboBox();
+        btnOpen = new Button();
+        btnSuspend = new Button();
+        pnlToolbar = new Panel();
+        txtSearch = new TextBox();
+        cboMembership = new ComboBox();
+        btnRegister = new Button();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlCard.SuspendLayout();
         pnlFooter.SuspendLayout();
+        pnlFilters.SuspendLayout();
         pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlCard
-        // 
-        pnlCard.Controls.Add(grid);
-        pnlCard.Controls.Add(pnlFooter);
-        pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
-        pnlCard.Dock = DockStyle.Fill;
+        //
         pnlCard.BackColor = Color.White;
         pnlCard.BorderStyle = BorderStyle.FixedSingle;
-        pnlCard.Padding = new Padding(16, 12, 16, 6);
+        pnlCard.Controls.Add(grid);
+        pnlCard.Controls.Add(pnlFooter);
+        pnlCard.Controls.Add(pnlFilters);
+        pnlCard.Controls.Add(pnlToolbar);
+        pnlCard.Dock = DockStyle.Fill;
         pnlCard.Location = new Point(0, 8);
         pnlCard.Name = "pnlCard";
+        pnlCard.Padding = new Padding(20, 12, 20, 6);
         pnlCard.Size = new Size(1080, 552);
         pnlCard.TabIndex = 0;
-        // 
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 120);
+        grid.Location = new Point(20, 108);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 380);
-        grid.TabIndex = 0;
+        grid.Size = new Size(1038, 404);
+        grid.TabIndex = 2;
         grid.CellDoubleClick += grid_CellDoubleClick;
         grid.SelectionChanged += grid_SelectionChanged;
-        grid.CellContentClick += grid_CellContentClick;
-        // 
+        //
         // pnlFooter
-        // 
+        //
         pnlFooter.Controls.Add(lblCount);
-        pnlFooter.Controls.Add(lblHint);
         pnlFooter.Dock = DockStyle.Bottom;
-        pnlFooter.Location = new Point(16, 500);
+        pnlFooter.Location = new Point(20, 512);
         pnlFooter.Name = "pnlFooter";
-        pnlFooter.Size = new Size(1046, 44);
-        pnlFooter.TabIndex = 1;
-        // 
-        // pnlToolbar
-        // 
-        pnlToolbar.Controls.Add(txtSearch);
-        pnlToolbar.Controls.Add(cboBelt);
-        pnlToolbar.Controls.Add(cboMembership);
-        pnlToolbar.Controls.Add(cboAgeCategory);
-        pnlToolbar.Controls.Add(btnRegister);
-        pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 70);
-        pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 44);
-        pnlToolbar.TabIndex = 2;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 56);
-        pnlHeader.TabIndex = 3;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Recently enrolled athletes";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.AutoSize = true;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(1, 28);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "Newest enrollments first. Open a row to view the profile; age and weight categories are derived from birthdate and weight.";
-        // 
-        // txtSearch
-        // 
-        txtSearch.PlaceholderText = "Search athlete";
-        txtSearch.Location = new Point(0, 8);
-        txtSearch.Name = "txtSearch";
-        txtSearch.Size = new Size(210, 23);
-        txtSearch.TabIndex = 0;
-        txtSearch.TextChanged += FilterChanged;
-        // 
-        // cboBelt
-        // 
-        cboBelt.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboBelt.Location = new Point(220, 8);
-        cboBelt.Name = "cboBelt";
-        cboBelt.Size = new Size(150, 23);
-        cboBelt.TabIndex = 1;
-        cboBelt.SelectedIndexChanged += FilterChanged;
-        // 
-        // cboMembership
-        // 
-        cboMembership.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboMembership.Location = new Point(380, 8);
-        cboMembership.Name = "cboMembership";
-        cboMembership.Size = new Size(190, 23);
-        cboMembership.TabIndex = 2;
-        cboMembership.SelectedIndexChanged += FilterChanged;
-        // 
-        // cboAgeCategory
-        // 
-        cboAgeCategory.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboAgeCategory.Location = new Point(580, 8);
-        cboAgeCategory.Name = "cboAgeCategory";
-        cboAgeCategory.Size = new Size(180, 23);
-        cboAgeCategory.TabIndex = 3;
-        cboAgeCategory.SelectedIndexChanged += FilterChanged;
-        // 
-        // btnRegister
-        // 
-        btnRegister.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnRegister.Location = new Point(866, 4);
-        btnRegister.Name = "btnRegister";
-        btnRegister.Size = new Size(180, 32);
-        btnRegister.TabIndex = 4;
-        btnRegister.Text = "Direct walk-in enrollment";
-        btnRegister.Click += btnRegister_Click;
-        // 
+        pnlFooter.Size = new Size(1038, 32);
+        pnlFooter.TabIndex = 3;
+        //
         // lblCount
-        // 
+        //
         lblCount.AutoSize = true;
         lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 12);
+        lblCount.Location = new Point(2, 9);
         lblCount.Name = "lblCount";
+        lblCount.Size = new Size(0, 15);
         lblCount.TabIndex = 0;
-        lblCount.Text = "";
-        // 
-        // lblHint
-        // 
-        lblHint.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        lblHint.ForeColor = Color.FromArgb(98, 112, 120);
-        lblHint.TextAlign = ContentAlignment.TopRight;
-        lblHint.Location = new Point(546, 12);
-        lblHint.Name = "lblHint";
-        lblHint.Size = new Size(500, 20);
-        lblHint.TabIndex = 1;
-        lblHint.Text = "Inquired first? Use Convert on the lead instead, so the inquiry history is kept.";
-        // 
+        //
+        // pnlFilters
+        //
+        pnlFilters.Controls.Add(cboBelt);
+        pnlFilters.Controls.Add(cboAgeCategory);
+        pnlFilters.Controls.Add(cboWeightCategory);
+        pnlFilters.Controls.Add(btnOpen);
+        pnlFilters.Controls.Add(btnSuspend);
+        pnlFilters.Dock = DockStyle.Top;
+        pnlFilters.Location = new Point(20, 60);
+        pnlFilters.Name = "pnlFilters";
+        pnlFilters.Size = new Size(1038, 48);
+        pnlFilters.TabIndex = 1;
+        //
+        // cboBelt
+        //
+        cboBelt.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboBelt.Location = new Point(3, 12);
+        cboBelt.Name = "cboBelt";
+        cboBelt.Size = new Size(160, 23);
+        cboBelt.TabIndex = 0;
+        cboBelt.SelectedIndexChanged += FilterChanged;
+        //
+        // cboAgeCategory
+        //
+        cboAgeCategory.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboAgeCategory.Location = new Point(177, 12);
+        cboAgeCategory.Name = "cboAgeCategory";
+        cboAgeCategory.Size = new Size(190, 23);
+        cboAgeCategory.TabIndex = 1;
+        cboAgeCategory.SelectedIndexChanged += FilterChanged;
+        //
+        // cboWeightCategory
+        //
+        cboWeightCategory.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboWeightCategory.Location = new Point(381, 12);
+        cboWeightCategory.Name = "cboWeightCategory";
+        cboWeightCategory.Size = new Size(210, 23);
+        cboWeightCategory.TabIndex = 2;
+        cboWeightCategory.SelectedIndexChanged += FilterChanged;
+        //
+        // btnOpen
+        //
+        btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnOpen.Location = new Point(778, 7);
+        btnOpen.Name = "btnOpen";
+        btnOpen.Size = new Size(130, 34);
+        btnOpen.TabIndex = 3;
+        btnOpen.Text = "Open profile";
+        btnOpen.Click += btnOpen_Click;
+        //
+        // btnSuspend
+        //
+        btnSuspend.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnSuspend.Location = new Point(914, 7);
+        btnSuspend.Name = "btnSuspend";
+        btnSuspend.Size = new Size(124, 34);
+        btnSuspend.TabIndex = 4;
+        btnSuspend.Text = "Suspend";
+        btnSuspend.Click += btnSuspend_Click;
+        //
+        // pnlToolbar
+        //
+        pnlToolbar.Controls.Add(txtSearch);
+        pnlToolbar.Controls.Add(cboMembership);
+        pnlToolbar.Controls.Add(btnRegister);
+        pnlToolbar.Dock = DockStyle.Top;
+        pnlToolbar.Location = new Point(20, 12);
+        pnlToolbar.Name = "pnlToolbar";
+        pnlToolbar.Size = new Size(1038, 48);
+        pnlToolbar.TabIndex = 0;
+        //
+        // txtSearch
+        //
+        txtSearch.Location = new Point(3, 12);
+        txtSearch.Name = "txtSearch";
+        txtSearch.PlaceholderText = "Search name or contact";
+        txtSearch.Size = new Size(240, 23);
+        txtSearch.TabIndex = 0;
+        txtSearch.TextChanged += FilterChanged;
+        //
+        // cboMembership
+        //
+        cboMembership.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboMembership.Location = new Point(259, 12);
+        cboMembership.Name = "cboMembership";
+        cboMembership.Size = new Size(200, 23);
+        cboMembership.TabIndex = 1;
+        cboMembership.SelectedIndexChanged += FilterChanged;
+        //
+        // btnRegister
+        //
+        btnRegister.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnRegister.Location = new Point(886, 7);
+        btnRegister.Name = "btnRegister";
+        btnRegister.Size = new Size(152, 34);
+        btnRegister.TabIndex = 2;
+        btnRegister.Text = "Enroll walk-in";
+        btnRegister.Click += btnRegister_Click;
+        //
         // RegistrationTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
         Controls.Add(pnlCard);
         Name = "RegistrationTab";
+        Size = new Size(1080, 560);
         ((System.ComponentModel.ISupportInitialize)grid).EndInit();
         pnlCard.ResumeLayout(false);
-        pnlCard.PerformLayout();
         pnlFooter.ResumeLayout(false);
         pnlFooter.PerformLayout();
+        pnlFilters.ResumeLayout(false);
         pnlToolbar.ResumeLayout(false);
         pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
@@ -206,15 +202,15 @@ partial class RegistrationTab
     private Panel pnlCard;
     private DataGridView grid;
     private Panel pnlFooter;
-    private Panel pnlToolbar;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
-    private TextBox txtSearch;
-    private ComboBox cboBelt;
-    private ComboBox cboMembership;
-    private ComboBox cboAgeCategory;
-    private Button btnRegister;
     private Label lblCount;
-    private Label lblHint;
+    private Panel pnlFilters;
+    private ComboBox cboBelt;
+    private ComboBox cboAgeCategory;
+    private ComboBox cboWeightCategory;
+    private Button btnOpen;
+    private Button btnSuspend;
+    private Panel pnlToolbar;
+    private TextBox txtSearch;
+    private ComboBox cboMembership;
+    private Button btnRegister;
 }

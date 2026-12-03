@@ -25,7 +25,6 @@ partial class ConfigurationTab
         btnEdit = new Button();
         pnlToolbar = new Panel();
         lblTitle = new Label();
-        lblHint = new Label();
         btnAdd = new Button();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlCard.SuspendLayout();
@@ -71,18 +70,20 @@ partial class ConfigurationTab
         // lblReach
         // 
         lblReach.ForeColor = Color.FromArgb(98, 112, 120);
-        lblReach.Location = new Point(0, 4);
+        lblReach.Location = new Point(2, 4);
         lblReach.Name = "lblReach";
-        lblReach.Size = new Size(740, 36);
+        lblReach.AutoEllipsis = true;
+        lblReach.Size = new Size(770, 36);
+        lblReach.TextAlign = ContentAlignment.MiddleLeft;
         lblReach.TabIndex = 0;
         lblReach.Text = "";
         // 
         // btnToggle
         // 
         btnToggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnToggle.Location = new Point(756, 8);
+        btnToggle.Location = new Point(790, 5);
         btnToggle.Name = "btnToggle";
-        btnToggle.Size = new Size(140, 30);
+        btnToggle.Size = new Size(120, 34);
         btnToggle.TabIndex = 1;
         btnToggle.Text = "Turn off";
         btnToggle.Click += btnToggle_Click;
@@ -90,9 +91,9 @@ partial class ConfigurationTab
         // btnEdit
         // 
         btnEdit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnEdit.Location = new Point(906, 8);
+        btnEdit.Location = new Point(918, 5);
         btnEdit.Name = "btnEdit";
-        btnEdit.Size = new Size(140, 30);
+        btnEdit.Size = new Size(128, 34);
         btnEdit.TabIndex = 2;
         btnEdit.Text = "Edit";
         btnEdit.Click += btnEdit_Click;
@@ -100,39 +101,28 @@ partial class ConfigurationTab
         // pnlToolbar
         // 
         pnlToolbar.Controls.Add(lblTitle);
-        pnlToolbar.Controls.Add(lblHint);
         pnlToolbar.Controls.Add(btnAdd);
         pnlToolbar.Dock = DockStyle.Top;
         pnlToolbar.Location = new Point(16, 12);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 68);
+        pnlToolbar.Size = new Size(1046, 50);
         pnlToolbar.TabIndex = 2;
         // 
         // lblTitle
         // 
         lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
+        lblTitle.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
+        lblTitle.Location = new Point(0, 9);
         lblTitle.Name = "lblTitle";
         lblTitle.TabIndex = 0;
         lblTitle.Text = "Automatic emails";
         // 
-        // lblHint
-        // 
-        lblHint.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblHint.ForeColor = Color.FromArgb(98, 112, 120);
-        lblHint.Location = new Point(1, 26);
-        lblHint.Name = "lblHint";
-        lblHint.Size = new Size(860, 40);
-        lblHint.TabIndex = 1;
-        lblHint.Text = "Each email has a trigger: what makes the system draft it, and when. Drafts are never sent automatically: staff review and send each one in Leads → Emails.";
-        // 
         // btnAdd
         // 
         btnAdd.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnAdd.Location = new Point(896, 4);
+        btnAdd.Location = new Point(906, 4);
         btnAdd.Name = "btnAdd";
-        btnAdd.Size = new Size(150, 30);
+        btnAdd.Size = new Size(140, 34);
         btnAdd.TabIndex = 2;
         btnAdd.Text = "Add email";
         btnAdd.Click += btnAdd_Click;
@@ -165,6 +155,5 @@ partial class ConfigurationTab
     private Button btnEdit;
     private Panel pnlToolbar;
     private Label lblTitle;
-    private Label lblHint;
     private Button btnAdd;
 }

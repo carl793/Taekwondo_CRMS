@@ -2,6 +2,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -26,6 +27,7 @@ public partial class AutomaticEmailForm : Form
         // A new email offers the kinds this plan may add (Basic: leads only); an existing one keeps its own.
         _kinds = model.TemplateType is null ? services.Configuration.CreatableKinds() : services.Configuration.AvailableKinds();
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel, btnReset);
         lblError.ForeColor = UiKit.Danger;

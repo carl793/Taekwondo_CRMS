@@ -5,12 +5,17 @@ using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Development;
 
 /// <summary>
 /// Development &amp; Retention → Tournament Rosters (Manager and up). Events on the left, the
 /// selected roster on the right, with every division derived and what still blocks submission.
+/// Version 3: columns Athlete · Belt · Division · Discipline · Payment · Problems (a count chip; pointing
+/// at it lists them). The buttons are grouped as on Promotion Tests: the event's main steps (Add
+/// athletes, Collect fees, Submit roster) with a "More" menu for the event itself, and under the
+/// table the buttons for the selected athlete.
 /// </summary>
 public partial class TournamentsTab : DataTabBase
 {
@@ -28,12 +33,70 @@ public partial class TournamentsTab : DataTabBase
         InitializeComponent();
         UiKit.StyleGrid(grid);
         UiKit.StyleGrid(gridEvents);
-        UiKit.Primary(btnNew, btnAdd, btnCollect, btnSubmit);
-        UiKit.Secondary(btnPay, btnAllowUnpaid, btnDiscipline, btnWithdraw, btnWaive, btnRefund, btnReopen, btnEdit, btnPdf, btnExcel, btnInternal);
-        UiKit.DangerButton(btnCancelEvent);
+        UiKit.Primary(btnSubmit);   // the one main step (Angga, 2026-11-30)
+        UiKit.Secondary(btnAdd, btnCollect);
+        UiKit.Secondary(btnNew, btnMore, btnPay, btnAllowUnpaid, btnDiscipline, btnWithdraw, btnWaive, btnRefund);
+        if (Skin.On) Skin.Icon(btnMore, Icons.Down);
+        MenuSkin.Apply(mnuMore);
         lblTitle.ForeColor = lblEvent.ForeColor = lblMoney.ForeColor = UiKit.Ink;
         btnNew.Enabled = _canWrite;
+
+        GridSkin.Chips(grid, nameof(RosterEntryRow.Payment), nameof(RosterEntryRow.Problems));
+        gridEvents.DataBindingComplete += (_, _) => UiKit.Columns(gridEvents,
+            (nameof(TournamentItem.Tournament), "Tournament", 40), (nameof(TournamentItem.Date), "Date", 17),
+            (nameof(TournamentItem.Entries), "Entries", 17), (nameof(TournamentItem.Status), "Status", 26));
+        UiKit.ShortDates(gridEvents, nameof(TournamentItem.Date));
+        GridSkin.ChipAttention(grid, (rowIndex, column) => column == nameof(RosterEntryRow.Problems)
+            && UiKit.RowAt<RosterEntryRow>(grid, rowIndex) is { IsActive: true } row && ProblemsOf(row).Any(Blocks));
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            (nameof(RosterEntryRow.Athlete), "Athlete", 120),
+            (nameof(RosterEntryRow.Belt), "Belt", 70),
+            (nameof(RosterEntryRow.Division), "Division", 180),
+            (nameof(RosterEntryRow.Discipline), "Discipline", 85),
+            (nameof(RosterEntryRow.Payment), "Payment", 115),   // room for the "● Overdue" chip
+            (nameof(RosterEntryRow.Problems), "Problems", 90));
+        grid.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || grid.Columns[e.ColumnIndex].DataPropertyName != nameof(RosterEntryRow.Problems)
+                || UiKit.RowAt<RosterEntryRow>(grid, e.RowIndex) is not { } row) return;
+            e.Value = ProblemCount(row);
+            e.FormattingApplied = true;
+        };
+        grid.CellToolTipTextNeeded += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || grid.Columns[e.ColumnIndex].DataPropertyName != nameof(RosterEntryRow.Problems)
+                || UiKit.RowAt<RosterEntryRow>(grid, e.RowIndex) is not { } row) return;
+            e.ToolTipText = string.Join(Environment.NewLine, ProblemsOf(row));
+        };
         ShowDetail(null);
+    }
+
+    public override string HelpText =>
+        "Enlist many athletes at once. Each athlete's division is derived from age, gender, belt, weight and discipline; Problems " +
+        "counts what still blocks the roster (point at it to read them). Submit roster fixes the divisions and locks the roster; an " +
+        "Admin can reopen it before the event.\r\n" +
+        "Add athletes, Collect fees and Submit roster are the event's main steps; More holds Edit event, the roster files (PDF, Excel, " +
+        "internal copy), Reopen roster and Cancel event. The buttons under the table act on the selected athlete: Pay, Allow unpaid, " +
+        "Discipline, Withdraw, and for Admins Waive fee and Refund.";
+
+    public override string HelpNote =>
+        "Double-click an athlete to open their profile. The official roster files say DRAFT until the roster is submitted.";
+
+    /// <summary>The entry's problems and notes, one by one (the service joins them with " · ").</summary>
+    private static string[] ProblemsOf(RosterEntryRow row) =>
+        row.Problems.Length == 0 ? [] : row.Problems.Split(" · ", StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Notes (a membership date in brackets, an allowed unpaid fee, a withdrawal) do not block the roster.</summary>
+    private static bool Blocks(string problem) =>
+        !problem.StartsWith('(') && !problem.StartsWith("Unpaid allowed", StringComparison.Ordinal) && problem != "Withdrawn";
+
+    /// <summary>"2 to fix" while something blocks the roster, otherwise "1 note"; "—" when there is nothing.</summary>
+    private static string ProblemCount(RosterEntryRow row)
+    {
+        var all = ProblemsOf(row);
+        if (all.Length == 0) return "—";
+        var blocking = row.IsActive ? all.Count(Blocks) : 0;
+        return blocking > 0 ? $"{blocking} to fix" : $"{all.Length} note{(all.Length == 1 ? "" : "s")}";
     }
 
     protected override void InitializeFilters() =>
@@ -48,8 +111,6 @@ public partial class TournamentsTab : DataTabBase
             try
             {
                 gridEvents.DataSource = rows;
-                if (gridEvents.Columns[nameof(TournamentItem.Tournament)] is { } c) c.FillWeight = 140;
-                if (gridEvents.Columns[nameof(TournamentItem.Entries)] is { } n) n.FillWeight = 60;
                 var index = Math.Max(0, rows.FindIndex(r => r.TournamentId == _selected));
                 if (rows.Count > 0) gridEvents.CurrentCell = gridEvents.Rows[index].Cells[nameof(TournamentItem.Tournament)];
             }
@@ -60,7 +121,7 @@ public partial class TournamentsTab : DataTabBase
 
     private void gridEvents_CurrentCellChanged(object? sender, EventArgs e)
     {
-        if (!_binding && UiKit.SelectedRow<TournamentItem>(gridEvents) is { } row && row.TournamentId != _selected) Select(row.TournamentId);
+        if (!_binding && UiKit.SelectedRow<TournamentItem>(gridEvents) is { } row && row.TournamentId != _selected) AfterGrid(() => Select(row.TournamentId));
     }
 
     /// <summary>Loads one roster; a slower, older load never overwrites a newer choice.</summary>
@@ -94,20 +155,14 @@ public partial class TournamentsTab : DataTabBase
         lblMoney.Text = d is null ? "" : d.Form.FeeAmount == 0 && d.Money.Collected == 0 ? $"{d.Money.Active} entr{(d.Money.Active == 1 ? "y" : "ies")} · free"
             : $"{d.Money.Active} entr{(d.Money.Active == 1 ? "y" : "ies")} · {d.Money.Settled} settled · {d.Money.Owed} unpaid ({AppClock.FormatMoney(d.Money.Outstanding)}) · collected {AppClock.FormatMoney(d.Money.Collected)}" +
               (d.Money.Refunded > 0 ? $" · refunded {AppClock.FormatMoney(d.Money.Refunded)}" : "");
+        // Age, gender, level, weight and weight class are in the division text (and in the exports).
         grid.DataSource = d?.Entries ?? [];
-        if (grid.Columns[nameof(RosterEntryRow.Athlete)] is { } athlete) athlete.FillWeight = 120;
-        if (grid.Columns[nameof(RosterEntryRow.Division)] is { } division) division.FillWeight = 200;
-        if (grid.Columns[nameof(RosterEntryRow.Problems)] is { } problems) problems.FillWeight = 160;
-        if (grid.Columns[nameof(RosterEntryRow.Age)] is { } age) age.FillWeight = 40;
-        // The division text already says them; kept in the exports.
-        foreach (var name in new[] { nameof(RosterEntryRow.Level), nameof(RosterEntryRow.WeightClass), nameof(RosterEntryRow.Gender) })
-            if (grid.Columns[name] is { } column) column.Visible = false;
         UpdateButtons();
     }
 
     private RosterEntryRow? Row => UiKit.SelectedRow<RosterEntryRow>(grid);
 
-    private void grid_CurrentCellChanged(object? sender, EventArgs e) => UpdateButtons();
+    private void grid_CurrentCellChanged(object? sender, EventArgs e) => AfterGrid(UpdateButtons);   // after the table's own change
 
     private void UpdateButtons()
     {
@@ -123,12 +178,19 @@ public partial class TournamentsTab : DataTabBase
         btnWithdraw.Enabled = open && !d!.HasCommenced && row is { IsActive: true };
         btnWaive.Enabled = _canWrite && admin && row is { IsOwed: true };
         btnRefund.Enabled = admin && pays && (row is { CanRefund: true } || (d?.Status == TournamentStatuses.Cancelled && d.Money.Refundable > 0));
-        btnReopen.Enabled = _canWrite && admin && d is { IsSubmitted: true, HasCommenced: false };
-        btnEdit.Enabled = open;
-        btnCancelEvent.Enabled = _canWrite && d is not null && d.Status != TournamentStatuses.Cancelled;
-        btnPdf.Enabled = btnExcel.Enabled = btnInternal.Enabled = d?.Money.Active > 0;
-        btnWaive.Visible = btnRefund.Visible = btnReopen.Visible = admin;
+        mnuReopen.Enabled = _canWrite && admin && d is { IsSubmitted: true, HasCommenced: false };
+        mnuEdit.Enabled = open;
+        mnuCancelEvent.Enabled = _canWrite && d is not null && d.Status != TournamentStatuses.Cancelled;
+        mnuInternal.Enabled = d?.Money.Active > 0;
+        // Submit roster is the screen's main step; once submitted it saves the organiser's file (PDF or Excel).
+        var filed = d is not null && !d.IsOpen && d.Status != TournamentStatuses.Cancelled && d.Money.Active > 0;
+        btnSubmit.Text = filed ? "Save roster file" : "Submit roster";
+        if (filed) btnSubmit.Enabled = true;
+        btnMore.Enabled = d is not null;
+        btnWaive.Visible = btnRefund.Visible = mnuReopen.Visible = admin;
     }
+
+    private void btnMore_Click(object? sender, EventArgs e) => MenuSkin.ShowUnder(mnuMore, btnMore);
 
     private void grid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {
@@ -163,10 +225,46 @@ public partial class TournamentsTab : DataTabBase
     private void btnSubmit_Click(object? sender, EventArgs e)
     {
         if (_detail is not { } d) return;
+        var id = d.Form.TournamentId!.Value;
+        if (!d.IsOpen)
+        {
+            SaveRoster(id, submitted: false);   // already submitted: the button saves the file again
+            return;
+        }
         if (!UiKit.Confirm(FindForm(), $"Submit the roster of \"{d.Form.Name}\" with {d.Money.Active} athlete(s)?\n\nDivisions, ages and weights are fixed as they are now and the roster is locked. An Admin can reopen it before the event." +
                                        (d.DeadlinePassed ? "\n\nNote: the registration deadline has passed." : ""), "Submit roster")) return;
-        var result = _services.Tournaments.Submit(d.Form.TournamentId!.Value);
-        Done(result, "Submit roster", result.Message);
+        var result = _services.Tournaments.Submit(id);
+        if (!UiKit.Check(FindForm(), result, "Submit roster")) return;
+        RefreshData();
+        SaveRoster(id, submitted: true, result.Message);
+    }
+
+    /// <summary>
+    /// The organiser's roster as a file, PDF or Excel, chosen here (Angga, 2026-11-30: one step instead of
+    /// separate menu items). Right after submitting, the same question says it was submitted.
+    /// </summary>
+    private void SaveRoster(Guid tournamentId, bool submitted, string? message = null)
+    {
+        var pdf = new TaskDialogButton("Save as PDF");
+        var excel = new TaskDialogButton("Save as Excel");
+        var page = new TaskDialogPage
+        {
+            Caption = submitted ? "Roster submitted" : "Roster file",
+            Heading = submitted ? "The roster is submitted and locked." : "Save the roster for the organiser",
+            Text = (message is { Length: > 0 } ? message + "\n\n" : "") + "Save the roster file for the organiser now? You can save it again later with Save roster file.",
+            Icon = submitted ? TaskDialogIcon.ShieldSuccessGreenBar : TaskDialogIcon.Information,
+            DefaultButton = pdf,
+            AllowCancel = true
+        };
+        page.Buttons.Add(pdf);
+        page.Buttons.Add(excel);
+        page.Buttons.Add(new TaskDialogButton("Not now"));
+        var chosen = TaskDialog.ShowDialog(FindForm()!, page);
+        if (chosen != pdf && chosen != excel) return;
+        var document = _services.Tournaments.Document(tournamentId, internalCopy: false);
+        if (!UiKit.Check(FindForm(), document, "Roster file")) return;
+        if (chosen == pdf) FileSaver.Save(FindForm(), document.Value!.FileName, ".pdf", () => RosterExport.ToPdf(document.Value!));
+        else FileSaver.Save(FindForm(), document.Value!.FileName, ".xlsx", () => RosterExport.ToXlsx(document.Value!));
     }
 
     private void btnPay_Click(object? sender, EventArgs e)
@@ -224,19 +322,19 @@ public partial class TournamentsTab : DataTabBase
         if (one is not null) Done(_services.Refunds.RefundEventFee(row.FeeChargeId!.Value, one.Method, one.Reason), "Refund");
     }
 
-    private void btnReopen_Click(object? sender, EventArgs e)
+    private void mnuReopen_Click(object? sender, EventArgs e)
     {
         if (_detail is not { } d) return;
         var reason = ReasonPromptForm.Ask(FindForm()!, "Reopen roster", "Reopen the submitted roster? Reason *. Divisions are derived again and it must be submitted again.", "Reopen");
         if (reason is not null) Done(_services.Tournaments.Reopen(d.Form.TournamentId!.Value, reason), "Reopen roster");
     }
 
-    private void btnEdit_Click(object? sender, EventArgs e)
+    private void mnuEdit_Click(object? sender, EventArgs e)
     {
         if (_detail is { } d && EventForm.EditTournament(FindForm()!, _services, d.Form)) RefreshData();
     }
 
-    private void btnCancelEvent_Click(object? sender, EventArgs e)
+    private void mnuCancelEvent_Click(object? sender, EventArgs e)
     {
         if (_detail is not { } d) return;
         var reason = ReasonPromptForm.Ask(FindForm()!, "Cancel tournament", $"Cancel \"{d.Form.Name}\"? Reason *. Unpaid fees are cancelled; paid ones can be refunded by an Admin.", "Cancel event", danger: true);
@@ -245,11 +343,7 @@ public partial class TournamentsTab : DataTabBase
         Done(result, "Cancel tournament", result.Message);
     }
 
-    private void btnPdf_Click(object? sender, EventArgs e) => Export(".pdf", RosterExport.ToPdf, false);
-
-    private void btnExcel_Click(object? sender, EventArgs e) => Export(".xlsx", RosterExport.ToXlsx, false);
-
-    private void btnInternal_Click(object? sender, EventArgs e) => Export(".pdf", RosterExport.ToPdf, true);
+    private void mnuInternal_Click(object? sender, EventArgs e) => Export(".pdf", RosterExport.ToPdf, true);
 
     private void Export(string extension, Func<RosterDocument, byte[]> build, bool internalCopy)
     {

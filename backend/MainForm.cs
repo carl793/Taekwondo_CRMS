@@ -3,6 +3,7 @@ using NTA.APPLICATION.Sync;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 using NTA_CRMS.Views;
 using NTA_CRMS.Views.Athletes;
 using NTA_CRMS.Views.Business;
@@ -15,15 +16,16 @@ using NTA_CRMS.Views.Reports;
 namespace NTA_CRMS;
 
 /// <summary>
-/// Application shell, matching the mock's layout: dark top bar, sidebar navigation,
-/// module content on the right. Modules are created on first visit and kept alive.
-/// The sidebar follows the three locks: a module the tier doesn't include is shown locked;
-/// a Main-only module is hidden at other branches; inside a module, ModuleView adds only the
+/// Application shell: the sidebar (the club's mark, one entry per module, the club card with the
+/// licence and the cloud-backup status) and, on the right, a header (page title with its "?" button,
+/// Sync to cloud, who is signed in, Log out) over the open module. Modules are created on first visit
+/// and kept alive. The sidebar follows the three locks: a module the tier doesn't include is shown
+/// locked; a Main-only module is hidden at other branches; inside a module, ModuleView adds only the
 /// tabs this session may see.
 /// </summary>
 public partial class MainForm : Form
 {
-    private sealed record ModuleRoute(string Title, string Subtitle, ModuleTab[] Tabs);
+    private sealed record ModuleRoute(string Title, string Subtitle, ModuleTab[] Tabs, string Icon);
 
     private readonly AppServices _services;
     private readonly Dictionary<Button, ModuleRoute> _routes;
@@ -31,48 +33,45 @@ public partial class MainForm : Form
     /// <summary>Modules this session can open. Tracked explicitly: Control.Visible reads false until the form is shown.</summary>
     private readonly List<Button> _open = new();
     private readonly string? _licenceNotice;
+    private ModuleView? _current;
 
     internal MainForm(AppServices services, string? licenceNotice = null)
     {
         _licenceNotice = licenceNotice;
         _services = services;
         InitializeComponent();
+        Skin.Attach(this);
 
-        pnlTop.BackColor = UiKit.Sidebar;
-        pnlSidebar.BackColor = UiKit.Sidebar;
-        pnlContent.BackColor = UiKit.Canvas;
-        lblMark.BackColor = UiKit.Accent;
-        lblMark.ForeColor = UiKit.Sidebar;
-        foreach (var caption in new[] { lblCaptionOverview, lblCaptionOps, lblCaptionManage })
-            caption.ForeColor = UiKit.SidebarCaption;
-        lblLicence.ForeColor = UiKit.SidebarCaption;
         var session = services.Session;
-        lblUser.Text = $"Logged in as {session.FullName}  ·  {session.RoleLabel}  ·  {session.BranchName}";
+        lblUser.Text = session.FullName;
+        lblRole.Text = $"{session.RoleLabel} · {session.BranchName}";
+        lblAvatar.Text = Initials(session.FullName);
         lblLicence.Text = LicenceText(session);
+        lblTitle.SizeChanged += (_, _) => PlaceHelp();   // the skin's title face is wider than the designer's
 
         _routes = new()
         {
-            [btnNavDashboard] = new("Dashboard", "Club status at a glance.",
-                [new("Dashboard", Features.Dashboard, () => new DashboardTab(_services, OpenFeature))]),
+            [btnNavDashboard] = new("Dashboard", "The club at a glance: today's numbers, what to follow up, and what is waiting for someone.",
+                [new("Dashboard", Features.Dashboard, () => new DashboardTab(_services, OpenFeature))], Icons.Dashboard),
             [btnNavLeads] = new("Leads & Inquiries",
                 "Capture prospects, book free trial classes, and review system-drafted emails.",
                 [new("Leads", Features.Leads, () => new LeadsTab(_services)),
                  new("Trial Bookings", Features.TrialBookings, () => new TrialBookingsTab(_services)),
-                 new("Emails", Features.Emails, () => new EmailsTab(_services))]),
+                 new("Emails", Features.Emails, () => new EmailsTab(_services))], Icons.Leads),
             [btnNavAthletes] = new("Athletes", "Register athlete profiles and record attendance.",
                 [new("Registration", Features.Registration, () => new RegistrationTab(_services)),
-                 new("Attendance", Features.Attendance, () => new AttendanceTab(_services))]),
+                 new("Attendance", Features.Attendance, () => new AttendanceTab(_services))], Icons.Dobok),
             [btnNavPayments] = new("Payments & Feedback",
                 "Manual payment collection, and customer-care records kept separate from finances.",
                 [new("Payments", Features.Payments, () => new PaymentsTab(_services)),
-                 new("Feedback & Complaints", Features.Feedback, () => new FeedbackTab(_services))]),
+                 new("Feedback & Complaints", Features.Feedback, () => new FeedbackTab(_services))], Icons.Pay),
             [btnNavDevelopment] = new("Development & Retention", "Athletes through their development at the club.",
                 [new("Athlete Records", Features.AthleteRecords, () => new AthleteRecordsTab(_services)),
                  // Development work beyond the records is for Managers and Admins (lock #3).
                  new("Promotion Tests", Features.PromotionTests, () => new PromotionTestsTab(_services), UserRoles.Manager),
                  new("Tournament Rosters", Features.TournamentRosters, () => new TournamentsTab(_services), UserRoles.Manager),
                  new("At-Risk & Retention", Features.RetentionActions, () => new RetentionTab(_services), UserRoles.Manager),
-                 new("Inventory", Features.Inventory, () => new InventoryTab(_services), UserRoles.Manager)]),
+                 new("Inventory", Features.Inventory, () => new InventoryTab(_services), UserRoles.Manager)], Icons.Belt),
             // Business Management is Admin-only (lock #3): the module is hidden from other roles.
             [btnNavBusiness] = new("Business Management", "Admin oversight: work queues, revenue, the club catalog, configuration, staff and the audit trail.",
                 [new("Operations", Features.Operations, () => new OperationsTab(_services), UserRoles.Admin),
@@ -81,39 +80,46 @@ public partial class MainForm : Form
                  new("Configuration", Features.Configuration, () => new ConfigurationTab(_services), UserRoles.Admin),
                  new("People", Features.People, () => new PeopleTab(_services), UserRoles.Admin),
                  new("Audit Logs", Features.AuditLogs, () => new AuditLogsTab(_services), UserRoles.Admin),
-                 new("Branch Management", Features.BranchManagement, null, UserRoles.Admin)]),
+                 new("Branch Management", Features.BranchManagement, null, UserRoles.Admin)], Icons.Business),
             [btnNavReports] = new("Reports", "KPIs, graphs and exports.",
                 [new("Reports", Features.Reports, () => new ReportsTab(_services), UserRoles.Admin),
-                 new("Branch Consolidation", Features.Consolidation, null, UserRoles.Admin)]),
+                 new("Branch Consolidation", Features.Consolidation, null, UserRoles.Admin)], Icons.Chart),
         };
 
         foreach (var (nav, route) in _routes)
         {
-            nav.FlatAppearance.BorderSize = 0;
-            nav.FlatAppearance.MouseOverBackColor = UiKit.SidebarHover;
-            nav.ForeColor = UiKit.SidebarText;
-            nav.Click += (_, _) => Navigate(nav);
+            nav.Click += (_, _) =>
+            {
+                // Another module crossfades in; the open one is simply activated again, as before.
+                if (_views.TryGetValue(nav, out var shown) && shown == _current) Navigate(nav);
+                else Motion.Crossfade(pnlContent, () => Navigate(nav), lblTitle);
+            };
+            if (Skin.On)
+            {
+                Skin.SetRole(nav, Role.Nav);
+                Skin.Icon(nav, route.Icon);
+            }
             if (ApplyLock(nav, route, session)) _open.Add(nav);
         }
-        UiKit.Secondary(btnLogout);
+        StyleShell();
 
         // Cloud backup is MANUAL: the "Sync to cloud" button pushes local changes through NTA.API.
         // No timer, no automatic run — only one cheap pending count at startup.
-        UiKit.Primary(btnSync);
         _sync = new SyncCoordinator(services.CloudSync);
         _sync.Started += () =>
         {
             btnSync.Enabled = false;
             btnSync.Text = "Syncing...";
-            SetSyncText("Backing up to the cloud...", UiKit.SidebarText);
+            SetSyncText("Backing up to the cloud...");
         };
         _sync.Completed += ShowSyncReport;
         _sync.PendingCounted += ShowPending;
         _syncTip.SetToolTip(btnSync, "Push all changes saved on this PC to the cloud backup");
+        _syncTip.SetToolTip(btnHelp, "How this page works");
         Shown += (_, _) =>
         {
             if (_sync.IsConfigured) _sync.CountPending();
-            else SetSyncText("Cloud backup: not configured", UiKit.SidebarCaption);
+            else SetSyncText("Cloud backup: not configured");
         };
 
         // "As the trial date gets close, the system quietly drafts a reminder" (never sends it).
@@ -122,6 +128,72 @@ public partial class MainForm : Form
         Shown += (_, _) => ShowLicenceNotice();
 
         if (_open.Count > 0) Navigate(_open[0]);
+    }
+
+    /// <summary>The skin's roles (neumorphic look), or the plain look from before the overhaul (Ui:Look = classic).</summary>
+    private void StyleShell()
+    {
+        if (Skin.On)
+        {
+            Skin.SetRole(lblMark, Role.Brand);
+            Skin.SetRole(lblAppTag, Role.Eyebrow);
+            Skin.SetRole(lblTitle, Role.Title);
+            Skin.SetRole(btnHelp, Role.Help);
+            Skin.SetRole(lblAvatar, Role.Avatar);
+            Skin.Icon(btnSync, Icons.Sync);
+            Skin.SetRole(btnSettings, Role.Round);
+            Skin.Icon(btnSettings, Icons.Settings);
+            MenuSkin.Apply(mnuSettings);
+            UiKit.Secondary(btnSync, btnLogout);
+            lblLicence.Font = SkinFonts.Records(8.75f);
+            lblLicence.ForeColor = UiKit.Ink;
+            lblSync.Font = SkinFonts.Records(8.25f);
+            lblRole.Font = SkinFonts.Ui(8.25f);
+            return;
+        }
+        pnlSidebar.BackColor = UiKit.Sidebar;
+        pnlTop.BackColor = Color.White;
+        pnlContent.BackColor = UiKit.Canvas;
+        lblMark.BackColor = UiKit.Accent;
+        lblMark.ForeColor = UiKit.Sidebar;
+        lblAppName.ForeColor = Color.White;
+        lblAppTag.ForeColor = UiKit.SidebarCaption;
+        pnlClub.BorderStyle = BorderStyle.None;
+        pnlClub.BackColor = UiKit.Sidebar;
+        lblLicence.ForeColor = UiKit.SidebarCaption;
+        pnlUser.BorderStyle = BorderStyle.None;
+        pnlUser.BackColor = UiKit.Sidebar;
+        lblUser.ForeColor = Color.White;
+        lblRole.ForeColor = UiKit.SidebarCaption;
+        btnSettings.Text = "⚙";
+        foreach (var nav in _routes.Keys)
+        {
+            nav.FlatAppearance.BorderSize = 0;
+            nav.FlatAppearance.MouseOverBackColor = UiKit.SidebarHover;
+            nav.ForeColor = UiKit.SidebarText;
+        }
+        UiKit.Secondary(btnLogout, btnHelp);
+        UiKit.Primary(btnSync);
+    }
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => (parts[0][..1] + parts[^1][..1]).ToUpperInvariant()
+        };
+    }
+
+    /// <summary>The Dashboard's title: a greeting by the time of day.</summary>
+    private string Greeting()
+    {
+        var hour = AppClock.ToLocal(AppClock.UtcNow).Hour;
+        var part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+        var first = _services.Session.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first is null ? $"Good {part}" : $"Good {part}, {first}";
     }
 
     /// <summary>
@@ -214,39 +286,47 @@ public partial class MainForm : Form
         }
     }
 
-    private void SetSyncText(string text, Color color)
+    /// <summary>The backup line in the club card. <paramref name="problem"/> prints it in the warning colour.</summary>
+    private void SetSyncText(string text, bool problem = false, bool waiting = false)
     {
         lblSync.Text = text;
-        lblSync.ForeColor = color;
+        lblSync.ForeColor = Skin.On
+            ? problem ? UiKit.Danger : UiKit.Muted
+            : problem ? ColorTranslator.FromHtml("#ff8a8a") : waiting ? UiKit.Accent : UiKit.SidebarCaption;
     }
 
-    private void ShowPending(int pending) => SetSyncText(pending switch
+    private void ShowPending(int pending)
     {
-        < 0 => "Cloud backup: status unknown",
-        0 => "Cloud backup: up to date",
-        _ => $"Cloud backup: {pending} change(s) not backed up"
-    }, pending > 0 ? UiKit.Accent : UiKit.SidebarCaption);
+        SetSyncText(pending switch
+        {
+            < 0 => "Cloud backup: status unknown",
+            0 => "Cloud backup: up to date",
+            _ => $"Cloud backup: {pending} change(s) not backed up"
+        }, waiting: pending > 0);
+        Skin.Badge(btnSync, pending > 0 ? pending.ToString("#,##0") : null);
+    }
 
     private void ShowSyncReport(SyncRunReport report)
     {
         btnSync.Enabled = true;
         btnSync.Text = "Sync to cloud";
+        Skin.Badge(btnSync, report.Pending > 0 ? report.Pending.ToString("#,##0") : null);
         var waiting = report.Pending > 0 ? $" · {report.Pending} waiting" : "";
         switch (report.State)
         {
             case SyncState.Synced:
-                SetSyncText($"Backed up {report.FinishedAtLocal:h:mm tt}{waiting}", UiKit.Accent);
+                SetSyncText($"Backed up {report.FinishedAtLocal:h:mm tt}{waiting}", waiting: true);
                 break;
             case SyncState.Offline:
-                SetSyncText($"Backup failed: offline{waiting}", ColorTranslator.FromHtml("#ff8a8a"));
+                SetSyncText($"Backup failed: offline{waiting}", problem: true);
                 UiKit.ShowInfo(this, "Couldn't reach the cloud. Check the internet connection (and that NTA.API is running), then try again.\n\n" +
                                      "Nothing is lost — every change stays saved on this PC until it's backed up.", "Cloud backup");
                 break;
             case SyncState.NotConfigured:
-                SetSyncText("Cloud backup: not configured", UiKit.SidebarCaption);
+                SetSyncText("Cloud backup: not configured");
                 break;
             default:
-                SetSyncText($"Backup error{waiting}", ColorTranslator.FromHtml("#ff8a8a"));
+                SetSyncText($"Backup error{waiting}", problem: true);
                 UiKit.ShowInfo(this, "The cloud backup didn't finish:\n\n" + report.Message +
                                      "\n\nNothing is lost — changes stay saved on this PC.", "Cloud backup");
                 break;
@@ -270,21 +350,34 @@ public partial class MainForm : Form
 
     public bool LogoutRequested { get; private set; }
 
-    /// <summary>Opens the module tab for a feature (used by the dashboard's shortcuts).</summary>
-    private void OpenFeature(string feature)
+    /// <summary>Opens the module tab for a feature (the dashboard's cards); with <paramref name="start"/>, also its main task (the quick actions).</summary>
+    private void OpenFeature(string feature, bool start)
     {
         var nav = _routes.FirstOrDefault(r => r.Value.Tabs.Any(t => t.Feature == feature)).Key;
         if (nav is null || !_open.Contains(nav)) return;
-        Navigate(nav);
-        _views[nav].SelectFeature(feature);
+        var selected = false;
+        Motion.Crossfade(pnlContent, () =>
+        {
+            Navigate(nav);
+            selected = _views[nav].SelectFeature(feature);
+        }, lblTitle);
+        // After the screen has changed: a quick action may open a dialog.
+        if (selected && start) _views[nav].StartMainAction(feature);
     }
 
     private void Navigate(Button nav)
     {
         foreach (var b in _routes.Keys)
         {
-            b.BackColor = b == nav ? UiKit.Brand : UiKit.Sidebar;
-            b.Font = new Font(b.Font, b == nav ? FontStyle.Bold : FontStyle.Regular);
+            if (Skin.On)
+            {
+                Skin.Pressed(b, b == nav);
+            }
+            else
+            {
+                b.BackColor = b == nav ? UiKit.Brand : UiKit.Sidebar;
+                b.Font = new Font(b.Font, b == nav ? FontStyle.Bold : FontStyle.Regular);
+            }
         }
 
         if (!_views.TryGetValue(nav, out var view))
@@ -299,8 +392,35 @@ public partial class MainForm : Form
         pnlContent.Controls.Clear();
         pnlContent.Controls.Add(view);
         pnlContent.ResumeLayout();
+        _current = view;
+        ShowTitle(nav == btnNavDashboard ? Greeting() : view.Title);
         view.ActivateCurrentTab();
     }
+
+    private void ShowTitle(string title)
+    {
+        lblTitle.Text = title;
+        PlaceHelp();
+        Skin.Pressed(btnHelp, _current?.HelpOpen == true);
+    }
+
+    /// <summary>The "?" sits just after the title.</summary>
+    private void PlaceHelp() =>
+        btnHelp.Location = new Point(lblTitle.Right + Skin.Px(this, 10), lblTitle.Top + (lblTitle.Height - btnHelp.Height) / 2);
+
+    private void btnHelp_Click(object? sender, EventArgs e)
+    {
+        if (_current is null) return;
+        _current.ToggleHelp();
+        Skin.Pressed(btnHelp, _current.HelpOpen);
+    }
+
+    /// <summary>
+    /// Settings (Angga, 2026-11-30): a placeholder for dark mode, larger text, turning animations off and the
+    /// simple look. The menu shows the options; they do nothing yet.
+    /// </summary>
+    private void btnSettings_Click(object? sender, EventArgs e) =>
+        mnuSettings.Show(btnSettings, new Point(btnSettings.Width - mnuSettings.PreferredSize.Width, btnSettings.Height + 4));   // right-aligned under it
 
     private void btnLogout_Click(object sender, EventArgs e)
     {

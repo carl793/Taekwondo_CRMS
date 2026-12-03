@@ -29,6 +29,25 @@ public static class AthleteRules
     /// </summary>
     public static List<string> Validate(Athlete athlete, DateOnly today)
     {
+        var errors = Personal(athlete, today);
+        errors.AddRange(Membership(athlete));
+        errors.AddRange(Guardian(athlete, today));
+        return errors;
+    }
+
+    /// <summary>
+    /// The athlete's own details only (step 1 of an enrollment): everything <see cref="Validate"/> checks
+    /// except the membership plan and its dates, with the same messages.
+    /// </summary>
+    public static List<string> ValidateDetails(Athlete athlete, DateOnly today)
+    {
+        var errors = Personal(athlete, today);
+        errors.AddRange(Guardian(athlete, today));
+        return errors;
+    }
+
+    private static List<string> Personal(Athlete athlete, DateOnly today)
+    {
         var errors = new List<string>();
 
         if (string.IsNullOrWhiteSpace(athlete.FirstName)) errors.Add("First name is required.");
@@ -41,10 +60,21 @@ public static class AthleteRules
         if (string.IsNullOrWhiteSpace(athlete.EmergencyContact)) errors.Add("Emergency contact is required.");
         if (!ContactRules.IsValidEmail(athlete.Email)) errors.Add("Email address is not valid.");
         if (athlete.BeltRankId == Guid.Empty) errors.Add("Belt rank is required.");
+        return errors;
+    }
+
+    private static List<string> Membership(Athlete athlete)
+    {
+        var errors = new List<string>();
         if (athlete.MembershipPlanId is null || athlete.MembershipPlanId == Guid.Empty) errors.Add("Membership plan is required.");
         if (athlete.EnrollmentDate == default) errors.Add("Enrollment date is required.");
         if (athlete.MembershipStartDate is null) errors.Add("Membership start date is required.");
+        return errors;
+    }
 
+    private static List<string> Guardian(Athlete athlete, DateOnly today)
+    {
+        var errors = new List<string>();
         if (athlete.Birthdate != default && RequiresGuardian(athlete.Birthdate, today))
         {
             if (string.IsNullOrWhiteSpace(athlete.GuardianName))

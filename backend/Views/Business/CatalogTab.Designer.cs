@@ -25,7 +25,6 @@ partial class CatalogTab
         btnEdit = new Button();
         pnlToolbar = new Panel();
         lblKind = new Label();
-        lblKindHint = new Label();
         btnAdd = new Button();
         pnlGap = new Panel();
         pnlKinds = new Panel();
@@ -86,9 +85,9 @@ partial class CatalogTab
         // btnToggle
         // 
         btnToggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnToggle.Location = new Point(540, 8);
+        btnToggle.Location = new Point(560, 6);
         btnToggle.Name = "btnToggle";
-        btnToggle.Size = new Size(140, 30);
+        btnToggle.Size = new Size(124, 34);
         btnToggle.TabIndex = 1;
         btnToggle.Text = "Deactivate";
         btnToggle.Click += btnToggle_Click;
@@ -96,9 +95,9 @@ partial class CatalogTab
         // btnEdit
         // 
         btnEdit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnEdit.Location = new Point(690, 8);
+        btnEdit.Location = new Point(694, 6);
         btnEdit.Name = "btnEdit";
-        btnEdit.Size = new Size(134, 30);
+        btnEdit.Size = new Size(130, 34);
         btnEdit.TabIndex = 2;
         btnEdit.Text = "Edit";
         btnEdit.Click += btnEdit_Click;
@@ -106,39 +105,28 @@ partial class CatalogTab
         // pnlToolbar
         // 
         pnlToolbar.Controls.Add(lblKind);
-        pnlToolbar.Controls.Add(lblKindHint);
         pnlToolbar.Controls.Add(btnAdd);
         pnlToolbar.Dock = DockStyle.Top;
         pnlToolbar.Location = new Point(16, 12);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(824, 68);
+        pnlToolbar.Size = new Size(824, 50);
         pnlToolbar.TabIndex = 2;
         // 
         // lblKind
         // 
         lblKind.AutoSize = true;
-        lblKind.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblKind.Location = new Point(0, 0);
+        lblKind.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
+        lblKind.Location = new Point(0, 9);
         lblKind.Name = "lblKind";
         lblKind.TabIndex = 0;
         lblKind.Text = "";
-        // 
-        // lblKindHint
-        // 
-        lblKindHint.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblKindHint.ForeColor = Color.FromArgb(98, 112, 120);
-        lblKindHint.Location = new Point(1, 26);
-        lblKindHint.Name = "lblKindHint";
-        lblKindHint.Size = new Size(650, 40);
-        lblKindHint.TabIndex = 1;
-        lblKindHint.Text = "";
         // 
         // btnAdd
         // 
         btnAdd.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         btnAdd.Location = new Point(694, 4);
         btnAdd.Name = "btnAdd";
-        btnAdd.Size = new Size(130, 30);
+        btnAdd.Size = new Size(130, 34);
         btnAdd.TabIndex = 2;
         btnAdd.Text = "Add";
         btnAdd.Click += btnAdd_Click;
@@ -169,7 +157,7 @@ partial class CatalogTab
         lstKinds.Dock = DockStyle.Fill;
         lstKinds.BorderStyle = BorderStyle.None;
         lstKinds.IntegralHeight = false;
-        lstKinds.ItemHeight = 28;
+        lstKinds.ItemHeight = 36;
         lstKinds.DrawMode = DrawMode.OwnerDrawFixed;
         lstKinds.Location = new Point(8, 40);
         lstKinds.Name = "lstKinds";
@@ -181,13 +169,13 @@ partial class CatalogTab
         // lblKinds
         // 
         lblKinds.Dock = DockStyle.Top;
-        lblKinds.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        lblKinds.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
         lblKinds.ForeColor = Color.FromArgb(98, 112, 120);
         lblKinds.Location = new Point(8, 10);
         lblKinds.Name = "lblKinds";
         lblKinds.Size = new Size(192, 30);
         lblKinds.TabIndex = 1;
-        lblKinds.Text = "CLUB CATALOG";
+        lblKinds.Text = "Club catalog";
         // 
         // CatalogTab
         // 
@@ -223,7 +211,6 @@ partial class CatalogTab
     private Button btnEdit;
     private Panel pnlToolbar;
     private Label lblKind;
-    private Label lblKindHint;
     private Button btnAdd;
     private Panel pnlGap;
     private Panel pnlKinds;

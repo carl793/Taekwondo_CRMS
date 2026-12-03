@@ -15,7 +15,7 @@ namespace NTA.APPLICATION.Services;
 /// period of equal length before it, six graphs and the age of unpaid balances. Read-only: every
 /// figure is derived from the records, and the money equals the Revenue tab for the same dates.
 /// </summary>
-public sealed class ReportService : ServiceBase
+public sealed partial class ReportService : ServiceBase
 {
     /// <summary>A renewal that starts within this many days after a period ended counts as renewing it.</summary>
     private const int RenewalWindowDays = 7;
@@ -37,8 +37,7 @@ public sealed class ReportService : ServiceBase
         var before = new Snapshot(db, lookups, previousFrom, previousTo);
 
         // ---- as of today
-        var athletes = db.Athletes.AsNoTracking().Select(a => new { a.MembershipStatus, a.MembershipExpiryDate }).ToList()
-            .Select(a => (Status: MembershipRules.EffectiveStatus(a.MembershipStatus, a.MembershipExpiryDate, today), a.MembershipExpiryDate)).ToList();
+        var athletes = Members(db, today);
         var active = athletes.Count(a => a.Status == MembershipStatuses.Active);
         var expiring = athletes.Count(a => a.Status == MembershipStatuses.Active && a.MembershipExpiryDate <= today.AddDays(7));
         var open = db.Charges.AsNoTracking().Where(c => c.Status == ChargeStatuses.Unpaid).Select(c => new { c.Amount, c.DueDate }).ToList();
@@ -97,33 +96,75 @@ public sealed class ReportService : ServiceBase
             [
                 RevenueChart(now, filter),
                 AttendanceChart(now, filter),
-                new ReportChart
-                {
-                    Title = "Membership status", Subtitle = "As of today", Kind = ReportChartKind.HorizontalBars, LabelHeader = "Status",
-                    Labels = ["Active", "Expires within 7 days", "Expired", "Suspended"],
-                    Series = [new("Athletes", [active - expiring, expiring, athletes.Count(a => a.Status == MembershipStatuses.Expired), athletes.Count(a => a.Status == MembershipStatuses.Suspended)])],
-                    EmptyText = "No athletes on record."
-                },
-                new ReportChart
-                {
-                    Title = "From lead to athlete", Subtitle = "Leads recorded in the period", Kind = ReportChartKind.HorizontalBars, LabelHeader = "Stage",
-                    Labels = ["Leads", "Trial booked", "Trial attended", "Converted"],
-                    Series = [new("Leads", [now.Leads, now.LeadsBooked, now.LeadsAttended, now.LeadsConverted])],
-                    EmptyText = "No leads were recorded in this period."
-                },
+                MembershipChart(athletes, today),
+                LeadChart(now),
                 RetentionChart(now, filter),
-                new ReportChart
-                {
-                    Title = "Promotion results", Subtitle = "Tests held in the period" + (now.Tests.Count > 8 ? " (latest 8)" : ""), Kind = ReportChartKind.GroupedColumns, LabelHeader = "Test",
-                    Labels = now.Tests.TakeLast(8).Select(t => $"{Short(t.Name)}\n{t.Date:MMM d}").ToArray(),
-                    Series = [new("Passed", now.Tests.TakeLast(8).Select(t => (double)t.Passed).ToArray()), new("Failed", now.Tests.TakeLast(8).Select(t => (double)t.Failed).ToArray())],
-                    EmptyText = "No promotion test was completed in this period."
-                }
+                PromotionChart(now.Tests)
             ]
         });
     }
 
+    /// <summary>
+    /// One graph of the Reports screen narrowed by its own filter (version 3): a charge type, a grouping,
+    /// a plan, a lead source, an at-risk reason or a belt. With no filter it is the report's own graph,
+    /// except Revenue, which the screen shows as one total per month. The exports never use these.
+    /// </summary>
+    public OperationResult<ReportChart> Graph(string graph, ReportFilter filter, string? option)
+    {
+        if (!CanView) return OperationResult<ReportChart>.Fail("Reports are for Admins, from the Standard plan.");
+        if (filter.From > filter.To) return OperationResult<ReportChart>.Fail("The \"From\" date is after the \"To\" date.");
+        if (filter.To.DayNumber - filter.From.DayNumber > 366 * 5) return OperationResult<ReportChart>.Fail("Choose a period of at most 5 years.");
+        var lookups = LoadLookups();
+        var today = AppClock.Today;
+        using var db = Databases.Branch();
+        Guid? Id() => Guid.TryParse(option, out var id) ? id : null;
+        ReportChart? chart = graph switch
+        {
+            ReportGraphs.Revenue => RevenueTotalChart(new Snapshot(db, lookups, filter.From, filter.To), filter, option),
+            ReportGraphs.Attendance => AttendanceChart(new Snapshot(db, lookups, filter.From, filter.To), filter, AgeGroup(db, Id()), Id() is { } age ? lookups.AgeCategoryName(age) : null),
+            ReportGraphs.Membership => MembershipChart(Members(db, today, Id()), today, Id() is { } plan ? lookups.PlanName(plan) : null),
+            ReportGraphs.Leads => LeadChart(new Snapshot(db, lookups, filter.From, filter.To), option),
+            ReportGraphs.Retention => RetentionChart(new Snapshot(db, lookups, filter.From, filter.To), filter, option),
+            ReportGraphs.Promotion => PromotionChart(Tests(db, filter.From, filter.To, Id()), Id() is { } belt ? lookups.BeltRankName(belt) : null),
+            _ => null
+        };
+        return chart is null ? OperationResult<ReportChart>.Fail("Unknown graph.") : OperationResult<ReportChart>.Ok(chart);
+    }
+
+    /// <summary>Every athlete's membership as of today (optionally those on one plan).</summary>
+    private static List<(string Status, DateOnly? MembershipExpiryDate)> Members(BranchDbContext db, DateOnly today, Guid? planId = null) =>
+        db.Athletes.AsNoTracking().Where(a => planId == null || a.MembershipPlanId == planId)
+            .Select(a => new { a.MembershipStatus, a.MembershipExpiryDate }).ToList()
+            .Select(a => (Status: MembershipRules.EffectiveStatus(a.MembershipStatus, a.MembershipExpiryDate, today), a.MembershipExpiryDate)).ToList();
+
+    /// <summary>Completed promotion tests in the period, oldest first, counting only athletes tested for <paramref name="beltId"/> when given.</summary>
+    private static List<TestRow> Tests(BranchDbContext db, DateOnly from, DateOnly to, Guid? beltId = null) =>
+        db.PromotionTestEvents.AsNoTracking().Where(e => e.Status == PromotionTestStatuses.Completed && e.EventDate >= from && e.EventDate <= to)
+            .OrderBy(e => e.EventDate)
+            .Select(e => new
+            {
+                e.Name, e.EventDate,
+                Passed = e.Participants.Count(p => p.Result == PromotionResults.Passed && (beltId == null || p.TargetBeltRankId == beltId)),
+                Failed = e.Participants.Count(p => p.Result == PromotionResults.Failed && (beltId == null || p.TargetBeltRankId == beltId))
+            })
+            .ToList().Select(t => new TestRow(t.Name, t.EventDate, t.Passed, t.Failed)).ToList();
+
     // ------------------------------------------------------------------ graphs
+
+    /// <summary>The screen's revenue graph: one total per month, or one charge type's.</summary>
+    private static ReportChart RevenueTotalChart(Snapshot s, ReportFilter filter, string? chargeType)
+    {
+        var months = Months(filter);
+        var paid = s.Payments.Where(p => chargeType is null || p.Type == chargeType).ToList();
+        return new ReportChart
+        {
+            Title = "Revenue per month", Subtitle = chargeType is null ? "Collected" : $"Collected for {Labels.ChargeType(chargeType)}",
+            Kind = ReportChartKind.GroupedColumns, IsMoney = true, LabelHeader = "Month",
+            Labels = months.Select(m => m.ToString(months.Count > 1 && months[0].Year != months[^1].Year ? "MMM yy" : "MMM")).ToArray(),
+            Series = [new("Collected", months.Select(m => (double)paid.Where(p => p.Date.Year == m.Year && p.Date.Month == m.Month).Sum(p => p.Amount)).ToArray())],
+            EmptyText = chargeType is null ? "No payments were received in this period." : $"No {Labels.ChargeType(chargeType).ToLowerInvariant()} payments were received in this period."
+        };
+    }
 
     private static ReportChart RevenueChart(Snapshot s, ReportFilter filter)
     {
@@ -139,40 +180,95 @@ public sealed class ReportService : ServiceBase
         };
     }
 
-    /// <summary>Per day for up to a month, else per week (weeks start on Monday).</summary>
-    private static ReportChart AttendanceChart(Snapshot s, ReportFilter filter)
+    /// <summary>Day names of the attendance heat map's rows, Monday first.</summary>
+    public static readonly string[] Weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    /// <summary>
+    /// Attendance as a calendar heat map (Angga, 2026-12-02: the six graphs should not all be bars and lines): one
+    /// column per week (Monday first), one row per weekday, each cell the athletes let in that day. It shows the
+    /// trend over the period and which weekdays are busy. A day outside the period is NaN (no cell, empty in the
+    /// table). Only athletes of one age category when <paramref name="athletes"/> is given.
+    /// </summary>
+    private static ReportChart AttendanceChart(Snapshot s, ReportFilter filter, HashSet<Guid>? athletes = null, string? ageCategory = null)
     {
-        var days = filter.To.DayNumber - filter.From.DayNumber + 1;
-        var perDay = days <= 31;
-        List<DateOnly> starts;
-        if (perDay) starts = Enumerable.Range(0, days).Select(filter.From.AddDays).ToList();
-        else
-        {
-            starts = [];
-            for (var d = Monday(filter.From); d <= filter.To; d = d.AddDays(7)) starts.Add(d);
-        }
+        var counts = s.LetInRows.Where(r => athletes is null || athletes.Contains(r.AthleteId)).GroupBy(r => r.Day).ToDictionary(g => g.Key, g => g.Count());
+        var weeks = new List<DateOnly>();
+        for (var d = Monday(filter.From); d <= filter.To; d = d.AddDays(7)) weeks.Add(d);
+        var spansYears = weeks.Count > 0 && weeks[0].Year != weeks[^1].Year;
         return new ReportChart
         {
-            Title = "Attendance", Subtitle = perDay ? "Athletes let in per day" : "Athletes let in per week (week starting)", Kind = ReportChartKind.Line, LabelHeader = perDay ? "Day" : "Week starting",
-            Labels = starts.Select(d => d.ToString("MMM d")).ToArray(),
-            Series = [new("Let-ins", starts.Select(d => (double)s.LetInDays.Count(x => perDay ? x == d : Monday(x) == d)).ToArray())],
-            EmptyText = "No check-ins were recorded in this period."
+            Title = "Attendance",
+            Subtitle = ageCategory is null ? "Athletes let in, by weekday and week" : $"{ageCategory} let in, by weekday and week",
+            Kind = ReportChartKind.Heatmap, LabelHeader = "Week starting",
+            Labels = weeks.Select(w => w.ToString(spansYears ? "MMM d yy" : "MMM d")).ToArray(),
+            Series = Weekdays.Select((name, i) => new ReportSeries(name, weeks.Select(w =>
+            {
+                var day = w.AddDays(i);
+                return day < filter.From || day > filter.To ? double.NaN : counts.GetValueOrDefault(day);
+            }).ToArray())).ToList(),
+            EmptyText = ageCategory is null ? "No check-ins were recorded in this period." : $"No {ageCategory.ToLowerInvariant()} were let in during this period."
         };
     }
 
-    private static ReportChart RetentionChart(Snapshot s, ReportFilter filter)
+    /// <summary>The athletes of one age category (the attendance graph's own filter), or null for everyone.</summary>
+    private static HashSet<Guid>? AgeGroup(BranchDbContext db, Guid? ageCategoryId) =>
+        ageCategoryId is { } id ? db.Athletes.AsNoTracking().Where(a => a.AgeCategoryId == id).Select(a => a.AthleteId).ToHashSet() : null;
+
+    private static ReportChart MembershipChart(List<(string Status, DateOnly? MembershipExpiryDate)> athletes, DateOnly today, string? plan = null)
     {
-        var months = Months(filter);
+        var active = athletes.Count(a => a.Status == MembershipStatuses.Active);
+        var expiring = athletes.Count(a => a.Status == MembershipStatuses.Active && a.MembershipExpiryDate <= today.AddDays(7));
         return new ReportChart
         {
-            Title = "At-risk athletes", Subtitle = "Flagged and recovered per month", Kind = ReportChartKind.GroupedColumns, LabelHeader = "Month",
+            Title = "Membership status", Subtitle = plan is null ? "As of today" : $"As of today, {plan} plan", Kind = ReportChartKind.Donut, LabelHeader = "Status",
+            Labels = ["Active", "Expires within 7 days", "Expired", "Suspended"],
+            Series = [new("Athletes", [active - expiring, expiring, athletes.Count(a => a.Status == MembershipStatuses.Expired), athletes.Count(a => a.Status == MembershipStatuses.Suspended)])],
+            EmptyText = plan is null ? "No athletes on record." : $"No athlete is on the {plan} plan."
+        };
+    }
+
+    /// <summary>Leads recorded in the period, step by step (only those from <paramref name="source"/> when given).</summary>
+    private static ReportChart LeadChart(Snapshot s, string? source = null)
+    {
+        var leads = s.LeadRows.Where(l => source is null || l.Source == source).ToList();
+        return new ReportChart
+        {
+            Title = "From lead to athlete", Subtitle = source is null ? "Leads recorded in the period" : $"Leads from {Labels.LeadSource(source)} recorded in the period",
+            Kind = ReportChartKind.Funnel, LabelHeader = "Stage",
+            Labels = ["Leads", "Trial booked", "Trial attended", "Converted"],
+            Series = [new("Leads", [leads.Count, leads.Count(l => l.Booked), leads.Count(l => l.Attended), leads.Count(l => l.Converted)])],
+            EmptyText = source is null ? "No leads were recorded in this period." : $"No leads from {Labels.LeadSource(source)} were recorded in this period."
+        };
+    }
+
+    private static ReportChart PromotionChart(List<TestRow> tests, string? belt = null) => new()
+    {
+        Title = "Promotion results",
+        Subtitle = (belt is null ? "Tests held in the period" : $"Tested for {belt}, in tests held in the period") + (tests.Count > 8 ? " (latest 8)" : ""),
+        Kind = ReportChartKind.Dots, LabelHeader = "Test",
+        Labels = tests.TakeLast(8).Select(t => $"{Short(t.Name)}\n{t.Date:MMM d}").ToArray(),
+        Series = [new("Passed", tests.TakeLast(8).Select(t => (double)t.Passed).ToArray()), new("Failed", tests.TakeLast(8).Select(t => (double)t.Failed).ToArray())],
+        EmptyText = belt is null ? "No promotion test was completed in this period." : $"Nobody tested for {belt} in this period."
+    };
+
+    /// <summary>Flagged and recovered per month (only flags for <paramref name="reason"/>, a RiskRuleTypes code, when given).</summary>
+    private static ReportChart RetentionChart(Snapshot s, ReportFilter filter, string? reason = null)
+    {
+        var months = Months(filter);
+        var flagged = reason is null ? s.FlagDates : s.FlagRows.Where(f => f.Opened >= filter.From && f.Opened <= filter.To && f.Has(reason)).Select(f => f.Opened).ToList();
+        var recovered = reason is null ? s.RecoveryDates
+            : s.FlagRows.Where(f => f.Has(reason) && f.RecoveredOn is { } d && d >= filter.From && d <= filter.To).Select(f => f.RecoveredOn!.Value).ToList();
+        return new ReportChart
+        {
+            Title = "At-risk athletes", Subtitle = reason is null ? "Flagged and recovered per month" : $"{Labels.AtRiskRule(reason)}: flagged and recovered per month",
+            Kind = ReportChartKind.Line, LabelHeader = "Month",
             Labels = months.Select(m => m.ToString(months.Count > 1 && months[0].Year != months[^1].Year ? "MMM yy" : "MMM")).ToArray(),
             Series =
             [
-                new("Flagged", months.Select(m => (double)s.FlagDates.Count(d => d.Year == m.Year && d.Month == m.Month)).ToArray()),
-                new("Recovered", months.Select(m => (double)s.RecoveryDates.Count(d => d.Year == m.Year && d.Month == m.Month)).ToArray())
+                new("Flagged", months.Select(m => (double)flagged.Count(d => d.Year == m.Year && d.Month == m.Month)).ToArray()),
+                new("Recovered", months.Select(m => (double)recovered.Count(d => d.Year == m.Year && d.Month == m.Month)).ToArray())
             ],
-            EmptyText = "Nobody was flagged in this period."
+            EmptyText = reason is null ? "Nobody was flagged in this period." : $"Nobody was flagged for {Labels.AtRiskRule(reason).ToLowerInvariant()} in this period."
         };
     }
 
@@ -208,8 +304,15 @@ public sealed class ReportService : ServiceBase
 
     // ------------------------------------------------------------------ one period's records
 
-    private sealed record PaidRow(string Type, DateOnly Date, decimal Amount);
+    private sealed record PaidRow(string Type, DateOnly Date, decimal Amount, string Method);
     private sealed record TestRow(string Name, DateOnly Date, int Passed, int Failed);
+    private sealed record LeadRow(string Source, bool Booked, bool Attended, bool Converted);
+
+    /// <summary>One at-risk flag: when it opened, its reasons (RiskRuleTypes codes, comma-joined), and when it recovered.</summary>
+    private sealed record FlagRow(DateOnly Opened, string ReasonCodes, DateOnly? RecoveredOn)
+    {
+        public bool Has(string reason) => ReasonCodes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(reason);
+    }
 
     /// <summary>Everything the key figures of one period need.</summary>
     private sealed class Snapshot
@@ -221,8 +324,8 @@ public sealed class ReportService : ServiceBase
 
             // Money: exactly the Revenue tab's rules (live payments by received date, refunds by refund date).
             Payments = db.Payments.AsNoTracking().Where(p => !p.IsVoided && p.PaymentDate >= from && p.PaymentDate <= to)
-                .Select(p => new { p.Charge!.ChargeType, p.PaymentDate, p.AmountDue }).ToList()
-                .Select(p => new PaidRow(p.ChargeType, p.PaymentDate, p.AmountDue)).ToList();
+                .Select(p => new { p.Charge!.ChargeType, p.PaymentDate, p.AmountDue, p.PaymentMethod }).ToList()
+                .Select(p => new PaidRow(p.ChargeType, p.PaymentDate, p.AmountDue, p.PaymentMethod)).ToList();
             Collected = Payments.Sum(p => p.Amount);
             Refunded = db.Refunds.AsNoTracking().Where(r => r.RefundDate >= from && r.RefundDate <= to).Sum(r => (decimal?)r.Amount) ?? 0m;
 
@@ -250,32 +353,33 @@ public sealed class ReportService : ServiceBase
                 }
             }
 
-            LetInDays = db.AttendanceRecords.AsNoTracking()
+            LetInRows = db.AttendanceRecords.AsNoTracking()
                 .Where(r => r.CheckInDateTime >= start && r.CheckInDateTime < end && (r.Status == AttendanceStatuses.Allowed || r.OverrideStatus == OverrideStatuses.Approved))
                 .Select(r => new { r.AthleteId, r.CheckInDateTime }).ToList()
-                .Select(r => (r.AthleteId, Day: AppClock.ToLocalDate(r.CheckInDateTime))).Distinct().Select(x => x.Day).ToList();
+                .Select(r => (r.AthleteId, Day: AppClock.ToLocalDate(r.CheckInDateTime))).Distinct().ToList();
+            LetInDays = LetInRows.Select(x => x.Day).ToList();
 
-            var leads = db.Leads.AsNoTracking().Where(l => l.CreatedAt >= start && l.CreatedAt < end)
-                .Select(l => new { l.Status, Booked = l.TrialSessions.Any(), Attended = l.TrialSessions.Any(t => t.Status == TrialStatuses.Attended) }).ToList();
-            Leads = leads.Count;
-            LeadsBooked = leads.Count(l => l.Booked);
-            LeadsAttended = leads.Count(l => l.Attended);
-            LeadsConverted = leads.Count(l => l.Status == LeadStatuses.Converted);
+            LeadRows = db.Leads.AsNoTracking().Where(l => l.CreatedAt >= start && l.CreatedAt < end)
+                .Select(l => new { l.Source, l.Status, Booked = l.TrialSessions.Any(), Attended = l.TrialSessions.Any(t => t.Status == TrialStatuses.Attended) }).ToList()
+                .Select(l => new LeadRow(l.Source, l.Booked, l.Attended, l.Status == LeadStatuses.Converted)).ToList();
+            Leads = LeadRows.Count;
+            LeadsBooked = LeadRows.Count(l => l.Booked);
+            LeadsAttended = LeadRows.Count(l => l.Attended);
+            LeadsConverted = LeadRows.Count(l => l.Converted);
             var trials = db.TrialSessions.AsNoTracking().Where(t => t.ScheduledAt >= start && t.ScheduledAt < end).Select(t => t.Status).ToList();
             TrialsAttended = trials.Count(t => t == TrialStatuses.Attended);
             TrialsNoShow = trials.Count(t => t == TrialStatuses.NoShow);
 
-            var flags = db.RetentionFlags.AsNoTracking().Select(f => new { f.OpenedOn, f.Status, f.Outcome, f.ResolvedAt }).ToList();
+            var flags = db.RetentionFlags.AsNoTracking().Select(f => new { f.OpenedOn, f.Status, f.Outcome, f.ResolvedAt, f.ReasonCode }).ToList();
             bool Recovered(string status, string? outcome) => status == RetentionFlagStatuses.Resolved && RetentionOutcomes.Recoveries.Contains(outcome);
             FlagDates = flags.Where(f => f.OpenedOn >= from && f.OpenedOn <= to).Select(f => f.OpenedOn).ToList();
             FlagsRecovered = flags.Count(f => f.OpenedOn >= from && f.OpenedOn <= to && Recovered(f.Status, f.Outcome));
             RecoveryDates = flags.Where(f => Recovered(f.Status, f.Outcome) && f.ResolvedAt is not null).Select(f => AppClock.ToLocalDate(f.ResolvedAt!.Value))
                 .Where(d => d >= from && d <= to).ToList();
+            FlagRows = flags.Select(f => new FlagRow(f.OpenedOn, f.ReasonCode,
+                Recovered(f.Status, f.Outcome) && f.ResolvedAt is not null ? AppClock.ToLocalDate(f.ResolvedAt!.Value) : null)).ToList();
 
-            Tests = db.PromotionTestEvents.AsNoTracking().Where(e => e.Status == PromotionTestStatuses.Completed && e.EventDate >= from && e.EventDate <= to)
-                .OrderBy(e => e.EventDate)
-                .Select(e => new { e.Name, e.EventDate, Passed = e.Participants.Count(p => p.Result == PromotionResults.Passed), Failed = e.Participants.Count(p => p.Result == PromotionResults.Failed) })
-                .ToList().Select(t => new TestRow(t.Name, t.EventDate, t.Passed, t.Failed)).ToList();
+            Tests = ReportService.Tests(db, from, to);
             TournamentEntries = db.TournamentRosters.AsNoTracking().Count(r => r.Status == RosterStatuses.Listed && r.Tournament!.Status == TournamentStatuses.Submitted
                                                                                && r.Tournament.EventDate >= from && r.Tournament.EventDate <= to);
         }
@@ -288,7 +392,10 @@ public sealed class ReportService : ServiceBase
         public int PeriodsEnded { get; }
         public int PeriodsRenewed { get; }
         public List<DateOnly> LetInDays { get; }
+        /// <summary>Who was let in on which day (once a day per athlete).</summary>
+        public List<(Guid AthleteId, DateOnly Day)> LetInRows { get; }
         public int LetIns => LetInDays.Count;
+        public List<LeadRow> LeadRows { get; }
         public int Leads { get; }
         public int LeadsBooked { get; }
         public int LeadsAttended { get; }
@@ -299,6 +406,8 @@ public sealed class ReportService : ServiceBase
         public int FlagsOpened => FlagDates.Count;
         public int FlagsRecovered { get; }
         public List<DateOnly> RecoveryDates { get; }
+        /// <summary>Every flag on record, for a graph narrowed to one reason.</summary>
+        public List<FlagRow> FlagRows { get; }
         public List<TestRow> Tests { get; }
         public int TestsPassed => Tests.Sum(t => t.Passed);
         public int TestsFailed => Tests.Sum(t => t.Failed);

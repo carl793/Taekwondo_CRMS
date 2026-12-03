@@ -1,6 +1,7 @@
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -25,6 +26,7 @@ public partial class AthleteProfileForm : Form
         _services = services;
         _athleteId = athleteId;
         InitializeComponent();
+        Skin.Attach(this);
         BackColor = UiKit.Canvas;
         lblName.ForeColor = UiKit.Ink;
         UiKit.Primary(btnEdit);

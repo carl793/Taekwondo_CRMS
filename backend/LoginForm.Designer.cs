@@ -17,7 +17,7 @@ partial class LoginForm
 
     private void InitializeComponent()
     {
-        pnlBrand = new Panel();
+        pnlCard = new Panel();
         lblMark = new Label();
         lblAppName = new Label();
         lblTagline = new Label();
@@ -29,154 +29,165 @@ partial class LoginForm
         lblPassword = new Label();
         txtPassword = new TextBox();
         lblError = new Label();
-        btnActivate = new Button();
         btnSignIn = new Button();
         btnCancel = new Button();
+        btnActivate = new Button();
         lblHint = new Label();
-        pnlBrand.SuspendLayout();
+        pnlCard.SuspendLayout();
         SuspendLayout();
         //
-        // pnlBrand
+        // pnlCard
         //
-        pnlBrand.Controls.Add(lblTagline);
-        pnlBrand.Controls.Add(lblAppName);
-        pnlBrand.Controls.Add(lblMark);
-        pnlBrand.Dock = DockStyle.Top;
-        pnlBrand.Location = new Point(0, 0);
-        pnlBrand.Name = "pnlBrand";
-        pnlBrand.Size = new Size(424, 92);
-        pnlBrand.TabIndex = 0;
+        pnlCard.BorderStyle = BorderStyle.FixedSingle;
+        pnlCard.Controls.Add(lblHint);
+        pnlCard.Controls.Add(btnActivate);
+        pnlCard.Controls.Add(btnCancel);
+        pnlCard.Controls.Add(btnSignIn);
+        pnlCard.Controls.Add(lblError);
+        pnlCard.Controls.Add(txtPassword);
+        pnlCard.Controls.Add(lblPassword);
+        pnlCard.Controls.Add(txtEmail);
+        pnlCard.Controls.Add(lblEmail);
+        pnlCard.Controls.Add(lblClub);
+        pnlCard.Controls.Add(cboWorkstation);
+        pnlCard.Controls.Add(lblWorkstation);
+        pnlCard.Controls.Add(lblTagline);
+        pnlCard.Controls.Add(lblAppName);
+        pnlCard.Controls.Add(lblMark);
+        pnlCard.Location = new Point(30, 26);
+        pnlCard.Name = "pnlCard";
+        pnlCard.Size = new Size(400, 574);
+        pnlCard.TabIndex = 0;
         //
         // lblMark
         //
         lblMark.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblMark.Location = new Point(24, 24);
+        lblMark.Location = new Point(161, 28);
         lblMark.Name = "lblMark";
-        lblMark.Size = new Size(44, 44);
+        lblMark.Size = new Size(76, 56);
         lblMark.TabIndex = 0;
         lblMark.Text = "NTA";
         lblMark.TextAlign = ContentAlignment.MiddleCenter;
         //
         // lblAppName
         //
-        lblAppName.AutoSize = true;
-        lblAppName.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
-        lblAppName.ForeColor = Color.White;
-        lblAppName.Location = new Point(80, 20);
+        lblAppName.Font = new Font("Segoe UI", 15F, FontStyle.Bold);
+        lblAppName.Location = new Point(20, 96);
         lblAppName.Name = "lblAppName";
-        lblAppName.Size = new Size(186, 25);
+        lblAppName.Size = new Size(358, 34);
         lblAppName.TabIndex = 1;
         lblAppName.Text = "NTA Athlete CRMS";
+        lblAppName.TextAlign = ContentAlignment.MiddleCenter;
         //
         // lblTagline
         //
-        lblTagline.AutoSize = true;
-        lblTagline.ForeColor = Color.FromArgb(216, 227, 228);
-        lblTagline.Location = new Point(82, 50);
+        lblTagline.ForeColor = Color.FromArgb(98, 112, 120);
+        lblTagline.Location = new Point(20, 130);
         lblTagline.Name = "lblTagline";
-        lblTagline.Size = new Size(160, 15);
+        lblTagline.Size = new Size(358, 20);
         lblTagline.TabIndex = 2;
         lblTagline.Text = "Sign in with your staff account";
+        lblTagline.TextAlign = ContentAlignment.MiddleCenter;
         //
         // lblWorkstation
         //
         lblWorkstation.AutoSize = true;
-        lblWorkstation.Location = new Point(24, 106);
+        lblWorkstation.Location = new Point(30, 170);
         lblWorkstation.Name = "lblWorkstation";
         lblWorkstation.Size = new Size(72, 15);
-        lblWorkstation.TabIndex = 1;
+        lblWorkstation.TabIndex = 3;
         lblWorkstation.Text = "Workstation";
         //
         // cboWorkstation
         //
         cboWorkstation.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboWorkstation.Location = new Point(24, 126);
+        cboWorkstation.Location = new Point(30, 190);
         cboWorkstation.Name = "cboWorkstation";
-        cboWorkstation.Size = new Size(376, 23);
-        cboWorkstation.TabIndex = 2;
+        cboWorkstation.Size = new Size(338, 23);
+        cboWorkstation.TabIndex = 4;
         cboWorkstation.SelectedIndexChanged += cboWorkstation_SelectedIndexChanged;
         //
         // lblClub
         //
-        lblClub.Location = new Point(24, 154);
+        lblClub.Location = new Point(30, 222);
         lblClub.Name = "lblClub";
-        lblClub.Size = new Size(376, 34);
-        lblClub.TabIndex = 3;
+        lblClub.Size = new Size(338, 38);
+        lblClub.TabIndex = 5;
         lblClub.Text = "Club / branch / tier";
         //
         // lblEmail
         //
         lblEmail.AutoSize = true;
-        lblEmail.Location = new Point(24, 194);
+        lblEmail.Location = new Point(30, 268);
         lblEmail.Name = "lblEmail";
         lblEmail.Size = new Size(36, 15);
-        lblEmail.TabIndex = 4;
+        lblEmail.TabIndex = 6;
         lblEmail.Text = "Email";
         //
         // txtEmail
         //
-        txtEmail.Location = new Point(24, 214);
+        txtEmail.Location = new Point(30, 288);
         txtEmail.Name = "txtEmail";
-        txtEmail.Size = new Size(376, 23);
-        txtEmail.TabIndex = 5;
+        txtEmail.Size = new Size(338, 23);
+        txtEmail.TabIndex = 7;
         //
         // lblPassword
         //
         lblPassword.AutoSize = true;
-        lblPassword.Location = new Point(24, 248);
+        lblPassword.Location = new Point(30, 322);
         lblPassword.Name = "lblPassword";
         lblPassword.Size = new Size(57, 15);
-        lblPassword.TabIndex = 6;
+        lblPassword.TabIndex = 8;
         lblPassword.Text = "Password";
         //
         // txtPassword
         //
-        txtPassword.Location = new Point(24, 268);
+        txtPassword.Location = new Point(30, 342);
         txtPassword.Name = "txtPassword";
-        txtPassword.Size = new Size(376, 23);
-        txtPassword.TabIndex = 7;
+        txtPassword.Size = new Size(338, 23);
+        txtPassword.TabIndex = 9;
         txtPassword.UseSystemPasswordChar = true;
         //
         // lblError
         //
-        lblError.Location = new Point(24, 298);
+        lblError.Location = new Point(30, 372);
         lblError.Name = "lblError";
-        lblError.Size = new Size(376, 34);
-        lblError.TabIndex = 8;
-        //
-        // btnActivate
-        //
-        btnActivate.Location = new Point(24, 338);
-        btnActivate.Name = "btnActivate";
-        btnActivate.Size = new Size(140, 32);
-        btnActivate.TabIndex = 11;
-        btnActivate.Text = "Activate...";
-        btnActivate.Click += btnActivate_Click;
+        lblError.Size = new Size(338, 36);
+        lblError.TabIndex = 10;
         //
         // btnSignIn
         //
-        btnSignIn.Location = new Point(290, 338);
+        btnSignIn.Location = new Point(30, 414);
         btnSignIn.Name = "btnSignIn";
-        btnSignIn.Size = new Size(110, 32);
-        btnSignIn.TabIndex = 9;
+        btnSignIn.Size = new Size(338, 42);
+        btnSignIn.TabIndex = 11;
         btnSignIn.Text = "Sign in";
         btnSignIn.Click += btnSignIn_Click;
         //
         // btnCancel
         //
         btnCancel.DialogResult = DialogResult.Cancel;
-        btnCancel.Location = new Point(174, 338);
+        btnCancel.Location = new Point(30, 470);
         btnCancel.Name = "btnCancel";
-        btnCancel.Size = new Size(110, 32);
-        btnCancel.TabIndex = 10;
+        btnCancel.Size = new Size(120, 34);
+        btnCancel.TabIndex = 12;
         btnCancel.Text = "Exit";
+        //
+        // btnActivate
+        //
+        btnActivate.Location = new Point(208, 470);
+        btnActivate.Name = "btnActivate";
+        btnActivate.Size = new Size(160, 34);
+        btnActivate.TabIndex = 13;
+        btnActivate.Text = "Activate...";
+        btnActivate.Click += btnActivate_Click;
         //
         // lblHint
         //
-        lblHint.Location = new Point(24, 380);
+        lblHint.Location = new Point(30, 514);
         lblHint.Name = "lblHint";
-        lblHint.Size = new Size(376, 52);
-        lblHint.TabIndex = 12;
+        lblHint.Size = new Size(338, 46);
+        lblHint.TabIndex = 14;
         //
         // LoginForm
         //
@@ -185,35 +196,22 @@ partial class LoginForm
         AutoScaleMode = AutoScaleMode.Font;
         BackColor = Color.White;
         CancelButton = btnCancel;
-        ClientSize = new Size(424, 440);
-        Controls.Add(lblHint);
-        Controls.Add(btnActivate);
-        Controls.Add(btnCancel);
-        Controls.Add(btnSignIn);
-        Controls.Add(lblError);
-        Controls.Add(txtPassword);
-        Controls.Add(lblPassword);
-        Controls.Add(txtEmail);
-        Controls.Add(lblEmail);
-        Controls.Add(lblClub);
-        Controls.Add(cboWorkstation);
-        Controls.Add(lblWorkstation);
-        Controls.Add(pnlBrand);
+        ClientSize = new Size(460, 626);
+        Controls.Add(pnlCard);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         Name = "LoginForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "Sign in — NTA Athlete CRMS";
-        pnlBrand.ResumeLayout(false);
-        pnlBrand.PerformLayout();
+        pnlCard.ResumeLayout(false);
+        pnlCard.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
 
-    private Panel pnlBrand;
+    private Panel pnlCard;
     private Label lblMark;
     private Label lblAppName;
     private Label lblTagline;
@@ -225,8 +223,8 @@ partial class LoginForm
     private Label lblPassword;
     private TextBox txtPassword;
     private Label lblError;
-    private Button btnActivate;
     private Button btnSignIn;
     private Button btnCancel;
+    private Button btnActivate;
     private Label lblHint;
 }

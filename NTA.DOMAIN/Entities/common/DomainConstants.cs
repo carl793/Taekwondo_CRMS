@@ -215,6 +215,10 @@ public static class PromotionTestStatuses
     public const string Completed = "Completed";
     public const string Cancelled = "Cancelled";
     public static readonly string[] All = [Open, Completed, Cancelled];
+
+    /// <summary>What a status is called on screen and in exports: an open test reads "Upcoming" (Angga, 2026-11-30).
+    /// The stored code stays "Open".</summary>
+    public static string Label(string status) => status == Open ? "Upcoming" : status;
 }
 
 public static class PromotionResults
@@ -238,8 +242,10 @@ public static class TournamentStatuses
     public const string Completed = "Completed";
     /// <summary>Display-only: the event date passed but the roster was never submitted.</summary>
     public const string Missed = "Not submitted";
+    /// <summary>Display-only: an open roster whose event is still ahead (stored as Open; Angga, 2026-11-30).</summary>
+    public const string Upcoming = "Upcoming";
     public static readonly string[] Stored = [Open, Submitted, Cancelled];
-    public static readonly string[] Displayed = [Open, Submitted, Completed, Missed, Cancelled];
+    public static readonly string[] Displayed = [Upcoming, Submitted, Completed, Missed, Cancelled];
 }
 
 public static class RosterStatuses

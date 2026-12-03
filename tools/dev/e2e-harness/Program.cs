@@ -653,7 +653,12 @@ try
         foreach (var a in all) a.EmailOptIn = false;   // start with nobody reachable
         var r1 = actives[0]; r1.Email = "r1@test.local"; r1.EmailOptIn = true; r1.MembershipExpiryDate = t0.AddDays(2);
         var r2 = actives[1]; r2.Email = "r2@test.local"; r2.EmailOptIn = false; r2.MembershipExpiryDate = t0.AddDays(2);
-        var r3 = actives[2]; r3.Email = "r3@test.local"; r3.EmailOptIn = true; r3.MembershipStartDate = t0.AddDays(-40); r3.MembershipExpiryDate = t0.AddDays(20);
+        // The absentee must not have been written to about an absence already: by design an earlier at-risk or
+        // absence email covers the same absence, and the date-dependent demo data sometimes has one (2026-11-30).
+        var writtenTo = db.EmailLogs.Where(e => e.RecipientType == EmailRecipientTypes.Athlete
+                                                && (e.TemplateType == EmailTemplateTypes.AtRiskCheckIn || e.TemplateType == EmailTemplateTypes.AbsenceFollowUp))
+            .Select(e => e.RecipientId).ToHashSet();
+        var r3 = actives.Skip(2).First(a => !writtenTo.Contains(a.AthleteId)); r3.Email = "r3@test.local"; r3.EmailOptIn = true; r3.MembershipStartDate = t0.AddDays(-40); r3.MembershipExpiryDate = t0.AddDays(20);
         foreach (var rec in db.AttendanceRecords.Where(x => x.AthleteId == r3.AthleteId || x.AthleteId == r1.AthleteId).ToList())
             rec.CheckInDateTime = rec.AthleteId == r3.AthleteId ? rec.CheckInDateTime.AddDays(-40) : rec.CheckInDateTime;
         // r1 checked in today (only if not already: an athlete is let in once a day).
@@ -996,7 +1001,10 @@ try
     using (var db = demoDb.Branch())
     {
         var t0 = Clock.Today;
-        var a0 = db.Athletes.ToList().First(a => a.MembershipPlanId == monthlyId && a.MembershipExpiryDate > t0 && a.MembershipStatus != MembershipStatuses.Suspended);
+        // Not one of the athletes whose dates the email checks set by hand: the migration replay in section 15
+        // keeps their hand-set expiry in their latest charge, so their periods aren't plain plan lengths.
+        var handSet = new[] { reachable, optedOut, absentee };
+        var a0 = db.Athletes.ToList().First(a => !handSet.Contains(a.AthleteId) && a.MembershipPlanId == monthlyId && a.MembershipExpiryDate > t0 && a.MembershipStatus != MembershipStatuses.Suspended);
         (stacker, stackFrom) = (a0.AthleteId, a0.MembershipExpiryDate!.Value);
     }
     var ctx = payA.GetContext(stacker).Value!;

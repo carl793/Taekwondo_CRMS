@@ -2,6 +2,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -22,6 +23,7 @@ public partial class RecordResultsForm : Form
         _testId = testId;
         _rows = detail.Participants.Where(p => p.IsActive).ToList();
         InitializeComponent();
+        Skin.Attach(this);
         Text = $"Results: {detail.Form.Name}";
         lblIntro.Text = "Passed: the athlete moves to the belt shown and the session count restarts. Failed and Absent change nothing; sessions are kept. " +
                         "Saving completes the test. An unpaid athlete needs a reason to pass or fail.";

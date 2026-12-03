@@ -556,7 +556,10 @@ try
     var report = reports.Get(new ReportFilter { From = today.AddMonths(-6), To = today.AddDays(10) }).Value!;
     Check(report.Charts.Count == 6 && report.Aging.Count == 4, "six graphs and the aging table");
     Check(report.Aging.Sum(a => a.Amount) == report.Kpis.Single(k => k.Name == "Outstanding now").Number, "the aging table adds up to the outstanding balance");
-    Check(report.Charts[1].Series[0].Values.Sum() == (double)report.Kpis.Single(k => k.Name == "Let-ins").Number, "the attendance graph adds up to the let-ins");
+    Check(report.Charts[1].Kind == ReportChartKind.Heatmap && report.Charts[1].Series.Count == 7
+          && report.Charts[1].Series.Sum(s => s.Values.Where(v => !double.IsNaN(v)).Sum()) == (double)report.Kpis.Single(k => k.Name == "Let-ins").Number,
+          "the attendance heat map (7 weekdays by week) adds up to the let-ins");
+    Check(report.Charts.Select(c => c.Kind).Distinct().Count() == 6, "the six graphs are six different forms: " + string.Join(", ", report.Charts.Select(c => c.Kind)));
     var passKpi = report.Kpis.Single(k => k.Name == "Promotion pass rate");
     Check(passKpi.Value != "—" && report.Charts[5].Series[0].Values.Sum() > 0, "promotion pass rate " + passKpi.Value + " (" + passKpi.Note + ")");
     Check(!reports.Get(new ReportFilter { From = today, To = today.AddDays(-1) }).Succeeded, "a reversed range is refused");
@@ -1095,6 +1098,97 @@ try
     Check(s25b.Message.Contains("office@example.com") && sender.ReplyTo == "office@example.com", "changed again while signed in: the next send reports it, and the review window follows");
     var offline25 = new LicenceService(bdb, new CloudApi("http://localhost:5999"), new FakeProtector());
     Check(!(await offline25.RefreshAsync()).Refreshed && offline25.ReplyToAddress is null, "offline since start-up: the address is unknown, never guessed");
+
+    Section("26. Enrollment wizard: step 1 is checked without saving");
+    // Angga, 2026-11-29: the enrollment is two steps (athlete, then membership and payment); only the last saves.
+    var svc26 = new AthleteService(dbs, admin);
+    var lk26 = svc26.LoadLookups();
+    var before26 = svc26.CountAll();
+    var empty26 = svc26.CheckDetails(svc26.NewAthlete(lk26));
+    Check(!empty26.Succeeded && empty26.Errors.Contains("First name is required.") && empty26.Errors.Contains("Emergency contact is required.")
+          && !empty26.Errors.Any(e => e.StartsWith("Membership plan") || e.Contains("tendered") || e.StartsWith("Payment type")),
+          $"an empty step 1 lists the athlete's own problems only, no plan or payment yet ({empty26.Errors.Count})");
+    var m26 = svc26.NewAthlete(lk26);
+    m26.FirstName = "Step"; m26.LastName = "One"; m26.Birthdate = today.AddYears(-12); m26.Gender = "Female"; m26.WeightKg = 38;
+    m26.Specialization = "Poomsae"; m26.EmergencyContact = "Mom 0917"; m26.BeltRankId = lk26.StartingBeltRankId;
+    Check(svc26.CheckDetails(m26) is { Succeeded: false } minor26 && minor26.Errors.Any(e => e.StartsWith("Guardian name")),
+          "under 18 without a guardian: step 1 says so");
+    m26.GuardianName = "Mrs One"; m26.GuardianContactNumber = "0917";
+    Check(svc26.CheckDetails(m26).Succeeded && svc26.CountAll() == before26, "complete details pass step 1, and nothing is written");
+    m26.MembershipPlanId = null;
+    Check(svc26.Register(m26) is { Succeeded: false } noPlan26 && noPlan26.Errors.Contains("Membership plan is required.") && svc26.CountAll() == before26,
+          "completing without a plan is refused by the save itself, and still nothing is saved");
+    var basic26 = new AthleteService(dbs, As(managerId, UserRoles.Manager, "Basic"));
+    Check(basic26.CheckDetails(m26).Succeeded, "the same check works on the Basic plan (enrollment is a Basic feature)");
+
+    Section("27. Version 3 screens: the payment pills and the report graphs' own filters");
+    // Angga, 2026-11-29/30: the Payments counter (Unpaid / Paid pills, a "For" column) and Reports with a filter on every graph.
+    var pay27 = new PaymentService(dbs, admin);
+    var all27 = pay27.List(new ChargeFilter());
+    var open27 = pay27.List(new ChargeFilter { Status = ChargeFilter.AnyOpen });
+    var paid27 = pay27.List(new ChargeFilter { Status = ChargeFilter.AnyPaid });
+    Check(open27.Count == all27.Count(c => c.Status is ChargeStatuses.Unpaid or ChargeStatuses.Overdue) && open27.All(c => c.IsOpen),
+          $"the Unpaid pill lists every open charge, overdue ones too ({open27.Count})");
+    Check(paid27.Count == all27.Count(c => c.Status is ChargeStatuses.Paid or ChargeStatuses.Refunded) && paid27.All(c => c.PaymentId is not null),
+          $"the Paid pill lists the paid and refunded charges ({paid27.Count})");
+    Check(all27.Where(c => c.ChargeType == "Membership").All(c => c.For == "Membership" || c.For.StartsWith("Membership · "))
+          && all27.Where(c => c.Description.StartsWith("Promotion test: ")).All(c => c.For == "Promotion test · " + c.Description["Promotion test: ".Length..])
+          && all27.Any(c => c.Description.StartsWith("Promotion test: ")),
+          "\"For\" reads \"Membership · plan\" and \"Promotion test · event\" (the event named once)");
+
+    var filter27 = new ReportFilter { From = today.AddMonths(-6), To = today.AddDays(10) };
+    var report27 = reports.Get(filter27).Value!;
+    ReportChart Graph27(string key, string? option = null) => reports.Graph(key, filter27, option).Value!;
+    double Total27(ReportChart c) => c.Series.Sum(s => s.Values.Where(v => !double.IsNaN(v)).Sum());
+    var revenue27 = Graph27(ReportGraphs.Revenue);
+    Check(revenue27.Series.Count == 1 && Math.Abs(Total27(revenue27) - Total27(report27.Charts[0])) < 0.01,
+          $"revenue on screen: one total per month, equal to the report's stacked graph ({Total27(revenue27):#,##0.00})");
+    Check(Math.Abs(Total27(Graph27(ReportGraphs.Revenue, ChargeTypes.Membership)) - (report27.Charts[0].Series.FirstOrDefault(s => s.Name == "Membership")?.Values.Sum() ?? 0)) < 0.01,
+          "narrowed to membership, it equals the report's membership part");
+    var ages27 = reports.LoadLookups().AgeCategoryOptions().Select(o => Total27(Graph27(ReportGraphs.Attendance, o.Value!.ToString()))).ToList();
+    Check(Graph27(ReportGraphs.Attendance).Series.Zip(report27.Charts[1].Series).All(p => p.First.Values.SequenceEqual(p.Second.Values))
+          && ages27.Sum() > 0 && ages27.Sum() <= Total27(report27.Charts[1]),
+          $"attendance: unfiltered it is the report's heat map; the age categories one by one add up to at most its let-ins ({ages27.Sum()} of {Total27(report27.Charts[1])})");
+    var members27 = Graph27(ReportGraphs.Membership).Series[0].Values;
+    var byPlan27 = reports.LoadLookups().PlanFilterOptions().Select(o => Graph27(ReportGraphs.Membership, o.Value!.ToString()).Series[0].Values).ToList();
+    Check(members27.SequenceEqual(report27.Charts[2].Series[0].Values) && byPlan27.Sum(v => v.Sum()) > 0
+          && Enumerable.Range(0, members27.Length).All(i => byPlan27.Sum(v => v[i]) <= members27[i]),
+          "membership status: unfiltered it is the report's; the plans one by one never exceed the club's numbers");
+    var leads27 = Graph27(ReportGraphs.Leads).Series[0].Values;
+    Check(leads27.SequenceEqual(report27.Charts[3].Series[0].Values)
+          && Enumerable.Range(0, 4).All(i => LeadSources.All.Sum(s => Graph27(ReportGraphs.Leads, s).Series[0].Values[i]) == leads27[i]),
+          "lead funnel: unfiltered it is the report's, and the sources add up to it stage by stage");
+    var flagged27 = Graph27(ReportGraphs.Retention);
+    Check(flagged27.Series[0].Values.SequenceEqual(report27.Charts[4].Series[0].Values) && flagged27.Series[1].Values.SequenceEqual(report27.Charts[4].Series[1].Values)
+          && RiskRuleTypes.AtRisk.All(r => Graph27(ReportGraphs.Retention, r).Series[0].Values.Sum() <= flagged27.Series[0].Values.Sum()),
+          "at-risk: unfiltered it is the report's; one reason never shows more flags than all of them");
+    var tests27 = Graph27(ReportGraphs.Promotion);
+    var belts27 = reports.LoadLookups().BeltRankOptions();
+    Check(tests27.Series[0].Values.SequenceEqual(report27.Charts[5].Series[0].Values)
+          && belts27.Sum(b => Graph27(ReportGraphs.Promotion, b.Value!.ToString()).Series[0].Values.Sum()) == tests27.Series[0].Values.Sum(),
+          "promotion results: unfiltered it is the report's; the belts tested for add up to the passes");
+    Check(!new ReportService(dbs, manager).Graph(ReportGraphs.Revenue, filter27, null).Succeeded && !reports.Graph("nonsense", filter27, null).Succeeded,
+          "a graph is for Admins only, and an unknown graph is refused");
+    var app27 = NTA.DOCUMENTS.ChartRenderer.Render(revenue27, 320, 196, 1f, NTA.DOCUMENTS.ChartStyle.App);
+    Check(app27.Png.Length > 1000 && app27.Hits.Count == revenue27.Labels.Length, "the screen's graphs draw in the app's colours, with a hover area per month");
+
+    Section("28. Key figures open into what they are made of (Angga, 2026-12-02)");
+    var report28 = reports.Get(filter27).Value!;
+    // "₱1,234.00 · 32%" or "12 · 40%" → 1234.00 or 12; "3 of 10 converted · 30%" → 3.
+    decimal Part28(BreakdownRow r) => decimal.Parse(new string(r.Value.Split(' ')[0].Where(ch => char.IsDigit(ch) || ch == '.').ToArray()), System.Globalization.CultureInfo.InvariantCulture);
+    List<BreakdownRow> Rows28(string kpi, string heading) => reports.Breakdown(kpi, filter27).Value!.Sections.Single(s => s.Heading == heading).Rows;
+    var opened28 = report28.Kpis.Select(k => (k.Name, Result: reports.Breakdown(k.Name, filter27))).ToList();
+    Check(opened28.All(x => x.Result.Succeeded), "every one of the 16 figures opens: " + string.Join(", ", opened28.Select(x => $"{x.Name} {x.Result.Value?.Sections.Count ?? -1}")));
+    Check(!reports.Breakdown("nonsense", filter27).Succeeded && !new ReportService(dbs, manager).Breakdown("Collected", filter27).Succeeded, "an unknown figure is refused, and breakdowns are for Admins only");
+    Check(Rows28("Collected", "By what it was for").Sum(Part28) == report28.Collected && Rows28("Collected", "By payment method").Sum(Part28) == report28.Collected,
+          $"Collected: by what it was for and by payment method, each adds up to {report28.Collected:#,##0.00}");
+    Check(Rows28("Active members today", "By plan").Sum(Part28) == report28.Kpis.Single(k => k.Name == "Active members today").Number
+          && Rows28("Active members today", "By belt").Sum(Part28) == report28.Kpis.Single(k => k.Name == "Active members today").Number,
+          "Active members: by plan and by belt, each adds up to the figure");
+    Check(Rows28("Let-ins", "By weekday").Sum(Part28) == report28.Kpis.Single(k => k.Name == "Let-ins").Number, "Let-ins: the weekdays add up to the figure");
+    Check(Rows28("At risk now", "By status").Sum(Part28) == report28.Kpis.Single(k => k.Name == "At risk now").Number, "At risk now: no action yet + action taken = the figure");
+    var conversion28 = report28.Kpis.Single(k => k.Name == "Lead conversion");
+    Check(Rows28("Lead conversion", "By source").Sum(Part28) == decimal.Parse(conversion28.Note.Split(' ')[0]), $"Lead conversion: the sources' converted leads add up to the figure's ({conversion28.Note})");
 }
 catch (Exception ex)
 {

@@ -1,6 +1,7 @@
 using NTA.APPLICATION.Common;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -13,6 +14,7 @@ public partial class MoneyReasonForm : Form
     {
         _refundAlways = refundAlways;
         InitializeComponent();
+        Skin.Attach(this);
         Text = title;
         lblPrompt.Text = prompt;
         btnOk.Text = confirm;

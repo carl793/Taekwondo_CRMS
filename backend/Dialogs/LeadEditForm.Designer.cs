@@ -56,7 +56,7 @@ partial class LeadEditForm
         btnNoShow = new Button();
         btnReschedule = new Button();
         btnCancelTrial = new Button();
-        lblTrialActionNote = new Label();
+        btnTrialHelp = new Button();
         lblHistory = new Label();
         gridHistory = new DataGridView();
         btnConvert = new Button();
@@ -410,7 +410,7 @@ partial class LeadEditForm
         pnlActiveTrial.Controls.Add(btnNoShow);
         pnlActiveTrial.Controls.Add(btnReschedule);
         pnlActiveTrial.Controls.Add(btnCancelTrial);
-        pnlActiveTrial.Controls.Add(lblTrialActionNote);
+        pnlActiveTrial.Controls.Add(btnTrialHelp);
         pnlActiveTrial.Font = new Font("Segoe UI", 9F);
         pnlActiveTrial.Location = new Point(16, 20);
         pnlActiveTrial.Name = "pnlActiveTrial";
@@ -466,15 +466,13 @@ partial class LeadEditForm
         btnCancelTrial.Text = "Cancel Trial";
         btnCancelTrial.Click += btnCancelTrial_Click;
         // 
-        // lblTrialActionNote
+        // btnTrialHelp
         // 
-        lblTrialActionNote.ForeColor = Color.FromArgb(98, 112, 120);
-        lblTrialActionNote.Font = new Font("Segoe UI", 9F);
-        lblTrialActionNote.Location = new Point(490, 40);
-        lblTrialActionNote.Name = "lblTrialActionNote";
-        lblTrialActionNote.Size = new Size(234, 34);
-        lblTrialActionNote.TabIndex = 5;
-        lblTrialActionNote.Text = "These save immediately. Reschedule keeps the old booking as history.";
+        btnTrialHelp.Location = new Point(490, 38);
+        btnTrialHelp.Name = "btnTrialHelp";
+        btnTrialHelp.Size = new Size(34, 34);
+        btnTrialHelp.TabIndex = 5;
+        btnTrialHelp.Text = "?";
         // 
         // lblHistory
         // 
@@ -612,7 +610,7 @@ partial class LeadEditForm
     private Button btnNoShow;
     private Button btnReschedule;
     private Button btnCancelTrial;
-    private Label lblTrialActionNote;
+    private Button btnTrialHelp;
     private Label lblHistory;
     private DataGridView gridHistory;
     private Button btnConvert;

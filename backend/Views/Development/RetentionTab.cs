@@ -4,18 +4,21 @@ using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
 using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Views.Development;
 
 /// <summary>
 /// Development &amp; Retention → At-Risk &amp; Retention (Manager and up). Opening it checks the rules;
 /// a flag closes by itself when the athlete comes back or renews. Staff log what they did, or
-/// dismiss a flag with a reason.
+/// dismiss a flag with a reason. Version 3 columns: Athlete · Reason · Days away · Flagged · Status ·
+/// Email · Last action; membership and last check-in are in the detail panel under the table.
 /// </summary>
 public partial class RetentionTab : DataTabBase
 {
     private readonly AppServices _services;
     private readonly bool _canWrite;
+    private string _rules = "";
 
     internal RetentionTab(AppServices services)
     {
@@ -25,9 +28,39 @@ public partial class RetentionTab : DataTabBase
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnAction);
         UiKit.Secondary(btnEmail, btnProfile, btnDismiss);
-        lblTitle.ForeColor = UiKit.Ink;
-        txtDetails.BackColor = UiKit.Canvas;
+        if (Skin.On) Skin.Icon(txtSearch, Icons.Search);
+        else txtDetails.BackColor = UiKit.Canvas;
+        GridSkin.Chips(grid, nameof(RetentionFlagItem.Status), nameof(RetentionFlagItem.Email));
+        GridSkin.ChipAttention(grid, (rowIndex, column) => column == nameof(RetentionFlagItem.Status)
+            && UiKit.RowAt<RetentionFlagItem>(grid, rowIndex)?.Status == RetentionFlagStatuses.Open);
+        grid.DataBindingComplete += (_, _) => UiKit.Columns(grid,
+            (nameof(RetentionFlagItem.Athlete), "Athlete", 18),
+            (nameof(RetentionFlagItem.Reason), "Reason", 30),
+            (nameof(RetentionFlagItem.DaysAbsent), "Days away", 9),
+            (nameof(RetentionFlagItem.Flagged), "Flagged", 14),
+            (nameof(RetentionFlagItem.Status), "Status", 14),
+            (nameof(RetentionFlagItem.Email), "Email", 11),
+            (nameof(RetentionFlagItem.LastAction), "Last action", 17));
+        UiKit.ShortDates(grid, nameof(RetentionFlagItem.Reason), nameof(RetentionFlagItem.Flagged), nameof(RetentionFlagItem.LastAction));
+        grid.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.Value is not string text) return;
+            var column = grid.Columns[e.ColumnIndex].DataPropertyName;
+            // The same words as the filter ("No action yet") and the Emails tab ("To review").
+            if (column == nameof(RetentionFlagItem.Status) && text == RetentionFlagStatuses.Open) { e.Value = "No action yet"; e.FormattingApplied = true; }
+            else if (column == nameof(RetentionFlagItem.Email) && text == Labels.EmailStatus(EmailStatuses.DraftPendingReview)) { e.Value = "To review"; e.FormattingApplied = true; }
+        };
     }
+
+    public override string HelpText =>
+        "Opening this page checks the club's at-risk rules: an athlete who stays away, or whose membership lapses, is flagged. A flag " +
+        "closes by itself when the athlete checks in, renews or pays; everything else is a person's decision.\r\n" +
+        "Log action records what was done (a call, a message, a visit); the flag stays watched until the athlete is back. Dismiss closes " +
+        "a flag with a reason (e.g. moved away), and it is not raised again for the same absence or lapse. Review email opens the reminder " +
+        "drafted for the athlete.";
+
+    /// <summary>The club's rules as they are set now (Business Management → Catalog → At-risk rules).</summary>
+    public override string? HelpNote => _rules.Length > 0 ? _rules : null;
 
     protected override void InitializeFilters()
     {
@@ -49,11 +82,11 @@ public partial class RetentionTab : DataTabBase
         }, data =>
         {
             grid.DataSource = data.Rows;
-            if (grid.Columns[nameof(RetentionFlagItem.Reason)] is { } reason) reason.FillWeight = 220;
-            if (grid.Columns[nameof(RetentionFlagItem.Athlete)] is { } athlete) athlete.FillWeight = 120;
-            if (grid.Columns[nameof(RetentionFlagItem.DaysAbsent)] is { } days) days.FillWeight = 60;
-            lblSubtitle.Height = 40;
-            lblSubtitle.Text = data.Rules + "\r\nA flag closes by itself when the athlete checks in, renews or pays. Everything else is a person's decision.";
+            if (_rules != data.Rules)
+            {
+                _rules = data.Rules;
+                OnHelpChanged();
+            }
             lblCount.Text = $"Showing {data.Rows.Count} · {data.Counts.Open} with no action yet · {data.Counts.ActionTaken} being handled";
             ShowDetails();
         });
@@ -61,12 +94,15 @@ public partial class RetentionTab : DataTabBase
 
     private RetentionFlagItem? Row => UiKit.SelectedRow<RetentionFlagItem>(grid);
 
-    private void grid_CurrentCellChanged(object? sender, EventArgs e) => ShowDetails();
+    private void grid_CurrentCellChanged(object? sender, EventArgs e) => AfterGrid(ShowDetails);   // after the table's own change
 
+    /// <summary>The selected flag in full: last check-in and membership, then the reason and what was done.</summary>
     private void ShowDetails()
     {
         var row = Row;
-        txtDetails.Text = row is null ? "Select an athlete to read what was done." : $"{row.Athlete}\r\n{row.Details}";
+        txtDetails.Text = row is null
+            ? "Select an athlete to read what was done."
+            : $"{row.Athlete} · last check-in: {row.LastCheckIn} · membership: {row.Membership}\r\n\r\n{row.Details}";
         btnAction.Enabled = btnDismiss.Enabled = _canWrite && row is { IsLive: true };
         btnProfile.Enabled = row is not null && _services.Session.CanRead(Features.AthleteRecords);
         btnEmail.Enabled = row?.EmailId is not null && _services.Session.CanRead(Features.Emails);

@@ -22,321 +22,211 @@ partial class RevenueTab
         pnlActions = new Panel();
         lblCount = new Label();
         pnlView = new Panel();
-        lblView = new Label();
         cboView = new ComboBox();
-        lblViewHint = new Label();
+        pnlGap = new Panel();
+        pnlStrip = new Panel();
         flpTiles = new FlowLayoutPanel();
+        lblStripTitle = new Label();
         pnlToolbar = new Panel();
-        lblPeriod = new Label();
         cboPeriod = new ComboBox();
-        lblFrom = new Label();
-        dtpFrom = new DateTimePicker();
-        lblTo = new Label();
-        dtpTo = new DateTimePicker();
-        lblType = new Label();
+        btnDates = new Button();
         cboType = new ComboBox();
-        lblMethod = new Label();
         cboMethod = new ComboBox();
-        lblStaff = new Label();
         cboStaff = new ComboBox();
         btnClear = new Button();
-        pnlHeader = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlCard.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
         pnlActions.SuspendLayout();
         pnlView.SuspendLayout();
-        flpTiles.SuspendLayout();
+        pnlStrip.SuspendLayout();
         pnlToolbar.SuspendLayout();
-        pnlHeader.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlCard
-        // 
+        //
+        pnlCard.BackColor = Color.White;
+        pnlCard.BorderStyle = BorderStyle.FixedSingle;
         pnlCard.Controls.Add(grid);
         pnlCard.Controls.Add(pnlActions);
         pnlCard.Controls.Add(pnlView);
-        pnlCard.Controls.Add(flpTiles);
-        pnlCard.Controls.Add(pnlToolbar);
-        pnlCard.Controls.Add(pnlHeader);
         pnlCard.Dock = DockStyle.Fill;
-        pnlCard.BackColor = Color.White;
-        pnlCard.BorderStyle = BorderStyle.FixedSingle;
-        pnlCard.Padding = new Padding(16, 12, 16, 8);
-        pnlCard.Location = new Point(0, 8);
+        pnlCard.Location = new Point(0, 184);
         pnlCard.Name = "pnlCard";
-        pnlCard.Size = new Size(1080, 552);
-        pnlCard.TabIndex = 0;
-        // 
+        pnlCard.Padding = new Padding(20, 8, 20, 6);
+        pnlCard.Size = new Size(1080, 376);
+        pnlCard.TabIndex = 3;
+        //
         // grid
-        // 
+        //
         grid.Dock = DockStyle.Fill;
-        grid.Location = new Point(16, 250);
+        grid.Location = new Point(20, 56);
         grid.Name = "grid";
-        grid.Size = new Size(1046, 248);
-        grid.TabIndex = 0;
-        // 
+        grid.Size = new Size(1038, 282);
+        grid.TabIndex = 1;
+        //
         // pnlActions
-        // 
+        //
         pnlActions.Controls.Add(lblCount);
         pnlActions.Dock = DockStyle.Bottom;
-        pnlActions.Location = new Point(16, 498);
+        pnlActions.Location = new Point(20, 338);
         pnlActions.Name = "pnlActions";
-        pnlActions.Size = new Size(1046, 44);
-        pnlActions.TabIndex = 1;
-        // 
+        pnlActions.Size = new Size(1038, 30);
+        pnlActions.TabIndex = 2;
+        //
         // lblCount
-        // 
+        //
         lblCount.AutoSize = true;
         lblCount.ForeColor = Color.FromArgb(98, 112, 120);
-        lblCount.Location = new Point(0, 14);
+        lblCount.Location = new Point(2, 8);
         lblCount.Name = "lblCount";
+        lblCount.Size = new Size(0, 15);
         lblCount.TabIndex = 0;
-        lblCount.Text = "";
-        // 
+        //
         // pnlView
-        // 
-        pnlView.Controls.Add(lblView);
+        //
         pnlView.Controls.Add(cboView);
-        pnlView.Controls.Add(lblViewHint);
         pnlView.Dock = DockStyle.Top;
-        pnlView.Location = new Point(16, 210);
+        pnlView.Location = new Point(20, 8);
         pnlView.Name = "pnlView";
-        pnlView.Size = new Size(1046, 40);
-        pnlView.TabIndex = 2;
-        // 
-        // lblView
-        // 
-        lblView.AutoSize = true;
-        lblView.ForeColor = Color.FromArgb(98, 112, 120);
-        lblView.Location = new Point(0, 12);
-        lblView.Name = "lblView";
-        lblView.TabIndex = 0;
-        lblView.Text = "Show";
-        // 
+        pnlView.Size = new Size(1038, 48);
+        pnlView.TabIndex = 0;
+        //
         // cboView
-        // 
+        //
         cboView.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboView.Location = new Point(44, 8);
+        cboView.Location = new Point(3, 12);
         cboView.Name = "cboView";
-        cboView.Size = new Size(240, 23);
-        cboView.TabIndex = 1;
+        cboView.Size = new Size(260, 23);
+        cboView.TabIndex = 0;
         cboView.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblViewHint
-        // 
-        lblViewHint.AutoSize = true;
-        lblViewHint.ForeColor = Color.FromArgb(98, 112, 120);
-        lblViewHint.Location = new Point(298, 12);
-        lblViewHint.Name = "lblViewHint";
-        lblViewHint.TabIndex = 2;
-        lblViewHint.Text = "";
-        // 
+        //
+        // pnlGap
+        //
+        pnlGap.Dock = DockStyle.Top;
+        pnlGap.Location = new Point(0, 170);
+        pnlGap.Name = "pnlGap";
+        pnlGap.Size = new Size(1080, 14);
+        pnlGap.TabIndex = 2;
+        //
+        // pnlStrip
+        //
+        pnlStrip.BackColor = Color.White;
+        pnlStrip.BorderStyle = BorderStyle.FixedSingle;
+        pnlStrip.Controls.Add(flpTiles);
+        pnlStrip.Controls.Add(lblStripTitle);
+        pnlStrip.Dock = DockStyle.Top;
+        pnlStrip.Location = new Point(0, 56);
+        pnlStrip.Name = "pnlStrip";
+        pnlStrip.Padding = new Padding(20, 12, 20, 10);
+        pnlStrip.Size = new Size(1080, 114);
+        pnlStrip.TabIndex = 1;
+        //
         // flpTiles
-        // 
-        flpTiles.Dock = DockStyle.Top;
-        flpTiles.WrapContents = false;
-        flpTiles.Padding = new Padding(0, 4, 0, 4);
-        flpTiles.Location = new Point(16, 122);
+        //
+        flpTiles.Dock = DockStyle.Fill;
+        flpTiles.Location = new Point(20, 34);
         flpTiles.Name = "flpTiles";
-        flpTiles.Size = new Size(1046, 88);
-        flpTiles.TabIndex = 3;
-        // 
+        flpTiles.Size = new Size(1038, 68);
+        flpTiles.TabIndex = 1;
+        flpTiles.WrapContents = false;
+        //
+        // lblStripTitle
+        //
+        lblStripTitle.Dock = DockStyle.Top;
+        lblStripTitle.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+        lblStripTitle.Location = new Point(20, 12);
+        lblStripTitle.Name = "lblStripTitle";
+        lblStripTitle.Size = new Size(1038, 22);
+        lblStripTitle.TabIndex = 0;
+        lblStripTitle.Text = "Money";
+        //
         // pnlToolbar
-        // 
-        pnlToolbar.Controls.Add(lblPeriod);
+        //
         pnlToolbar.Controls.Add(cboPeriod);
-        pnlToolbar.Controls.Add(lblFrom);
-        pnlToolbar.Controls.Add(dtpFrom);
-        pnlToolbar.Controls.Add(lblTo);
-        pnlToolbar.Controls.Add(dtpTo);
-        pnlToolbar.Controls.Add(lblType);
+        pnlToolbar.Controls.Add(btnDates);
         pnlToolbar.Controls.Add(cboType);
-        pnlToolbar.Controls.Add(lblMethod);
         pnlToolbar.Controls.Add(cboMethod);
-        pnlToolbar.Controls.Add(lblStaff);
         pnlToolbar.Controls.Add(cboStaff);
         pnlToolbar.Controls.Add(btnClear);
         pnlToolbar.Dock = DockStyle.Top;
-        pnlToolbar.Location = new Point(16, 64);
+        pnlToolbar.Location = new Point(0, 8);
         pnlToolbar.Name = "pnlToolbar";
-        pnlToolbar.Size = new Size(1046, 58);
-        pnlToolbar.TabIndex = 4;
-        // 
-        // lblPeriod
-        // 
-        lblPeriod.AutoSize = true;
-        lblPeriod.ForeColor = Color.FromArgb(98, 112, 120);
-        lblPeriod.Location = new Point(0, 2);
-        lblPeriod.Name = "lblPeriod";
-        lblPeriod.TabIndex = 0;
-        lblPeriod.Text = "Period";
-        // 
+        pnlToolbar.Size = new Size(1080, 48);
+        pnlToolbar.TabIndex = 0;
+        //
         // cboPeriod
-        // 
+        //
         cboPeriod.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboPeriod.Location = new Point(0, 22);
+        cboPeriod.Location = new Point(5, 10);
         cboPeriod.Name = "cboPeriod";
-        cboPeriod.Size = new Size(130, 23);
-        cboPeriod.TabIndex = 1;
+        cboPeriod.Size = new Size(140, 23);
+        cboPeriod.TabIndex = 0;
         cboPeriod.SelectedIndexChanged += cboPeriod_SelectedIndexChanged;
-        // 
-        // lblFrom
-        // 
-        lblFrom.AutoSize = true;
-        lblFrom.ForeColor = Color.FromArgb(98, 112, 120);
-        lblFrom.Location = new Point(142, 2);
-        lblFrom.Name = "lblFrom";
-        lblFrom.TabIndex = 2;
-        lblFrom.Text = "Received from";
-        // 
-        // dtpFrom
-        // 
-        dtpFrom.Format = DateTimePickerFormat.Short;
-        dtpFrom.ShowCheckBox = true;
-        dtpFrom.Checked = false;
-        dtpFrom.Location = new Point(142, 22);
-        dtpFrom.Name = "dtpFrom";
-        dtpFrom.Size = new Size(120, 23);
-        dtpFrom.TabIndex = 3;
-        dtpFrom.ValueChanged += Date_ValueChanged;
-        // 
-        // lblTo
-        // 
-        lblTo.AutoSize = true;
-        lblTo.ForeColor = Color.FromArgb(98, 112, 120);
-        lblTo.Location = new Point(274, 2);
-        lblTo.Name = "lblTo";
-        lblTo.TabIndex = 4;
-        lblTo.Text = "To";
-        // 
-        // dtpTo
-        // 
-        dtpTo.Format = DateTimePickerFormat.Short;
-        dtpTo.ShowCheckBox = true;
-        dtpTo.Checked = false;
-        dtpTo.Location = new Point(274, 22);
-        dtpTo.Name = "dtpTo";
-        dtpTo.Size = new Size(120, 23);
-        dtpTo.TabIndex = 5;
-        dtpTo.ValueChanged += Date_ValueChanged;
-        // 
-        // lblType
-        // 
-        lblType.AutoSize = true;
-        lblType.ForeColor = Color.FromArgb(98, 112, 120);
-        lblType.Location = new Point(406, 2);
-        lblType.Name = "lblType";
-        lblType.TabIndex = 6;
-        lblType.Text = "Charge type";
-        // 
+        //
+        // btnDates
+        //
+        btnDates.Location = new Point(163, 10);
+        btnDates.Name = "btnDates";
+        btnDates.Size = new Size(190, 23);
+        btnDates.TabIndex = 1;
+        btnDates.Text = "Any date";
+        btnDates.TextAlign = ContentAlignment.MiddleLeft;
+        //
         // cboType
-        // 
+        //
         cboType.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboType.Location = new Point(406, 22);
+        cboType.Location = new Point(371, 10);
         cboType.Name = "cboType";
         cboType.Size = new Size(160, 23);
-        cboType.TabIndex = 7;
+        cboType.TabIndex = 2;
         cboType.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblMethod
-        // 
-        lblMethod.AutoSize = true;
-        lblMethod.ForeColor = Color.FromArgb(98, 112, 120);
-        lblMethod.Location = new Point(578, 2);
-        lblMethod.Name = "lblMethod";
-        lblMethod.TabIndex = 8;
-        lblMethod.Text = "Payment type";
-        // 
+        //
         // cboMethod
-        // 
+        //
         cboMethod.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboMethod.Location = new Point(578, 22);
+        cboMethod.Location = new Point(549, 10);
         cboMethod.Name = "cboMethod";
-        cboMethod.Size = new Size(120, 23);
-        cboMethod.TabIndex = 9;
+        cboMethod.Size = new Size(150, 23);
+        cboMethod.TabIndex = 3;
         cboMethod.SelectedIndexChanged += FilterChanged;
-        // 
-        // lblStaff
-        // 
-        lblStaff.AutoSize = true;
-        lblStaff.ForeColor = Color.FromArgb(98, 112, 120);
-        lblStaff.Location = new Point(710, 2);
-        lblStaff.Name = "lblStaff";
-        lblStaff.TabIndex = 10;
-        lblStaff.Text = "Recorded by";
-        // 
+        //
         // cboStaff
-        // 
+        //
         cboStaff.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboStaff.Location = new Point(710, 22);
+        cboStaff.Location = new Point(717, 10);
         cboStaff.Name = "cboStaff";
-        cboStaff.Size = new Size(170, 23);
-        cboStaff.TabIndex = 11;
+        cboStaff.Size = new Size(160, 23);
+        cboStaff.TabIndex = 4;
         cboStaff.SelectedIndexChanged += FilterChanged;
-        // 
+        //
         // btnClear
-        // 
+        //
         btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnClear.Location = new Point(950, 20);
+        btnClear.Location = new Point(956, 5);
         btnClear.Name = "btnClear";
-        btnClear.Size = new Size(96, 27);
-        btnClear.TabIndex = 12;
+        btnClear.Size = new Size(120, 34);
+        btnClear.TabIndex = 5;
         btnClear.Text = "Clear filters";
         btnClear.Click += btnClear_Click;
-        // 
-        // pnlHeader
-        // 
-        pnlHeader.Controls.Add(lblTitle);
-        pnlHeader.Controls.Add(lblSubtitle);
-        pnlHeader.Dock = DockStyle.Top;
-        pnlHeader.Location = new Point(16, 12);
-        pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(1046, 52);
-        pnlHeader.TabIndex = 5;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(0, 0);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Revenue";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(1, 26);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(1040, 22);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "";
-        // 
+        //
         // RevenueTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
         Controls.Add(pnlCard);
+        Controls.Add(pnlGap);
+        Controls.Add(pnlStrip);
+        Controls.Add(pnlToolbar);
         Name = "RevenueTab";
-        ((System.ComponentModel.ISupportInitialize)grid).EndInit();
+        Size = new Size(1080, 560);
         pnlCard.ResumeLayout(false);
-        pnlCard.PerformLayout();
+        ((System.ComponentModel.ISupportInitialize)grid).EndInit();
         pnlActions.ResumeLayout(false);
         pnlActions.PerformLayout();
         pnlView.ResumeLayout(false);
-        pnlView.PerformLayout();
-        flpTiles.ResumeLayout(false);
-        flpTiles.PerformLayout();
+        pnlStrip.ResumeLayout(false);
         pnlToolbar.ResumeLayout(false);
-        pnlToolbar.PerformLayout();
-        pnlHeader.ResumeLayout(false);
-        pnlHeader.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
@@ -346,25 +236,16 @@ partial class RevenueTab
     private Panel pnlActions;
     private Label lblCount;
     private Panel pnlView;
-    private Label lblView;
     private ComboBox cboView;
-    private Label lblViewHint;
+    private Panel pnlGap;
+    private Panel pnlStrip;
     private FlowLayoutPanel flpTiles;
+    private Label lblStripTitle;
     private Panel pnlToolbar;
-    private Label lblPeriod;
     private ComboBox cboPeriod;
-    private Label lblFrom;
-    private DateTimePicker dtpFrom;
-    private Label lblTo;
-    private DateTimePicker dtpTo;
-    private Label lblType;
+    private Button btnDates;
     private ComboBox cboType;
-    private Label lblMethod;
     private ComboBox cboMethod;
-    private Label lblStaff;
     private ComboBox cboStaff;
     private Button btnClear;
-    private Panel pnlHeader;
-    private Label lblTitle;
-    private Label lblSubtitle;
 }

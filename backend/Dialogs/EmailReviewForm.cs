@@ -1,6 +1,7 @@
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -19,6 +20,7 @@ public partial class EmailReviewForm : Form
         _services = services;
         _email = email;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSend);
         UiKit.Secondary(btnClose, btnApprove, btnMarkSent);
         lblWarning.ForeColor = UiKit.Warning;
@@ -37,7 +39,9 @@ public partial class EmailReviewForm : Form
         btnSend.Visible = email.CanApprove || email.CanSend;
         btnSend.Enabled = email.Problem is null;
         btnSend.Text = email.CanApprove ? "Approve and send" : email.LastError is null ? "Send now" : "Retry";
-        lblNote.Text = "This app only sends: members reply to the club's mailbox above, and staff answer them from there. \"Mark as Sent\" records an email you sent by hand.";
+        PageHelp.Attach(btnHelp, "This app only sends: members reply to the club's mailbox shown above, and staff answer them from there." + Environment.NewLine +
+            "Approve and send sends the reviewed text now. \"Mark as Sent\" records an email you sent by hand, so the record stays accurate. " +
+            "Nothing is ever sent without a person reviewing it.");
         lblWarning.Text = string.Join("  ", new[]
         {
             email.Problem is { } problem ? $"Can't be sent: {problem}." : "",

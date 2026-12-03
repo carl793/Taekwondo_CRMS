@@ -2,6 +2,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -17,6 +18,7 @@ public partial class LogFeedbackForm : Form
     {
         _services = services;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
 
@@ -29,7 +31,11 @@ public partial class LogFeedbackForm : Form
         UiKit.Bind(cboAthlete, athletes, null);
         cboAthlete.SelectedIndex = 0;
 
-        lblNote.Text = $"New entries always start as Pending. Recorded by: {services.Session.FullName} (set automatically).";
+        lblNote.Text = $"Recorded by {services.Session.FullName}";
+        PageHelp.Attach(btnHelp, "A new entry always starts as Pending; only an Admin reviews, resolves or dismisses it (Payments & Feedback → " +
+            "Feedback & Complaints)." + Environment.NewLine +
+            "About lists the desk staff and managers the entry concerns; Admins are never in it. Choose \"Anonymous / no athlete\" " +
+            "when the person filing it does not want to be named. Who recorded it is set automatically.");
     }
 
     internal static bool Open(IWin32Window owner, AppServices services)

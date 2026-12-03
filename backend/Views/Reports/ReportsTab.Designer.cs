@@ -19,172 +19,111 @@ partial class ReportsTab
     {
         pnlScroll = new Panel();
         pnlTop = new Panel();
-        lblTitle = new Label();
-        lblSubtitle = new Label();
-        lblPeriod = new Label();
-        cboPeriod = new ComboBox();
-        lblFrom = new Label();
-        dtpFrom = new DateTimePicker();
-        lblTo = new Label();
-        dtpTo = new DateTimePicker();
+        flpLeft = new FlowLayoutPanel();
+        flpPeriod = new FlowLayoutPanel();
+        btnDates = new Button();
         btnPdf = new Button();
         btnExcel = new Button();
-        pnlScroll.SuspendLayout();
         pnlTop.SuspendLayout();
+        flpLeft.SuspendLayout();
         SuspendLayout();
-        // 
+        //
         // pnlScroll
-        // 
-        pnlScroll.Dock = DockStyle.Fill;
+        //
         pnlScroll.AutoScroll = true;
-        pnlScroll.BackColor = Color.FromArgb(244, 246, 246);
-        pnlScroll.Location = new Point(0, 108);
+        pnlScroll.Dock = DockStyle.Fill;
+        pnlScroll.Location = new Point(0, 60);
         pnlScroll.Name = "pnlScroll";
-        pnlScroll.Size = new Size(1080, 452);
-        pnlScroll.TabIndex = 0;
-        // 
+        pnlScroll.Size = new Size(1080, 500);
+        pnlScroll.TabIndex = 1;
+        //
         // pnlTop
-        // 
-        pnlTop.Controls.Add(lblTitle);
-        pnlTop.Controls.Add(lblSubtitle);
-        pnlTop.Controls.Add(lblPeriod);
-        pnlTop.Controls.Add(cboPeriod);
-        pnlTop.Controls.Add(lblFrom);
-        pnlTop.Controls.Add(dtpFrom);
-        pnlTop.Controls.Add(lblTo);
-        pnlTop.Controls.Add(dtpTo);
+        //
+        pnlTop.Controls.Add(flpLeft);
         pnlTop.Controls.Add(btnPdf);
         pnlTop.Controls.Add(btnExcel);
         pnlTop.Dock = DockStyle.Top;
-        pnlTop.BackColor = Color.White;
-        pnlTop.BorderStyle = BorderStyle.FixedSingle;
-        pnlTop.Padding = new Padding(16, 12, 16, 8);
         pnlTop.Location = new Point(0, 8);
         pnlTop.Name = "pnlTop";
-        pnlTop.Size = new Size(1080, 100);
-        pnlTop.TabIndex = 1;
-        // 
-        // lblTitle
-        // 
-        lblTitle.AutoSize = true;
-        lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        lblTitle.Location = new Point(16, 10);
-        lblTitle.Name = "lblTitle";
-        lblTitle.TabIndex = 0;
-        lblTitle.Text = "Reports";
-        // 
-        // lblSubtitle
-        // 
-        lblSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        lblSubtitle.ForeColor = Color.FromArgb(98, 112, 120);
-        lblSubtitle.Location = new Point(110, 14);
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Size = new Size(950, 20);
-        lblSubtitle.TabIndex = 1;
-        lblSubtitle.Text = "";
-        // 
-        // lblPeriod
-        // 
-        lblPeriod.AutoSize = true;
-        lblPeriod.ForeColor = Color.FromArgb(98, 112, 120);
-        lblPeriod.Location = new Point(16, 42);
-        lblPeriod.Name = "lblPeriod";
-        lblPeriod.TabIndex = 2;
-        lblPeriod.Text = "Period";
-        // 
-        // cboPeriod
-        // 
-        cboPeriod.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboPeriod.Location = new Point(16, 62);
-        cboPeriod.Name = "cboPeriod";
-        cboPeriod.Size = new Size(150, 23);
-        cboPeriod.TabIndex = 3;
-        cboPeriod.SelectedIndexChanged += cboPeriod_SelectedIndexChanged;
-        // 
-        // lblFrom
-        // 
-        lblFrom.AutoSize = true;
-        lblFrom.ForeColor = Color.FromArgb(98, 112, 120);
-        lblFrom.Location = new Point(178, 42);
-        lblFrom.Name = "lblFrom";
-        lblFrom.TabIndex = 4;
-        lblFrom.Text = "From";
-        // 
-        // dtpFrom
-        // 
-        dtpFrom.Format = DateTimePickerFormat.Short;
-        dtpFrom.Location = new Point(178, 62);
-        dtpFrom.Name = "dtpFrom";
-        dtpFrom.Size = new Size(120, 23);
-        dtpFrom.TabIndex = 5;
-        dtpFrom.ValueChanged += Date_ValueChanged;
-        // 
-        // lblTo
-        // 
-        lblTo.AutoSize = true;
-        lblTo.ForeColor = Color.FromArgb(98, 112, 120);
-        lblTo.Location = new Point(310, 42);
-        lblTo.Name = "lblTo";
-        lblTo.TabIndex = 6;
-        lblTo.Text = "To";
-        // 
-        // dtpTo
-        // 
-        dtpTo.Format = DateTimePickerFormat.Short;
-        dtpTo.Location = new Point(310, 62);
-        dtpTo.Name = "dtpTo";
-        dtpTo.Size = new Size(120, 23);
-        dtpTo.TabIndex = 7;
-        dtpTo.ValueChanged += Date_ValueChanged;
-        // 
+        pnlTop.Size = new Size(1080, 52);
+        pnlTop.TabIndex = 0;
+        //
+        // flpLeft
+        //
+        flpLeft.AutoSize = true;
+        flpLeft.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpLeft.Controls.Add(flpPeriod);
+        flpLeft.Controls.Add(btnDates);
+        flpLeft.Location = new Point(2, 2);
+        flpLeft.Name = "flpLeft";
+        flpLeft.Size = new Size(240, 44);
+        flpLeft.TabIndex = 0;
+        flpLeft.WrapContents = false;
+        //
+        // flpPeriod
+        //
+        flpPeriod.AutoSize = true;
+        flpPeriod.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpPeriod.Location = new Point(0, 2);
+        flpPeriod.Margin = new Padding(0, 2, 14, 0);
+        flpPeriod.Name = "flpPeriod";
+        flpPeriod.Padding = new Padding(5);
+        flpPeriod.Size = new Size(10, 40);
+        flpPeriod.TabIndex = 0;
+        flpPeriod.WrapContents = false;
+        //
+        // btnDates
+        //
+        btnDates.Location = new Point(27, 11);
+        btnDates.Margin = new Padding(3, 11, 3, 0);
+        btnDates.Name = "btnDates";
+        btnDates.Size = new Size(210, 23);
+        btnDates.TabIndex = 1;
+        btnDates.Text = "Jun 1 – Nov 30, 2026";
+        btnDates.TextAlign = ContentAlignment.MiddleLeft;
+        //
         // btnPdf
-        // 
+        //
         btnPdf.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnPdf.Location = new Point(804, 58);
+        btnPdf.Location = new Point(804, 7);
         btnPdf.Name = "btnPdf";
-        btnPdf.Size = new Size(126, 30);
-        btnPdf.TabIndex = 8;
-        btnPdf.Text = "Export PDF...";
+        btnPdf.Size = new Size(130, 34);
+        btnPdf.TabIndex = 1;
+        btnPdf.Text = "Export PDF";
         btnPdf.Click += btnPdf_Click;
-        // 
+        //
         // btnExcel
-        // 
+        //
         btnExcel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnExcel.Location = new Point(936, 58);
+        btnExcel.Location = new Point(942, 7);
         btnExcel.Name = "btnExcel";
-        btnExcel.Size = new Size(126, 30);
-        btnExcel.TabIndex = 9;
-        btnExcel.Text = "Export Excel...";
+        btnExcel.Size = new Size(134, 34);
+        btnExcel.TabIndex = 2;
+        btnExcel.Text = "Export Excel";
         btnExcel.Click += btnExcel_Click;
-        // 
+        //
         // ReportsTab
-        // 
+        //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        Size = new Size(1080, 560);
         Controls.Add(pnlScroll);
         Controls.Add(pnlTop);
         Name = "ReportsTab";
-        pnlScroll.ResumeLayout(false);
-        pnlScroll.PerformLayout();
+        Size = new Size(1080, 560);
         pnlTop.ResumeLayout(false);
         pnlTop.PerformLayout();
+        flpLeft.ResumeLayout(false);
+        flpLeft.PerformLayout();
         ResumeLayout(false);
-        PerformLayout();
     }
 
     #endregion
 
     private Panel pnlScroll;
     private Panel pnlTop;
-    private Label lblTitle;
-    private Label lblSubtitle;
-    private Label lblPeriod;
-    private ComboBox cboPeriod;
-    private Label lblFrom;
-    private DateTimePicker dtpFrom;
-    private Label lblTo;
-    private DateTimePicker dtpTo;
+    private FlowLayoutPanel flpLeft;
+    private FlowLayoutPanel flpPeriod;
+    private Button btnDates;
     private Button btnPdf;
     private Button btnExcel;
 }

@@ -3,6 +3,7 @@ using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -22,6 +23,7 @@ public partial class StaffEditForm : Form
         _services = services;
         _model = model;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel, btnResetPassword);
         lblError.ForeColor = UiKit.Danger;

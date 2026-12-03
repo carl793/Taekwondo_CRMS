@@ -1,5 +1,6 @@
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
 
@@ -18,6 +19,7 @@ public partial class OverrideReviewForm : Form
         _services = services;
         _row = row;
         InitializeComponent();
+        Skin.Attach(this);
         UiKit.Primary(btnApprove);
         UiKit.DangerButton(btnReject);
         UiKit.Secondary(btnCancel);
