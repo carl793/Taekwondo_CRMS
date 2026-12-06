@@ -1,4 +1,4 @@
-namespace NTA_CRMS.Views.Business;
+﻿namespace NTA_CRMS.Views.Business;
 
 partial class RevenueTab
 {
@@ -33,6 +33,7 @@ partial class RevenueTab
         cboType = new ComboBox();
         cboMethod = new ComboBox();
         cboStaff = new ComboBox();
+        cboBranches = new ComboBox();
         btnClear = new Button();
         pnlCard.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)grid).BeginInit();
@@ -85,6 +86,7 @@ partial class RevenueTab
         // pnlView
         //
         pnlView.Controls.Add(cboView);
+        pnlView.Controls.Add(cboBranches);
         pnlView.Dock = DockStyle.Top;
         pnlView.Location = new Point(20, 8);
         pnlView.Name = "pnlView";
@@ -99,6 +101,16 @@ partial class RevenueTab
         cboView.Size = new Size(260, 23);
         cboView.TabIndex = 0;
         cboView.SelectedIndexChanged += FilterChanged;
+        //
+        // cboBranches
+        //
+        cboBranches.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboBranches.Location = new Point(281, 12);
+        cboBranches.Name = "cboBranches";
+        cboBranches.Size = new Size(220, 23);
+        cboBranches.TabIndex = 1;
+        cboBranches.Visible = false;
+        cboBranches.SelectedIndexChanged += FilterChanged;
         //
         // pnlGap
         //
@@ -247,5 +259,6 @@ partial class RevenueTab
     private ComboBox cboType;
     private ComboBox cboMethod;
     private ComboBox cboStaff;
+    private ComboBox cboBranches;
     private Button btnClear;
 }

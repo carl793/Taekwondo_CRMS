@@ -1,4 +1,4 @@
-using System.Net.NetworkInformation;
+﻿using System.Net.NetworkInformation;
 using NTA.APPLICATION.Cloud;
 using NTA.APPLICATION.Licensing;
 using NTA.INFRASTRUCTURE.data;
@@ -12,6 +12,8 @@ public sealed class SyncRunReport
 {
     public SyncState State { get; init; }
     public int Pushed { get; init; }
+    /// <summary>Lab 3: rows received from the club's cloud database (Main's data at a branch; branches' copies at Main).</summary>
+    public int Downloaded { get; init; }
     public int Pending { get; init; }
     public string Message { get; init; } = "";
     public DateTime FinishedAtLocal { get; init; } = DateTime.Now;
@@ -23,7 +25,7 @@ public sealed class SyncRunReport
 /// anything not yet pushed stays pending (SyncedAt IS NULL OR UpdatedAt &gt; SyncedAt) until the
 /// next successful run. Inserts, edits and soft deletes all travel the same way.
 /// Single writer: Main pushes club-wide tables + its own records; other branches push only
-/// their own records (Main's club-wide data reaches them by download — Branch Management).
+/// their own records. Lab 3: SyncAsync then downloads (BranchDownload) and refreshes the licence.
 /// </summary>
 public sealed class CloudSyncService
 {
@@ -47,6 +49,38 @@ public sealed class CloudSyncService
     {
         using var db = _databases.Branch();
         return SyncEngine.CountPending(db, SyncEngine.PushableTables(db, IsMain));
+    }
+
+    /// <summary>
+    /// Lab 3, the Sync button: refresh the licence (plan, features, and at Main the club's branch list, so a new branch
+    /// is backed up in the same run), push this branch's changes, then download what this branch receives.
+    /// A failed licence check or download doesn't undo the push.
+    /// </summary>
+    public async Task<SyncRunReport> SyncAsync(CancellationToken ct = default)
+    {
+        var refresh = IsConfigured ? await _licences.RefreshAsync(ct) : null;
+        var push = await PushAsync(ct);
+        if (push.State != SyncState.Synced) return push;
+        var key = _licences.SyncKey()!;
+        try
+        {
+            var licence = _licences.LoadLocal();
+            var consolidation = licence is { IsMainBranch: true } && licence.ToSnapshot().GrantedFeatures.Contains(NTA.DOMAIN.Licensing.Features.Consolidation);
+            var downloaded = await new BranchDownload(_databases, _cloud).PullAsync(key, IsMain, consolidation, ct);
+            return new SyncRunReport
+            {
+                State = SyncState.Synced, Pushed = push.Pushed, Downloaded = downloaded, Pending = SafeCountPending(),
+                Message = "Synced" + (refresh is null or { Refreshed: true } ? "" : " (" + refresh.Message + ")")
+            };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new SyncRunReport { State = SyncState.Offline, Pushed = push.Pushed, Pending = SafeCountPending(), Message = "Backed up, but the download couldn't finish: cloud unreachable" };
+        }
+        catch (CloudApiException ex)
+        {
+            return new SyncRunReport { State = SyncState.Failed, Pushed = push.Pushed, Pending = SafeCountPending(), Message = "Backed up, but the download was refused: " + ex.Message };
+        }
     }
 
     public async Task<SyncRunReport> PushAsync(CancellationToken ct = default)

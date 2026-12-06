@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
 namespace NTA.INFRASTRUCTURE.data;
@@ -21,8 +21,13 @@ public static class CrmsDbContextFactory
         new(Options<MasterCrmDbContext>(connectionString, stampAudit: false));
 
     /// <param name="identity">The branch this context writes for; null only before activation.</param>
-    public static BranchDbContext CreateBranch(string connectionString, BranchIdentity? identity) =>
-        new(Options<BranchDbContext>(connectionString)) { Identity = identity };
+    /// <param name="scope">Lab 3: the branches whose day-to-day rows it can see; default = its own branch only.</param>
+    public static BranchDbContext CreateBranch(string connectionString, BranchIdentity? identity, IReadOnlyCollection<Guid>? scope = null) =>
+        new(Options<BranchDbContext>(connectionString))
+        {
+            Identity = identity,
+            BranchScope = identity is null ? null : scope is { Count: > 0 } ? [.. scope] : [identity.BranchId]
+        };
 
     public static BranchDbContext CreateBranchForSync(string connectionString) =>
         new(Options<BranchDbContext>(connectionString, stampAudit: false));

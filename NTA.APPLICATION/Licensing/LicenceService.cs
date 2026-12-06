@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Cloud;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Seeding;
@@ -83,10 +83,28 @@ public sealed class LicenceService
             return OperationResult<BranchLicense>.Fail("Activation needs an internet connection to reach the provider. " + ex.Message);
         }
 
+        // Lab 3: an additional branch first downloads the club's staff, branch list, catalogs and configuration that
+        // Main backed up; nobody could sign in without them. Nothing is activated if that fails.
         if (!answer.IsMainBranch)
-            return OperationResult<BranchLicense>.Fail(
-                $"This key belongs to {answer.CompanyName} — {answer.BranchName}, an additional branch. " +
-                "An additional branch first downloads Main's staff and catalogs from the cloud; that set-up is done through Branch Management.");
+        {
+            try
+            {
+                await new Sync.BranchDownload(_databases, _cloud).PullAsync(key, isMain: false, consolidation: false, ct);
+            }
+            catch (CloudApiException ex)
+            {
+                return OperationResult<BranchLicense>.Fail("The club's data couldn't be downloaded: " + ex.Message + " Nothing was activated; try again.");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return OperationResult<BranchLicense>.Fail("The club's data couldn't be downloaded (connection lost). Nothing was activated; try again.");
+            }
+            using var check = _databases.BranchForSync();
+            if (!check.Users.Any(u => u.IsActive))
+                return OperationResult<BranchLicense>.Fail(
+                    $"This key belongs to {answer.CompanyName} — {answer.BranchName}. The Main branch hasn't backed up the club's staff accounts yet, " +
+                    "so nobody could sign in here. Ask Main to click Sync to cloud, then activate again.");
+        }
 
         var now = AppClock.UtcNow;
         var licence = new BranchLicense
@@ -103,7 +121,11 @@ public sealed class LicenceService
         }
         _databases.UseIdentity(new BranchIdentity(licence.BranchId, licence.IsMainBranch));
 
-        ClubCatalogSeeder.Seed(_databases, licence.BranchName, devUserPassword);
+        if (licence.IsMainBranch)
+        {
+            ClubCatalogSeeder.Seed(_databases, licence.BranchName, devUserPassword);
+            KeepBranchList(answer.Branches);
+        }
         RememberReplyTo(answer.ContactEmail);
         return OperationResult<BranchLicense>.Ok(licence);
     }
@@ -135,8 +157,38 @@ public sealed class LicenceService
             return new(false, "The cloud answered for a different branch; the saved licence was kept.");
         Apply(licence, answer, AppClock.UtcNow);
         db.SaveChanges();
+        if (licence.IsMainBranch) KeepBranchList(answer.Branches);
         RememberReplyTo(answer.ContactEmail);
         return new(true, "Licence confirmed with the provider.");
+    }
+
+    /// <summary>
+    /// Lab 3, at Main only: the club's Branch table follows Master's branch list (the provider creates branches).
+    /// Main stays the single writer of this club-wide table; the other branches receive it when they sync.
+    /// Branches are never deleted here, only added, renamed, or switched off.
+    /// </summary>
+    private void KeepBranchList(IReadOnlyList<BranchInfo> branches)
+    {
+        if (branches.Count == 0) return;   // an older API sends none
+        using var db = _databases.Branch();
+        var local = db.Branches.IgnoreQueryFilters().ToList();
+        foreach (var b in branches)
+        {
+            var row = local.FirstOrDefault(x => x.BranchId == b.BranchId);
+            if (row is null)
+            {
+                db.Branches.Add(new NTA.DOMAIN.Entities.Club.Branch
+                {
+                    BranchId = b.BranchId, BranchName = b.BranchName, Address = b.Address, IsMainBranch = b.IsMainBranch, IsActive = b.IsActive
+                });
+                continue;
+            }
+            if (row.BranchName != b.BranchName) row.BranchName = b.BranchName;
+            if (row.Address != b.Address) row.Address = b.Address;
+            if (row.IsActive != b.IsActive) row.IsActive = b.IsActive;
+            if (row.IsDeleted) row.IsDeleted = false;
+        }
+        if (db.ChangeTracker.HasChanges()) db.SaveChanges();
     }
 
     private static void Apply(BranchLicense licence, LicenceResponse answer, DateTime now)

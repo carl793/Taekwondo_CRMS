@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
@@ -63,6 +63,12 @@ public partial class RevenueTab : DataTabBase
         UiKit.Bind(cboType, ListOption.WithAll(_services.Payments.ChargeTypeFilterOptions(), "All charge types"));
         UiKit.Bind(cboMethod, ListOption.WithAll(ListOption.FromCodes(PaymentMethods.All, m => m), "All payment types"));
         UiKit.Bind(cboStaff, ListOption.WithAll(_services.Revenue.StaffOptions(), "All staff"));
+        // Lab 3 (D4): Main, with branch consolidation, sees this branch, all branches or one branch (as in Reports).
+        if (_services.Revenue.ConsolidationOptions() is { Count: > 0 } branches)
+        {
+            UiKit.Bind(cboBranches, branches);
+            cboBranches.Visible = true;
+        }
         UiKit.Bind(cboView,
         [
             new ListOption(RevenueViews.ByType, "By charge type and plan"), new ListOption(RevenueViews.ByMonth, "By month"),
@@ -83,7 +89,8 @@ public partial class RevenueTab : DataTabBase
             ChargeType = UiKit.SelectedCode(cboType),
             PaymentMethod = UiKit.SelectedCode(cboMethod),
             RecordedBy = UiKit.SelectedGuid(cboStaff),
-            View = UiKit.SelectedCode(cboView) ?? RevenueViews.ByType
+            View = UiKit.SelectedCode(cboView) ?? RevenueViews.ByType,
+            Branches = _services.Revenue.ConsolidationBranches(UiKit.SelectedCode(cboBranches))
         };
         var hint = filter.View switch
         {

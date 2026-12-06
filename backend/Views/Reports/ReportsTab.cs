@@ -84,6 +84,13 @@ public partial class ReportsTab : DataTabBase
             RefreshData();
         }, allowAny: false);
         ApplyPeriod("6m");
+        // Lab 3 (D4): Main, with branch consolidation, chooses this branch, all branches or one branch.
+        if (_services.Reports.ConsolidationOptions() is { Count: > 0 } branches)
+        {
+            UiKit.Bind(cboBranches, branches);
+            cboBranches.Visible = true;
+            cboBranches.SelectedIndexChanged += (_, _) => RefreshData();
+        }
     }
 
     private void ApplyPeriod(string? code)
@@ -100,7 +107,9 @@ public partial class ReportsTab : DataTabBase
         _dates?.Set(from, to);
     }
 
-    private ReportFilter? Filter() => _dates is { From: { } from, To: { } to } ? new ReportFilter { From = from, To = to } : null;
+    private ReportFilter? Filter() => _dates is { From: { } from, To: { } to }
+        ? new ReportFilter { From = from, To = to, Branches = _services.Reports.ConsolidationBranches(UiKit.SelectedCode(cboBranches)) }
+        : null;
 
     public override void RefreshData()
     {
@@ -237,7 +246,8 @@ public partial class ReportsTab : DataTabBase
         _compare = new Label
         {
             AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true,
-            Text = $"{data.Period}, compared with {data.ComparedWith} (the period of equal length before it)."
+            Text = $"{data.Period}, compared with {data.ComparedWith} (the period of equal length before it)." +
+                   (UiKit.SelectedCode(cboBranches) is not null ? $"   Branches: {data.Scope}" : "")
         };
         pnlScroll.Controls.Add(_compare);
 

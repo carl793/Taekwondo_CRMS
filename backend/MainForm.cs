@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Sync;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
@@ -71,7 +71,9 @@ public partial class MainForm : Form
                  new("Promotion Tests", Features.PromotionTests, () => new PromotionTestsTab(_services), UserRoles.Manager),
                  new("Tournament Rosters", Features.TournamentRosters, () => new TournamentsTab(_services), UserRoles.Manager),
                  new("At-Risk & Retention", Features.RetentionActions, () => new RetentionTab(_services), UserRoles.Manager),
-                 new("Inventory", Features.Inventory, () => new InventoryTab(_services), UserRoles.Manager)], Icons.Belt),
+                 new("Inventory", Features.Inventory, () => new InventoryTab(_services), UserRoles.Manager),
+                 // Lab 2 revision: the evidence behind the retention rules, opportunities and campaigns.
+                 new("Retention Insights", Features.RetentionInsights, () => new RetentionInsightsTab(_services), UserRoles.Manager)], Icons.Belt),
             // Business Management is Admin-only (lock #3): the module is hidden from other roles.
             [btnNavBusiness] = new("Business Management", "Admin oversight: work queues, revenue, the club catalog, configuration, staff and the audit trail.",
                 [new("Operations", Features.Operations, () => new OperationsTab(_services), UserRoles.Admin),
@@ -80,10 +82,10 @@ public partial class MainForm : Form
                  new("Configuration", Features.Configuration, () => new ConfigurationTab(_services), UserRoles.Admin),
                  new("People", Features.People, () => new PeopleTab(_services), UserRoles.Admin),
                  new("Audit Logs", Features.AuditLogs, () => new AuditLogsTab(_services), UserRoles.Admin),
-                 new("Branch Management", Features.BranchManagement, null, UserRoles.Admin)], Icons.Business),
+                 new("Branch Management", Features.BranchManagement, () => new Views.Business.BranchManagementTab(_services), UserRoles.Admin)], Icons.Business),
             [btnNavReports] = new("Reports", "KPIs, graphs and exports.",
                 [new("Reports", Features.Reports, () => new ReportsTab(_services), UserRoles.Admin),
-                 new("Branch Consolidation", Features.Consolidation, null, UserRoles.Admin)], Icons.Chart),
+                 new("Branch Consolidation", Features.Consolidation, () => new Views.Reports.ConsolidationTab(_services), UserRoles.Admin)], Icons.Chart),
         };
 
         foreach (var (nav, route) in _routes)
@@ -114,7 +116,7 @@ public partial class MainForm : Form
         };
         _sync.Completed += ShowSyncReport;
         _sync.PendingCounted += ShowPending;
-        _syncTip.SetToolTip(btnSync, "Push all changes saved on this PC to the cloud backup");
+        _syncTip.SetToolTip(btnSync, "Back up this PC's changes to the cloud, then receive the club's latest data (Lab 3)");
         _syncTip.SetToolTip(btnHelp, "How this page works");
         Shown += (_, _) =>
         {
@@ -315,7 +317,7 @@ public partial class MainForm : Form
         switch (report.State)
         {
             case SyncState.Synced:
-                SetSyncText($"Backed up {report.FinishedAtLocal:h:mm tt}{waiting}", waiting: true);
+                SetSyncText($"Backed up {report.FinishedAtLocal:h:mm tt}" + (report.Downloaded > 0 ? $" · {report.Downloaded:#,##0} received" : "") + waiting, waiting: true);
                 break;
             case SyncState.Offline:
                 SetSyncText($"Backup failed: offline{waiting}", problem: true);

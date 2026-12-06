@@ -17,6 +17,7 @@ builder.Services.AddDbContext<MasterCrmDbContext>(options =>
             sql => sql.EnableRetryOnFailure(3))
         .AddInterceptors(new AuditSaveChangesInterceptor()));
 builder.Services.AddScoped<BranchKeyAuthenticator>();
+builder.Services.AddScoped<ClubFacts>();
 builder.Services.AddSingleton<EmailSettings>();
 
 builder.Services.AddControllers();

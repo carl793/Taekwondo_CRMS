@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
 using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
@@ -11,7 +11,10 @@ using NTA.INFRASTRUCTURE.data;
 namespace NTA.APPLICATION.Seeding;
 
 /// <summary>
-/// Demo data for presentations: the last 90 days of a small, realistic club (about 30 athletes),
+/// Demo data for presentations. Basic: the last 90 days of a small, realistic club (about 30 athletes).
+/// Standard and up (Lab 2 revision, 2026-12-03): about a year, with members who stay or leave period by period,
+/// typed retention actions that win some back, and two campaigns, so Retention Insights has real evidence.
+/// Either way:
 /// 200 transactions or more in total, recorded through the same services staff use, with the shared
 /// clock pinned to each transaction's moment (so every rule, derived value and audit row is real).
 /// Athletes train differently: dedicated ones reach the sessions for a belt test, others train now
@@ -25,7 +28,26 @@ namespace NTA.APPLICATION.Seeding;
 public sealed class DemoDataSeeder
 {
     public const int DefaultTransactions = 200;
-    private const int Days = 90;
+    /// <summary>Basic: the last 90 days. Standard and up: about a year (the evidence in Retention Insights needs one).</summary>
+    private int _days = 90;
+    /// <summary>
+    /// Standard and up (Lab 2 revision, 2026-12-03): members live through membership periods. Before each period a member
+    /// decides to stay or leave; a leaver's attendance drifts down in the last weeks and they don't renew; stayers renew
+    /// (mostly on time, some late) and now and then take a break. Typed retention actions and campaigns win some back.
+    /// So the club's history has real leavers and stayers for the evidence to compare.
+    /// </summary>
+    private bool _lifecycle;
+
+    private sealed class Life
+    {
+        public Habit Habit;
+        public DateOnly Expiry;
+        public bool Leaving;
+        public DateOnly? DriftFrom;
+        public DateOnly? BreakFrom, BreakTo;
+    }
+
+    private readonly Dictionary<Guid, Life> _lives = new();
 
     // Given names that are unmistakably male or female, so a demo athlete's gender always matches the name.
     private static readonly string[] FirstMale = ["Juan", "Miguel", "Paolo", "Rafael", "Gabriel", "Carlo", "Joshua", "Daniel", "Mark", "Kenneth", "Adrian", "Joaquin", "Enzo", "Lorenzo", "Jericho", "Antonio", "Ramon", "Emilio", "Vicente", "Nathaniel", "Dominic", "Francis", "Eduardo", "Marco", "Luis"];
@@ -72,11 +94,12 @@ public sealed class DemoDataSeeder
 
     public static OperationResult<DemoReport> Seed(CrmsDatabases databases, BranchLicense licence, int target = DefaultTransactions)
     {
-        if (databases.Identity is not { IsMainBranch: true })
-            return OperationResult<DemoReport>.Fail("Demo data is created at the Main branch only.");
+        // Lab 3: an additional branch gets demo data too (the 90-day model), recorded with the club's staff it downloaded.
+        if (databases.Identity is null)
+            return OperationResult<DemoReport>.Fail("Demo data needs an activated workstation.");
         if (!IsEmpty(databases))
             return OperationResult<DemoReport>.Fail("This branch already has records; demo data is only added to an empty database.");
-        return new DemoDataSeeder(databases, licence.CompanyCode).Run(licence, target);
+        return new DemoDataSeeder(databases, licence.IsMainBranch ? licence.CompanyCode : licence.CompanyCode + "/" + licence.BranchName).Run(licence, target);
     }
 
     private OperationResult<DemoReport> Run(BranchLicense licence, int target)
@@ -102,28 +125,13 @@ public sealed class DemoDataSeeder
                 $"{Features.Find(blocked)?.Name} can't record new data under the current licence ({Labels.LicenceStatus(_admin.LicenceStatus)}).");
         _lookups = new LeadService(_databases, _admin).LoadLookups();
 
-        var start = _realNowUtc.Date.AddDays(-Days);
+        _lifecycle = _manager.CanWrite(Features.RetentionActions) && licence.IsMainBranch;   // a year of club life at Main only
+        if (_lifecycle) _days = 380;
+        var start = _realNowUtc.Date.AddDays(-_days);
+        if (_lifecycle) ScheduleYear(start);
+        else ScheduleQuarter(start);
 
-        // 40 leads, 24 of them with a trial booking (spread over the period).
-        var withTrial = Enumerable.Range(0, 40).OrderBy(_ => _rng.Next()).Take(24).ToHashSet();
-        for (var i = 0; i < 40; i++)
-        {
-            var bookTrial = withTrial.Contains(i);
-            Schedule(LocalTime(start.AddDays(1 + i * (Days - 6) / 40.0), 9, 19), () => NewLead(bookTrial));
-        }
-        // 16 walk-in registrations: 9 in the first two weeks (so some reach a belt test), the rest over time.
-        for (var i = 0; i < 16; i++)
-            Schedule(LocalTime(start.AddDays(i < 9 ? i * 1.6 : 16 + (i - 9) * (Days - 22) / 7.0), 9, 18), () => Register(null));
-        // 6 walk-in sessions and 14 feedback entries, later in the period (athletes exist by then).
-        for (var i = 0; i < 6; i++)
-            Schedule(LocalTime(start.AddDays(30 + _rng.Next(Days - 32)), 9, 18), WalkIn);
-        for (var i = 0; i < 14; i++)
-            Schedule(LocalTime(start.AddDays(20 + i * (Days - 22) / 14.0), 10, 20), Feedback);
-        // Staff sign in every few days: due emails are drafted, at-risk athletes flagged, and both are handled.
-        for (var day = 12; day < Days; day += 3)
-            Schedule(LocalTime(start.AddDays(day), 8, 9), StaffSignsIn);
-
-        if (_manager.CanWrite(Features.Inventory)) Inventory(start);
+        if (_manager.CanWrite(Features.Inventory)) Inventory(_lifecycle ? _realNowUtc.Date.AddDays(-90) : start);
         if (_manager.CanWrite(Features.PromotionTests)) PromotionTests();
         if (_manager.CanWrite(Features.TournamentRosters)) Tournaments();
         Schedule(Ago(12, 11), CancelOneMembership);
@@ -144,6 +152,53 @@ public sealed class DemoDataSeeder
         return _transactions >= target
             ? OperationResult<DemoReport>.Ok(new DemoReport(_transactions, summary))
             : OperationResult<DemoReport>.Fail($"Only {_transactions} of {target} demo transactions could be recorded ({summary}).");
+    }
+
+    /// <summary>Basic: the original 90-day demo (unchanged).</summary>
+    private void ScheduleQuarter(DateTime start)
+    {
+        // 40 leads, 24 of them with a trial booking (spread over the period).
+        var withTrial = Enumerable.Range(0, 40).OrderBy(_ => _rng.Next()).Take(24).ToHashSet();
+        for (var i = 0; i < 40; i++)
+        {
+            var bookTrial = withTrial.Contains(i);
+            Schedule(LocalTime(start.AddDays(1 + i * (_days - 6) / 40.0), 9, 19), () => NewLead(bookTrial));
+        }
+        // 16 walk-in registrations: 9 in the first two weeks (so some reach a belt test), the rest over time.
+        for (var i = 0; i < 16; i++)
+            Schedule(LocalTime(start.AddDays(i < 9 ? i * 1.6 : 16 + (i - 9) * (_days - 22) / 7.0), 9, 18), () => Register(null));
+        // 6 walk-in sessions and 14 feedback entries, later in the period (athletes exist by then).
+        for (var i = 0; i < 6; i++)
+            Schedule(LocalTime(start.AddDays(30 + _rng.Next(_days - 32)), 9, 18), WalkIn);
+        for (var i = 0; i < 14; i++)
+            Schedule(LocalTime(start.AddDays(20 + i * (_days - 22) / 14.0), 10, 20), Feedback);
+        // Staff sign in every few days: due emails are drafted, at-risk athletes flagged, and both are handled.
+        for (var day = 12; day < _days; day += 3)
+            Schedule(LocalTime(start.AddDays(day), 8, 9), StaffSignsIn);
+    }
+
+    /// <summary>Standard and up: about a year of club life (see <see cref="_lifecycle"/>).</summary>
+    private void ScheduleYear(DateTime start)
+    {
+        // 130 leads, 70 of them with a trial booking.
+        var withTrial = Enumerable.Range(0, 130).OrderBy(_ => _rng.Next()).Take(70).ToHashSet();
+        for (var i = 0; i < 130; i++)
+        {
+            var bookTrial = withTrial.Contains(i);
+            Schedule(LocalTime(start.AddDays(1 + i * (_days - 6) / 130.0), 9, 19), () => NewLead(bookTrial));
+        }
+        // 26 walk-in registrations: 12 in the first three weeks, the rest over the year.
+        for (var i = 0; i < 26; i++)
+            Schedule(LocalTime(start.AddDays(i < 12 ? i * 1.7 : 22 + (i - 12) * (_days - 30) / 14.0), 9, 18), () => Register(null));
+        for (var i = 0; i < 14; i++)
+            Schedule(LocalTime(start.AddDays(30 + _rng.Next(_days - 32)), 9, 18), WalkIn);
+        for (var i = 0; i < 30; i++)
+            Schedule(LocalTime(start.AddDays(20 + i * (_days - 22) / 30.0), 10, 20), Feedback);
+        for (var day = 12; day < _days; day += 3)
+            Schedule(LocalTime(start.AddDays(day), 8, 9), StaffSignsIn);
+        // Two campaigns started from opportunities: one long finished (its results kept), one still measuring.
+        Schedule(Ago(75, 10), () => SeedCampaign(finished: true));
+        Schedule(Ago(9, 10), () => SeedCampaign(finished: false));
     }
 
     // ------------------------------------------------------------------ leads and athletes
@@ -178,12 +233,15 @@ public sealed class DemoDataSeeder
         var trialAtLocal = model.TrialScheduledAt!.Value;
         var outcome = _rng.NextDouble();
         if (outcome < 0.08)
-            Schedule(AppClock.ToUtc(trialAtLocal.AddDays(-1).Date.AddHours(11)), () => TrialOutcome(saved.Value, "cancel"));
+            Schedule(AppClock.ToUtc(trialAtLocal.AddDays(-1).Date.AddHours(11)), () => TrialOutcome(saved.Value, "cancel", model.Source));
         else
-            Schedule(AppClock.ToUtc(trialAtLocal.AddHours(2)), () => TrialOutcome(saved.Value, outcome < 0.78 ? "attended" : "noshow"));
+            Schedule(AppClock.ToUtc(trialAtLocal.AddHours(2)), () => TrialOutcome(saved.Value, outcome < 0.78 ? "attended" : "noshow", model.Source));
     }
 
-    private void TrialOutcome(Guid leadId, string outcome)
+    /// <summary>In the year-long demo, leads from Telegram rarely join (a weak source for Retention Insights to find).</summary>
+    private const string WeakSource = LeadSources.Telegram;
+
+    private void TrialOutcome(Guid leadId, string outcome, string source)
     {
         var lead = new LeadService(_databases, _manager).Get(leadId);
         if (lead.Value?.ActiveTrial is not { } trial) return;
@@ -194,7 +252,7 @@ public sealed class DemoDataSeeder
             "noshow" => trials.MarkNoShow(trial.TrialId),
             _ => trials.Cancel(trial.TrialId)
         };
-        if (result.Succeeded && outcome == "attended" && _rng.NextDouble() < 0.65)
+        if (result.Succeeded && outcome == "attended" && _rng.NextDouble() < (_lifecycle && source == WeakSource ? 0.12 : 0.65))
             Schedule(Now().AddDays(_rng.Next(1, 3)).AddHours(-2), () => Register(leadId));
     }
 
@@ -256,6 +314,11 @@ public sealed class DemoDataSeeder
         if (!result.Succeeded) return;
         Count(fromLeadId is null ? "walk-in registrations" : "lead conversions");
         _athletes.Add((result.Value, Now(), habit));
+        if (_lifecycle)
+        {
+            StartLife(result.Value, habit);
+            return;
+        }
         ScheduleRenewal(result.Value, habit);
         ScheduleTraining(result.Value, habit);
     }
@@ -305,7 +368,8 @@ public sealed class DemoDataSeeder
         });
         if (!result.Succeeded) return;
         Count("membership renewals");
-        ScheduleRenewal(athleteId, habit);
+        if (_lifecycle) NewPeriod(athleteId);
+        else ScheduleRenewal(athleteId, habit);
     }
 
     private void WalkIn()
@@ -409,12 +473,149 @@ public sealed class DemoDataSeeder
         var retention = new RetentionService(_databases, _manager);
         if (!retention.CanWrite) return;
         Count("athletes flagged", retention.Refresh().Opened);
+        new CampaignService(_databases, _manager).Refresh();   // a campaign whose measuring window is over ends
         foreach (var flag in retention.List(new RetentionFilter { Status = RetentionFlagStatuses.Open }))
         {
             if (Now() > recent || _rng.NextDouble() < 0.45) continue;
-            if (_rng.NextDouble() < 0.12) { if (retention.Dismiss(flag.FlagId, "Moved away, confirmed by the family").Succeeded) Count("retention actions"); }
-            else if (retention.LogAction(flag.FlagId, Pick(["Called the family; coming back next week.", "Sent a message, waiting for an answer.", "Offered a weekend schedule.", "Spoke to the parent after class about exams."])).Succeeded) Count("retention actions");
+            if (_rng.NextDouble() < 0.12) { if (retention.Dismiss(flag.FlagId, "Moved away, confirmed by the family").Succeeded) Count("retention actions"); continue; }
+            // A typed action; some kinds win more athletes back than others (what Retention Insights → What works shows).
+            var (type, notes, wins) = PickAction();
+            if (!retention.LogAction(flag.FlagId, type, notes).Succeeded) continue;
+            Count("retention actions");
+            if (_rng.NextDouble() < wins) Rescue(flag.AthleteId);
         }
+    }
+
+    private (string Type, string Notes, double Wins) PickAction()
+    {
+        var r = _rng.NextDouble();
+        return r switch
+        {
+            < 0.30 => (RetentionActionTypes.Call, Pick(["Called the family; coming back next week.", "Called; exams this month, will return after.", "Phoned the athlete, no answer; left a voicemail."]), 0.45),
+            < 0.55 => (RetentionActionTypes.Message, Pick(["Sent a message, waiting for an answer.", "Messaged on Facebook about the new class times."]), 0.25),
+            < 0.70 => (RetentionActionTypes.InPerson, Pick(["Spoke to the parent after class about exams.", "Talked with the athlete at the front desk."]), 0.5),
+            < 0.80 => (RetentionActionTypes.Email, "Sent a personal email from the coach.", 0.2),
+            < 0.90 => (RetentionActionTypes.PromoOffer, "Offered the early-renewal discount.", 0.4),
+            _ => (RetentionActionTypes.ScheduleChange, Pick(["Offered a weekend schedule.", "Moved to the earlier evening class."]), 0.35)
+        };
+    }
+
+    // ------------------------------------------------------------------ the year-long life of a member (Standard and up)
+
+    private static readonly double[] Churn = [0.04, 0.10, 0.22, 0.4, 0.14];   // by Habit: Dedicated, Regular, Casual, Fading, Returning
+
+    private double Chance(Habit habit) => habit switch { Habit.Dedicated => 0.72, Habit.Regular => 0.44, Habit.Casual => 0.24, Habit.Fading => 0.5, _ => 0.46 };
+
+    private DateTime At(DateOnly day, int fromHour, int toHour) => LocalTime(day.ToDateTime(TimeOnly.MinValue), fromHour, toHour);
+
+    /// <summary>A new member: their first period, then one training-day event per class day until today (decided on the day).</summary>
+    private void StartLife(Guid athleteId, Habit habit)
+    {
+        _lives[athleteId] = new Life { Habit = habit };
+        NewPeriod(athleteId);
+        var first = AppClock.Today.AddDays(1);
+        var last = DateOnly.FromDateTime(AppClock.ToLocal(_realNowUtc));
+        for (var day = first; day <= last; day = day.AddDays(1))
+        {
+            if (day.DayOfWeek == DayOfWeek.Sunday) continue;
+            var d = day;
+            Schedule(At(day, 16, 20), () => TrainingDay(athleteId, d));
+        }
+    }
+
+    /// <summary>At the start of each period: stay or leave? A leaver drifts away and doesn't renew; a stayer renews, now and then after a break.</summary>
+    private void NewPeriod(Guid athleteId)
+    {
+        if (!_lives.TryGetValue(athleteId, out var life)) return;
+        if (new PaymentService(_databases, _admin).GetContext(athleteId).Value?.MembershipExpiry is not { } expiry) return;
+        var today = AppClock.Today;
+        life.Expiry = expiry;
+        life.Leaving = _rng.NextDouble() < Churn[(int)life.Habit];
+        life.DriftFrom = life.Leaving ? expiry.AddDays(-_rng.Next(14, 36)) : null;
+        life.BreakFrom = life.BreakTo = null;
+        var length = expiry.DayNumber - today.DayNumber;
+        if (!life.Leaving && length > 24 && _rng.NextDouble() < 0.3)
+        {
+            var from = today.AddDays(_rng.Next(3, length - 16));
+            life.BreakFrom = from;
+            life.BreakTo = from.AddDays(_rng.Next(6, 13));
+        }
+        if (!life.Leaving) ScheduleRenewalAt(athleteId, expiry);
+        else if (_rng.NextDouble() < 0.15) Schedule(At(expiry.AddDays(_rng.Next(10, 61)), 9, 13), () => Comeback(athleteId));   // back on their own
+    }
+
+    /// <summary>Most renew a few days early; some a little late; a few much later.</summary>
+    private void ScheduleRenewalAt(Guid athleteId, DateOnly expiry)
+    {
+        var r = _rng.NextDouble();
+        var day = r < 0.72 ? expiry.AddDays(-(int)Math.Floor(Math.Pow(_rng.NextDouble(), 2) * 12))
+            : r < 0.92 ? expiry.AddDays(_rng.Next(1, 8))
+            : expiry.AddDays(_rng.Next(8, 23));
+        if (day < AppClock.Today) day = AppClock.Today;
+        Schedule(At(day, 9, 13), () =>
+        {
+            if (_lives.TryGetValue(athleteId, out var life) && life.Expiry == expiry) Renew(athleteId, life.Habit);
+        });
+    }
+
+    private void TrainingDay(Guid athleteId, DateOnly day)
+    {
+        var life = _lives[athleteId];
+        if (day > life.Expiry) return;   // the membership is over (a renewal moves it on)
+        if (life.BreakFrom is { } from && day >= from && day <= life.BreakTo) return;
+        var p = Chance(life.Habit);
+        if ((day.Month == 12 && day.Day >= 15) || (day.Month == 1 && day.Day <= 20)) p *= 0.55;   // the holidays are quiet
+        if (life.Leaving && life.DriftFrom is { } drift && day >= drift)
+        {
+            var span = Math.Max(1, life.Expiry.DayNumber - drift.DayNumber);
+            p *= Math.Max(0.03, 1 - 1.5 * (day.DayNumber - drift.DayNumber) / span);
+        }
+        if (_rng.NextDouble() < p) CheckIn(athleteId);
+    }
+
+    /// <summary>Won back (by a retention action or a campaign): stays this period, or renews again if it already ran out.</summary>
+    private void Rescue(Guid athleteId)
+    {
+        if (!_lives.TryGetValue(athleteId, out var life)) return;
+        if (AppClock.Today <= life.Expiry)
+        {
+            if (!life.Leaving && life.BreakFrom is null) return;
+            var wasLeaving = life.Leaving;
+            life.Leaving = false;
+            life.DriftFrom = null;
+            life.BreakFrom = life.BreakTo = null;
+            if (wasLeaving) ScheduleRenewalAt(athleteId, life.Expiry);
+        }
+        else Schedule(Now().AddDays(_rng.Next(1, 8)), () => Comeback(athleteId));
+    }
+
+    private void Comeback(Guid athleteId)
+    {
+        if (!_lives.TryGetValue(athleteId, out var life) || life.Expiry >= AppClock.Today) return;
+        Renew(athleteId, life.Habit);
+    }
+
+    /// <summary>A campaign from the opportunity the data shows; the people contacted respond more than the ones held back.</summary>
+    private void SeedCampaign(bool finished)
+    {
+        var campaigns = new CampaignService(_databases, _manager);
+        if (!campaigns.CanWrite) return;
+        var preferred = finished ? OpportunityCodes.WinBack : OpportunityCodes.RenewalRisk;
+        var o = new RetentionInsightsService(_databases, _manager).Opportunities()
+            .Where(x => x.Audience == EmailRecipientTypes.Athlete && x.Code != OpportunityCodes.SeasonalDip)
+            .OrderBy(x => x.Code == preferred ? 0 : 1).FirstOrDefault();
+        if (o is null) return;
+        var today = AppClock.Today;
+        var created = campaigns.Create(new CampaignModel
+        {
+            Name = o.SuggestedName, Goal = o.Goal, Basis = o.Basis, OpportunityCode = o.Code, Audience = o.Audience,
+            Subject = o.SuggestedSubject, Body = o.SuggestedBody, StartDate = today, EndDate = today.AddDays(14), MeasureDays = 30,
+            HoldOut = o.TargetIds.Count >= CampaignService.MinForHoldOut, TargetIds = o.TargetIds
+        });
+        if (!created.Succeeded || !campaigns.Start(created.Value).Succeeded) return;
+        Count("campaigns");
+        foreach (var t in campaigns.Detail(created.Value).Value?.Targets ?? [])
+            if (_rng.NextDouble() < (t.Group == "Held back" ? 0.1 : 0.45)) Rescue(t.RecipientId);
     }
 
     // ------------------------------------------------------------------ promotion tests (Standard)

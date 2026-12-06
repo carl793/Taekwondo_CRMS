@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 
 namespace NTA.INFRASTRUCTURE.data;
 
@@ -25,6 +25,12 @@ public sealed class CrmsDatabases
     public void UseIdentity(BranchIdentity identity) => Identity = identity;
 
     public BranchDbContext Branch() => CrmsDbContextFactory.CreateBranch(ConnectionString, Identity);
+
+    /// <summary>
+    /// Lab 3 consolidation: a context that also sees the given branches' read-only copies (Main only, for
+    /// consolidated reports). Null or empty = this branch only, like <see cref="Branch()"/>.
+    /// </summary>
+    public BranchDbContext Branch(IReadOnlyCollection<Guid>? branches) => CrmsDbContextFactory.CreateBranch(ConnectionString, Identity, branches);
 
     /// <summary>No interceptor: for applying rows received from the cloud exactly as sent.</summary>
     public BranchDbContext BranchForSync() => CrmsDbContextFactory.CreateBranchForSync(ConnectionString);

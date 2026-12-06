@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
 using NTA.DOMAIN.Common;
@@ -124,6 +124,58 @@ public abstract class ServiceBase
     /// <summary>A unique index refused the save (e.g. another PC saved the same thing first).</summary>
     protected static bool IsDuplicate(DbUpdateException ex, string index) =>
         ex.InnerException?.Message.Contains(index) == true;
+
+    /// <summary>
+    /// Lab 3 (D4): the branches a consolidated report may cover. Only at the Main branch with branch consolidation,
+    /// and only branches the club has; anything else (or nothing asked) is this branch alone (null).
+    /// </summary>
+    protected IReadOnlyCollection<Guid>? ConsolidationScope(IReadOnlyCollection<Guid>? requested)
+    {
+        if (requested is not { Count: > 0 } || !Session.IsMainBranch || !Session.CanRead(Features.Consolidation)) return null;
+        using var db = Databases.Branch();
+        var known = db.Branches.AsNoTracking().Select(b => b.BranchId).ToHashSet();
+        var scope = requested.Where(known.Contains).Distinct().ToList();
+        return scope.Count == 0 || (scope.Count == 1 && scope[0] == Session.BranchId) ? null : scope;
+    }
+
+    /// <summary>Lab 3: true at the Main branch when the plan includes branch consolidation (the branch selector shows).</summary>
+    public bool CanConsolidate => Session.IsMainBranch && Session.CanRead(Features.Consolidation);
+
+    /// <summary>Lab 3: the branch selector of Reports and Revenue: this branch, all branches, or one branch. Empty when unavailable.</summary>
+    public List<ListOption> ConsolidationOptions()
+    {
+        if (!CanConsolidate) return new();
+        using var db = Databases.Branch();
+        var branches = db.Branches.AsNoTracking().OrderByDescending(b => b.IsMainBranch).ThenBy(b => b.BranchName).ToList();
+        if (branches.Count < 2) return new();
+        var options = new List<ListOption> { new(null, "This branch"), new(AllBranches, "All branches") };
+        options.AddRange(branches.Where(b => b.BranchId != Session.BranchId)
+            .Select(b => new ListOption(b.BranchId.ToString(), b.BranchName + (b.IsActive ? "" : " (inactive)"))));
+        return options;
+    }
+
+    public const string AllBranches = "all";
+
+    /// <summary>Lab 3: the branch list for a selector value (null = this branch only).</summary>
+    public List<Guid>? ConsolidationBranches(string? code)
+    {
+        if (code is null || !CanConsolidate) return null;
+        if (code != AllBranches) return Guid.TryParse(code, out var one) ? [one] : null;
+        using var db = Databases.Branch();
+        return db.Branches.AsNoTracking().Select(b => b.BranchId).ToList();
+    }
+
+    /// <summary>Lab 3: "Main Branch, Branch 2 (data received Dec 3, 10:14 pm)" for a report's heading; this branch alone when null.</summary>
+    protected string ScopeText(IReadOnlyCollection<Guid>? scope)
+    {
+        if (scope is null) return Session.BranchName;
+        using var db = Databases.Branch();
+        var names = db.Branches.AsNoTracking().Where(b => scope.Contains(b.BranchId)).OrderByDescending(b => b.IsMainBranch).ThenBy(b => b.BranchName)
+            .Select(b => b.BranchName).ToList();
+        var received = db.SyncCursors.AsNoTracking().Select(c => (DateTime?)c.UpdatedAt).Max();
+        var others = scope.Any(id => id != Session.BranchId);
+        return string.Join(", ", names) + (others ? received is { } at ? $" (other branches as received at Main's last sync, {AppClock.FormatDateTime(at)})" : " (no data received from the other branches yet)" : "");
+    }
 
     protected static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     protected static string CleanRequired(string? value) => value?.Trim() ?? string.Empty;

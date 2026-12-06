@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Sync;
+﻿using NTA.APPLICATION.Sync;
 
 namespace NTA_CRMS.UI;
 
@@ -42,7 +42,7 @@ internal sealed class SyncCoordinator
         SyncRunReport report;
         try
         {
-            report = await Task.Run(() => _sync.PushAsync());
+            report = await Task.Run(() => _sync.SyncAsync());   // push, then download, then the licence (Lab 3)
         }
         catch (Exception ex)
         {

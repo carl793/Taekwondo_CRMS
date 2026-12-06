@@ -1,4 +1,4 @@
-// Lab 2 (Standard tier) service tests on THROWAWAY databases (NTA_T_L2_*) on LocalDB, or on the server
+﻿// Lab 2 (Standard tier) service tests on THROWAWAY databases (NTA_T_L2_*) on LocalDB, or on the server
 // named in NTA_TEST_SERVER. Needs no admin rights and never touches tenant data. Everything goes
 // through the services, with the shared clock frozen to move through time. The email part starts the
 // real NTA.API (built in Debug) on port 5098 in FILE mode: no test ever uses SMTP.
@@ -22,7 +22,7 @@ using NTA.INFRASTRUCTURE.data;
 
 var Server = Environment.GetEnvironmentVariable("NTA_TEST_SERVER") is { Length: > 0 } testServer ? testServer : @"(localdb)\MSSQLLocalDB";
 string Cs(string db) => $"Server={Server};Database={db};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=90;Command Timeout=300";
-string[] names = ["NTA_T_L2_Main", "NTA_T_L2_Old", "NTA_T_L2_MasterLocal", "NTA_T_L2_MasterCloud", "NTA_T_L2_Cloud", "NTA_T_L2_Branch"];
+string[] names = ["NTA_T_L2_Main", "NTA_T_L2_Old", "NTA_T_L2_MasterLocal", "NTA_T_L2_MasterCloud", "NTA_T_L2_Cloud", "NTA_T_L2_Branch", "NTA_T_L2_Insights"];
 void Drop()
 {
     using var c = new SqlConnection(Cs("master"));
@@ -138,7 +138,8 @@ try
     Check(!catalog.Save(new CatalogItemModel { Kind = CatalogKinds.WeightCategories, Name = "Fly", Amount = 900, Amount2 = 901, Code = Genders.Female }).Succeeded, "the same name twice for one gender is refused");
     Check(catalog.Kinds.Contains(CatalogKinds.RiskRules) && !new CatalogService(dbs, basicAdmin).Kinds.Contains(CatalogKinds.RiskRules), "at-risk rules are listed from Standard only");
     var rules = catalog.List(CatalogKinds.RiskRules);
-    Check(rules.Count == 4 && rules.Count(r => r.IsActive) == 3 && rules[0].Detail1.StartsWith("No check-in for 7 days") && rules[3].Detail1.Contains("90 days"), "3 rules + the stop limit (90 days); absence, not-renewed and the limit on by default: " + string.Join(" | ", rules.Select(r => r.Detail1)));
+    Check(rules.Count == 5 && rules.Count(r => r.IsActive) == 3 && rules[0].Detail1.StartsWith("No check-in for 7 days") && rules[3].Detail1.Contains("below 50%") && !rules[3].IsActive && rules[4].Detail1.Contains("90 days"),
+          "4 rules + the stop limit (90 days); absence, not-renewed and the limit on by default, the attendance drop (Lab 2 revision) off: " + string.Join(" | ", rules.Select(r => r.Detail1)));
     var absenceRule = catalog.Get(CatalogKinds.RiskRules, rules[0].Id).Value!;
     absenceRule.Number1 = 200;
     Check(!catalog.Save(absenceRule).Succeeded, "more than 180 days refused");
@@ -1189,6 +1190,157 @@ try
     Check(Rows28("At risk now", "By status").Sum(Part28) == report28.Kpis.Single(k => k.Name == "At risk now").Number, "At risk now: no action yet + action taken = the figure");
     var conversion28 = report28.Kpis.Single(k => k.Name == "Lead conversion");
     Check(Rows28("Lead conversion", "By source").Sum(Part28) == decimal.Parse(conversion28.Note.Split(' ')[0]), $"Lead conversion: the sources' converted leads add up to the figure's ({conversion28.Note})");
+
+    // ------------------------------------------------------------------ Lab 2 revision
+    Section("29. Retention based on evidence (Lab 2 revision, 2026-12-03)");
+    // A club of its own with a known history: 20 leavers (stopped coming 3 weeks before their 2nd month ended, never renewed)
+    // and 20 stayers (three times a week, renewing a day early every month).
+    var idbs = new CrmsDatabases(Cs("NTA_T_L2_Insights"));
+    idbs.Migrate();
+    idbs.UseIdentity(new BranchIdentity(branch, true));
+    ClubCatalogSeeder.Seed(idbs, "Main Branch", "Probe#1234");
+    Guid iAdminId, iManagerId, iDeskId;
+    using (var db = idbs.Branch())
+    {
+        iAdminId = db.Users.First(u => u.Role == UserRoles.Admin).UserId;
+        iManagerId = db.Users.First(u => u.Role == UserRoles.Manager).UserId;
+        iDeskId = db.Users.First(u => u.Role == UserRoles.DeskStaff).UserId;
+    }
+    T Rows29<T>(Func<BranchDbContext, T> q) { using var db = idbs.Branch(); return q(db); }
+    var iAdmin = As(iAdminId, UserRoles.Admin);
+    var iManager = As(iManagerId, UserRoles.Manager);
+    var iDesk = As(iDeskId, UserRoles.DeskStaff);
+    Guid Join29(string first, DateOnly on, int plan = 0)
+    {
+        using var _ = Clock.Freeze(At(on, 9));
+        var svc = new AthleteService(idbs, iAdmin);
+        var lookups = svc.LoadLookups();
+        var m = svc.NewAthlete(lookups);
+        m.FirstName = first; m.LastName = "Evidence"; m.Birthdate = AppClock.Today.AddYears(-25); m.Gender = "Male"; m.WeightKg = 70; m.Specialization = "Sparring";
+        m.EmergencyContact = "Mom 0917"; m.Email = first.ToLowerInvariant() + "@example.com"; m.EmailOptIn = true;
+        m.MembershipPlanId = (Guid)lookups.MembershipPlanOptions()[plan].Value!;
+        m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today; m.AmountTendered = AthleteService.Derive(m, lookups).AmountDue;
+        var r = svc.Register(m);
+        if (!r.Succeeded) throw new Exception(r.ErrorText);
+        return r.Value;
+    }
+    DateOnly Expiry29(Guid id) => new PaymentService(idbs, iAdmin).GetContext(id).Value!.MembershipExpiry!.Value;
+    void Renew29(Guid id, DateOnly on)
+    {
+        using var _ = Clock.Freeze(At(on, 10));
+        var p = new PaymentService(idbs, iDesk);
+        var price = p.GetContext(id).Value!.ChargeTypes.First(t => t.ChargeType == ChargeTypes.Membership).Price;
+        var r = p.RecordPayment(new PaymentFormModel { AthleteId = id, NewChargeType = ChargeTypes.Membership, NewChargeAmount = price, PaymentMethod = "Cash", AmountTendered = price, PaymentDate = on });
+        if (!r.Succeeded) throw new Exception("renew: " + r.ErrorText);
+    }
+    void Visits29(Guid id, DateOnly from, DateOnly to, params DayOfWeek[] days)
+    {
+        days = days.Length == 0 ? [DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday] : days;
+        using var db = idbs.Branch();
+        for (var d = from; d <= to; d = d.AddDays(1))
+            if (days.Contains(d.DayOfWeek))
+                db.AttendanceRecords.Add(new AttendanceRecord { AthleteId = id, CheckInDateTime = At(d), Status = AttendanceStatuses.Allowed, RecordedBy = iDeskId });
+        db.SaveChanges();
+    }
+    var leavers29 = new List<Guid>();
+    for (var i = 0; i < 20; i++)
+    {
+        var id = Join29("Leaver" + (char)('A' + i), today.AddDays(-115));
+        Renew29(id, Expiry29(id).AddDays(-1));
+        Visits29(id, today.AddDays(-114), Expiry29(id).AddDays(-22));
+        leavers29.Add(id);
+    }
+    for (var i = 0; i < 20; i++)
+    {
+        var id = Join29("Stayer" + (char)('A' + i), today.AddDays(-120));
+        while (Expiry29(id).AddDays(-1) < today) Renew29(id, Expiry29(id).AddDays(-1));
+        Visits29(id, today.AddDays(-119), today.AddDays(-1));
+    }
+    var insights = new RetentionInsightsService(idbs, iAdmin);
+    var evidence = insights.Evidence();
+    EvidenceRow Ev(string type) => evidence.Rows.Single(r => r.RuleType == type);
+    Check(evidence.Leavers == 20 && evidence.Stayers >= 60, $"leavers and stayers counted from the membership periods: {evidence.Leavers} leavers, {evidence.Stayers} stayers");
+    var absence29 = Ev(RiskRuleTypes.AtRiskNoAttendance);
+    var at7 = absence29.Points.Single(x => x.Value == 7);
+    Check(at7.A == 1 && at7.B == 0 && absence29.Suggested == 5 && absence29.CanApply,
+          $"no attendance: at 7 days every leaver was caught and no stayer flagged; the earliest equally good setting (5 days) is suggested: {absence29.Finding}");
+    var drop29 = Ev(RiskRuleTypes.AtRiskAttendanceDrop);
+    Check(drop29 is { IsOn: false, Suggested: 30, CanApply: true } && drop29.Verdict == "Change" && drop29.Suggestion.Contains("switched on"),
+          $"attendance drop (off by default): the evidence suggests switching it on at 30% ({drop29.Verdict}, {drop29.Suggestion})");
+    Check(Ev(RiskRuleTypes.AtRiskUnpaid).Suggested is null && Ev(RiskRuleTypes.AtRiskNotRenewed).Verdict == "Need more data",
+          "unpaid (everyone paid) has no clear signal; not renewed needs late renewals first");
+    Check(Ev(RiskRuleTypes.MembershipExpiringDays) is { IsEmailTrigger: true, Suggested: 2 }, "renewal reminder: everyone renews a day early, so the reminder goes 2 days before");
+    Check(!new RetentionInsightsService(idbs, iManager).ApplySuggestion(RiskRuleTypes.AtRiskAttendanceDrop).Succeeded && !new RetentionInsightsService(idbs, iManager).Evidence().Rows.Any(r => r.CanApply),
+          "a Manager sees the evidence but can't apply it (the rules are the club's, Admin only)");
+    Check(insights.ApplySuggestion(RiskRuleTypes.AtRiskAttendanceDrop).Succeeded, "an Admin applies the suggestion");
+    using (var db = idbs.Branch())
+    {
+        var rule = db.RiskRuleConfigs.Single(r => r.RuleType == RiskRuleTypes.AtRiskAttendanceDrop);
+        Check(rule is { IsActive: true, ThresholdValue: 30 } && db.TenantAuditLogs.Count(a => a.ActionType == AuditActions.RuleSuggestionApplied && a.Details!.Contains("Evidence:")) == 1,
+              "the rule is switched on at 30% and the change is in the audit log with its evidence");
+    }
+    Check(new RetentionInsightsService(idbs, iAdmin).Evidence().Rows.Single(r => r.RuleType == RiskRuleTypes.AtRiskAttendanceDrop).Verdict == "Keep", "applied: the data now agrees");
+
+    // The rule at work: usually 3 a week, only once in the last 2 weeks (2 days ago, so not absent).
+    var dropper = Join29("Dropper", today.AddDays(-100), plan: 3);
+    Visits29(dropper, today.AddDays(-99), today.AddDays(-15));
+    Visits29(dropper, today.AddDays(-3), today.AddDays(-3), today.AddDays(-3).DayOfWeek);
+    var retention29 = new RetentionService(idbs, iManager);
+    retention29.Refresh();
+    var dropFlag = retention29.List(new RetentionFilter()).SingleOrDefault(f => f.AthleteId == dropper);
+    Check(dropFlag is not null && dropFlag.Reason.StartsWith("Attendance dropped"), "attendance drop flags a regular who suddenly trains less: " + dropFlag?.Reason);
+    Check(!retention29.LogAction(dropFlag!.FlagId, "Teleport", "x").Succeeded && retention29.LogAction(dropFlag.FlagId, RetentionActionTypes.Call, "Called the dad: exams").Succeeded,
+          "a logged action has a kind from the list");
+    using (var db = idbs.Branch())
+        Check(db.RetentionActions.Count(a => a.FlagId == dropFlag.FlagId && a.ActionType == RetentionActionTypes.Call) == 1
+              && db.RetentionFlags.Single(f => f.FlagId == dropFlag.FlagId).ActionNotes!.Contains("[Phone call] Called the dad"),
+              "kept as a typed action, and in the flag's notes");
+
+    // Decide → Act → Learn
+    var opportunity = new RetentionInsightsService(idbs, iManager).Opportunities().SingleOrDefault(o => o.Code == OpportunityCodes.WinBack);
+    Check(opportunity is not null && opportunity.TargetIds.Count == 20 && opportunity.TargetIds.All(leavers29.Contains), "opportunity: the 20 lapsed members, with the numbers behind it");
+    var campaigns29 = new CampaignService(idbs, iManager);
+    CampaignModel From(OpportunityItem o) => new()
+    {
+        Name = o.SuggestedName, Goal = o.Goal, Basis = o.Basis, OpportunityCode = o.Code, Audience = o.Audience, Subject = o.SuggestedSubject, Body = o.SuggestedBody,
+        StartDate = today, EndDate = today.AddDays(14), MeasureDays = 30, HoldOut = true, TargetIds = o.TargetIds
+    };
+    Check(!new CampaignService(idbs, iDesk).Create(From(opportunity!)).Succeeded && !new CampaignService(idbs, basicAdmin).Create(From(opportunity!)).Succeeded, "Desk Staff and a Basic club can't create campaigns");
+    var winBack = campaigns29.Create(From(opportunity!));
+    Check(winBack.Succeeded && Rows29(d => d.CampaignTargets.Count(t => t.CampaignId == winBack.Value)) == 20 && Rows29(d => d.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.Campaign)) == 0,
+          "created as a draft: 20 people, nothing drafted yet " + winBack.ErrorText);
+    var started29 = campaigns29.Start(winBack.Value);
+    Check(started29.Succeeded && Rows29(d => d.CampaignTargets.Count(t => t.CampaignId == winBack.Value && t.InHoldOut)) == 4
+          && Rows29(d => d.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.Campaign && e.Status == EmailStatuses.DraftPendingReview && e.SourceKey == $"campaign:{winBack.Value:N}")) == 16,
+          "starting it holds back a random 4 (20%) and drafts 16 emails for review, none sent: " + started29.Value);
+    Check(campaigns29.Detail(winBack.Value).Value!.Baseline.Contains("0 of 20"), "the baseline is fixed from the history: " + campaigns29.Detail(winBack.Value).Value!.Baseline);
+    var answered = Rows29(d => d.CampaignTargets.Where(t => t.CampaignId == winBack.Value && !t.InHoldOut).Select(t => t.RecipientId).Take(5).ToList());
+    foreach (var id in answered) Renew29(id, today);
+    var live29 = campaigns29.Detail(winBack.Value).Value!.Result;
+    Check(live29 is { Contacted: 16, HeldBack: 4, Succeeded: 5, Final: false } && live29.Text.Contains("+31 points"), "measured live: 5 of 16 came back against 0% before: " + live29.Text);
+    var mail29 = Rows29(d => d.EmailLogs.First(e => e.TemplateType == EmailTemplateTypes.Campaign).EmailId);
+    Check(campaigns29.End(winBack.Value).Succeeded && Rows29(d => d.CampaignTargets.Count(t => t.CampaignId == winBack.Value && t.Outcome == CampaignOutcomes.Renewed)) == 5
+          && Rows29(d => d.CampaignTargets.Count(t => t.CampaignId == winBack.Value && t.Outcome == CampaignOutcomes.NoResponse)) == 15,
+          "ending it keeps each outcome: 5 renewed, 15 no response");
+    Check(new EmailQueueService(idbs, iAdmin).Get(mail29).Value!.Warning == "The campaign is no longer running.", "an unsent draft of an ended campaign warns before sending");
+    var second = new RetentionInsightsService(idbs, iManager).Opportunities().Single(o => o.Code == OpportunityCodes.WinBack);
+    var again29 = campaigns29.Create(From(second));
+    campaigns29.Start(again29.Value);
+    Check(second.TargetIds.Count == 15 && !campaigns29.Cancel(again29.Value, " ").Succeeded && campaigns29.Cancel(again29.Value, "Wrong offer").Succeeded
+          && Rows29(d => d.EmailLogs.Count(e => e.SourceKey == $"campaign:{again29.Value:N}" && e.Status == EmailStatuses.DraftPendingReview)) == 0,
+          "the 5 who came back are no longer an opportunity; cancelling needs a reason and discards the unsent drafts");
+    Check(new RetentionInsightsService(idbs, basicAdmin).Evidence().Rows.Count == 0 && new RetentionInsightsService(idbs, basicAdmin).Opportunities().Count == 0
+          && new RetentionInsightsService(idbs, iDesk).Opportunities().Count == 0, "Basic and Desk Staff: no insights");
+    // Learn: one of the five who came back had a call logged; the flags close when the refresh sees the renewals.
+    var called = retention29.List(new RetentionFilter()).First(f => f.AthleteId == answered[0]);
+    retention29.LogAction(called.FlagId, RetentionActionTypes.Call, "Called: offered the comeback class");
+    retention29.Refresh();
+    var recovered29 = new ReportService(idbs, iAdmin).Breakdown("Recovered", new ReportFilter { From = today.AddMonths(-6), To = today.AddDays(1) });
+    var byAction = recovered29.Value?.Sections.SingleOrDefault(x => x.Heading == "Recovered, by action taken");
+    Check(byAction is not null && byAction.Rows.Any(r => r.Label == "Phone call" && r.Value.StartsWith("1 of 1")) && byAction.Rows.Any(r => r.Label == "No action logged"),
+          "Reports: recovered flags by the kind of action taken: " + string.Join(", ", byAction?.Rows.Select(r => $"{r.Label} {r.Value}") ?? []));
+    var works = new RetentionInsightsService(idbs, iManager).ActionEffectiveness();
+    Check(works.Any(w => w.Action == "Phone call" && w.Flags == 1 && w.Recovered == 1), "What works: the call is counted as a recovery");
 }
 catch (Exception ex)
 {

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 
 namespace NTA.APPLICATION.Models;
 
@@ -106,6 +106,11 @@ public sealed class ReportFilter
 {
     public DateOnly From { get; set; }
     public DateOnly To { get; set; }
+    /// <summary>
+    /// Lab 3 consolidation (Main, Premium): the branches to include. Null or empty = this branch only. Ignored
+    /// (this branch only) wherever branch consolidation isn't available.
+    /// </summary>
+    public List<Guid>? Branches { get; set; }
 
     /// <summary>The period of equal length just before this one.</summary>
     public (DateOnly From, DateOnly To) Previous
@@ -186,6 +191,8 @@ public sealed class ReportData
 {
     public string Club { get; init; } = "";
     public string Branch { get; init; } = "";
+    /// <summary>Lab 3: which branches the figures cover, and as of when the other branches' data was received.</summary>
+    public string Scope { get; init; } = "";
     public string Period { get; init; } = "";
     public string ComparedWith { get; init; } = "";
     public string PreparedBy { get; init; } = "";
@@ -200,3 +207,17 @@ public sealed class ReportData
     public decimal Refunded { get; init; }
     public string FileName { get; init; } = "";
 }
+
+// ============================================================================ Lab 3: branch consolidation
+
+/// <summary>The key figures of a period side by side: one column per branch, then all branches together.</summary>
+public sealed class BranchComparison
+{
+    public List<string> Columns { get; init; } = new();
+    public List<BranchComparisonRow> Rows { get; init; } = new();
+    public string Period { get; init; } = "";
+    /// <summary>As of when the other branches' data was received at Main.</summary>
+    public string Note { get; init; } = "";
+}
+
+public sealed record BranchComparisonRow(string Group, string Figure, List<string> Values, string Definition);

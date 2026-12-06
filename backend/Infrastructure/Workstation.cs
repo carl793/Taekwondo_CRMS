@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Cloud;
+﻿using NTA.APPLICATION.Cloud;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Licensing;
 using NTA.APPLICATION.Seeding;
@@ -62,7 +62,7 @@ internal sealed class Workstation
 
     private void SeedDemoIfRequested()
     {
-        if (!AppConfig.DemoData || Licence is not { IsMainBranch: true } licence || !DemoDataSeeder.IsEmpty(Databases)) return;
+        if (!AppConfig.DemoData || Licence is not { } licence || !DemoDataSeeder.IsEmpty(Databases)) return;
         var result = DemoDataSeeder.Seed(Databases, licence);
         DemoNotice = result.Succeeded
             ? $"Demo data created: {result.Value!.Transactions} transactions ({result.Value.Summary})."

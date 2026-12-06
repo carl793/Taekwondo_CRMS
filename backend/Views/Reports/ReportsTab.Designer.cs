@@ -1,4 +1,4 @@
-namespace NTA_CRMS.Views.Reports;
+﻿namespace NTA_CRMS.Views.Reports;
 
 partial class ReportsTab
 {
@@ -22,6 +22,7 @@ partial class ReportsTab
         flpLeft = new FlowLayoutPanel();
         flpPeriod = new FlowLayoutPanel();
         btnDates = new Button();
+        cboBranches = new ComboBox();
         btnPdf = new Button();
         btnExcel = new Button();
         pnlTop.SuspendLayout();
@@ -54,6 +55,7 @@ partial class ReportsTab
         flpLeft.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         flpLeft.Controls.Add(flpPeriod);
         flpLeft.Controls.Add(btnDates);
+        flpLeft.Controls.Add(cboBranches);
         flpLeft.Location = new Point(2, 2);
         flpLeft.Name = "flpLeft";
         flpLeft.Size = new Size(240, 44);
@@ -81,6 +83,16 @@ partial class ReportsTab
         btnDates.TabIndex = 1;
         btnDates.Text = "Jun 1 – Nov 30, 2026";
         btnDates.TextAlign = ContentAlignment.MiddleLeft;
+        //
+        // cboBranches
+        //
+        cboBranches.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboBranches.Location = new Point(243, 11);
+        cboBranches.Margin = new Padding(14, 11, 3, 0);
+        cboBranches.Name = "cboBranches";
+        cboBranches.Size = new Size(200, 23);
+        cboBranches.TabIndex = 2;
+        cboBranches.Visible = false;
         //
         // btnPdf
         //
@@ -123,6 +135,7 @@ partial class ReportsTab
     private Panel pnlTop;
     private FlowLayoutPanel flpLeft;
     private FlowLayoutPanel flpPeriod;
+    private ComboBox cboBranches;
     private Button btnDates;
     private Button btnPdf;
     private Button btnExcel;

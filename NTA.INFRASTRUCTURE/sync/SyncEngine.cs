@@ -199,6 +199,44 @@ public static class SyncEngine
         return result;
     }
 
+    // ---------------------------------------------------------------- download (Lab 3)
+
+    private static readonly MethodInfo PullMethod = typeof(SyncEngine).GetMethod(nameof(PullTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    /// <summary>
+    /// Server side of a download: rows whose cloud arrival time (SyncedAt) is at or after <paramref name="sinceUtc"/>,
+    /// ordered by (SyncedAt, key), skipping the first <paramref name="skip"/> rows that arrived exactly at sinceUtc
+    /// (a pushed batch shares one arrival time, so a time alone can't page through it). Soft-deleted rows are
+    /// included, so deletions travel too. <paramref name="excludeBranch"/> leaves out one branch's own rows.
+    /// </summary>
+    public static (List<Dictionary<string, object?>> Rows, List<DateTime> Cursors, bool HasMore) ReadForPull(
+        DbContext db, IEntityType type, DateTime sinceUtc, int skip, Guid? excludeBranch, int max)
+    {
+        var keyName = KeyOf(type).Name;
+        var page = (List<object>)PullMethod.MakeGenericMethod(type.ClrType).Invoke(null, [db, sinceUtc, skip, excludeBranch, keyName, max + 1])!;
+        var hasMore = page.Count > max;
+        if (hasMore) page.RemoveAt(page.Count - 1);
+        var syncedAt = type.FindProperty(nameof(ISyncTracked.SyncedAt))!.PropertyInfo!;
+        return (page.Select(e => ToRow(type, e)).ToList(), page.Select(e => (DateTime)syncedAt.GetValue(e)!).ToList(), hasMore);
+    }
+
+    private static List<object> PullTyped<T>(DbContext db, DateTime since, int skip, Guid? excludeBranch, string keyName, int take) where T : class
+    {
+        var query = db.Set<T>().IgnoreQueryFilters().AsNoTracking()
+            .Where(e => EF.Property<DateTime?>(e, nameof(ISyncTracked.SyncedAt)) >= since);
+        if (excludeBranch is { } own)
+            query = query.Where(e => EF.Property<Guid>(e, nameof(IBranchOwned.BranchId)) != own);
+        // Rows that arrived exactly at "since" are paged by position (skip); later ones all come after them.
+        return query
+            .OrderBy(e => EF.Property<DateTime?>(e, nameof(ISyncTracked.SyncedAt)))
+            .ThenBy(e => EF.Property<Guid>(e, keyName))
+            .Skip(skip).Take(take).ToList<object>();
+    }
+
+    /// <summary>The sync-tracked entity type of this model with the given CLR name, or null.</summary>
+    public static IEntityType? FindSyncedType(DbContext db, string entity) =>
+        db.Model.GetEntityTypes().FirstOrDefault(t => t.ClrType.Name == entity && typeof(ISyncTracked).IsAssignableFrom(t.ClrType) && !t.IsOwned());
+
     private static Dictionary<Guid, object> LoadTyped<T>(DbContext db, string keyName, List<Guid> ids) where T : class =>
         db.Set<T>().IgnoreQueryFilters()
             .Where(e => ids.Contains(EF.Property<Guid>(e, keyName)))

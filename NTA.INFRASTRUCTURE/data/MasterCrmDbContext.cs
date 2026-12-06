@@ -27,10 +27,32 @@ public class MasterCrmDbContext
     public DbSet<TierDefinition> TierDefinitions => Set<TierDefinition>();
     public DbSet<Feature> Features => Set<Feature>();
     public DbSet<TierFeature> TierFeatures => Set<TierFeature>();
+    /// <summary>Lab 3, cloud-only (see BranchRequest).</summary>
+    public DbSet<BranchRequest> BranchRequests => Set<BranchRequest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<BranchRequest>(e =>
+        {
+            e.HasKey(x => x.RequestId);
+            e.Property(x => x.RequestedBy).HasMaxLength(150).IsRequired();
+            e.Property(x => x.BranchName).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.ContactNumber).HasMaxLength(50);
+            e.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.DecidedBy).HasMaxLength(200);
+            e.Property(x => x.DecisionNote).HasMaxLength(1000);
+            e.HasIndex(x => new { x.CompanyId, x.Status });
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_BranchRequests_Status", "[Status] IN ('Pending','Approved','Declined','Cancelled')");
+                t.HasCheckConstraint("CK_BranchRequests_Declined", "[Status] <> 'Declined' OR NULLIF(LTRIM(RTRIM([DecisionNote])), '') IS NOT NULL");
+            });
+            e.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<Company>(e =>
         {

@@ -50,6 +50,80 @@ public sealed class LicenceResponse
     public List<string> BasicFeatures { get; set; } = new();
 
     public DateTime ServerTimeUtc { get; set; }
+
+    /// <summary>Lab 3: the club's branches as Master knows them. Main writes them into its Branch table.</summary>
+    public List<BranchInfo> Branches { get; set; } = new();
+}
+
+/// <summary>One of the club's branches (Master's BranchDirectory).</summary>
+public sealed class BranchInfo
+{
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public string? Address { get; set; }
+    public bool IsMainBranch { get; set; }
+    public bool IsActive { get; set; }
+    /// <summary>When the cloud last received this branch's data (null: never).</summary>
+    public DateTime? LastSyncUtc { get; set; }
+}
+
+/// <summary>
+/// GET api/sync/pull (Lab 3): one page of one table's rows from the club's cloud database, changed after
+/// the cursor (the cloud's arrival time SyncedAt, then the key). A non-Main branch gets the club-wide rows;
+/// Main (Premium, consolidation) gets the other branches' day-to-day rows as read-only copies.
+/// </summary>
+public sealed class SyncPullResponse
+{
+    public List<Dictionary<string, JsonElement>> Rows { get; set; } = new();
+    /// <summary>Each row's cursor: its SyncedAt in the cloud (same order as Rows).</summary>
+    public List<DateTime> Cursors { get; set; } = new();
+    public bool HasMore { get; set; }
+    /// <summary>The API's clock; the client stores a cursor a little before it, so rows still being written aren't missed.</summary>
+    public DateTime ServerTimeUtc { get; set; }
+}
+
+/// <summary>GET api/branches (Lab 3): the club's branches and its branch requests.</summary>
+public sealed class BranchOverview
+{
+    public List<BranchInfo> Branches { get; set; } = new();
+    public List<BranchRequestInfo> Requests { get; set; } = new();
+    public int? MaxBranches { get; set; }
+    /// <summary>Why a new request can't be sent now (plan, limit), or null.</summary>
+    public string? CannotRequest { get; set; }
+}
+
+public sealed class BranchRequestInfo
+{
+    public Guid RequestId { get; set; }
+    public string BranchName { get; set; } = "";
+    public string? Address { get; set; }
+    public string? ContactNumber { get; set; }
+    public string Reason { get; set; } = "";
+    public string RequestedBy { get; set; } = "";
+    public DateTime RequestedAt { get; set; }
+    public string Status { get; set; } = "";
+    public DateTime? DecidedAt { get; set; }
+    public string? DecisionNote { get; set; }
+    public Guid? CreatedBranchId { get; set; }
+}
+
+/// <summary>POST api/branches/requests (Lab 3): Main's Admin asks the provider for a new branch.</summary>
+public sealed class BranchRequestCreate
+{
+    public string BranchName { get; set; } = "";
+    public string? Address { get; set; }
+    public string? ContactNumber { get; set; }
+    public string Reason { get; set; } = "";
+    public string RequestedBy { get; set; } = "";
+}
+
+public static class BranchRequestStatuses
+{
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Declined = "Declined";
+    public const string Cancelled = "Cancelled";
+    public static readonly string[] All = [Pending, Approved, Declined, Cancelled];
 }
 
 /// <summary>

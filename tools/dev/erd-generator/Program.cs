@@ -19,7 +19,7 @@ var groups = new (string Title, string Note, string[] Entities)[]
     ("Front desk: leads, athletes, check-ins, emails, feedback", "Written by the branch that owns the row.", ["Lead", "TrialSession", "Athlete", "AttendanceRecord", "EmailLog", "FeedbackComplaint", "AuditLog"]),
     ("Money", "Written by the branch that owns the row. A payment is never edited; a refund is its own row.", ["Athlete", "Charge", "Payment", "Refund"]),
     ("Development: promotion tests and tournaments", "Written by the branch that owns the row. Each entry has at most one fee charge.", ["Athlete", "Charge", "PromotionTestEvent", "PromotionTestParticipant", "BeltPromotionRecord", "TournamentEvent", "TournamentRoster"]),
-    ("Retention and inventory", "Written by the branch that owns the row.", ["Athlete", "RetentionFlag", "EquipmentItem", "EquipmentMovement"]),
+    ("Retention and inventory", "Written by the branch that owns the row.", ["Athlete", "RetentionFlag", "RetentionAction", "Campaign", "CampaignTarget", "EquipmentItem", "EquipmentMovement"]),
     ("This PC only", "Never synced.", ["BranchLicense"])
 };
 var covered = groups.SelectMany(g => g.Entities).ToHashSet();

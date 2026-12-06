@@ -161,6 +161,8 @@ public static class ClubCatalogSeeder
             .Append(new RiskRuleConfig { RuleType = RiskRuleTypes.AtRiskNoAttendance, ThresholdValue = 7 })
             .Append(new RiskRuleConfig { RuleType = RiskRuleTypes.AtRiskNotRenewed, ThresholdValue = 7 })
             .Append(new RiskRuleConfig { RuleType = RiskRuleTypes.AtRiskUnpaid, ThresholdValue = 7, IsActive = false })
+            // Lab 2 revision: off until the club switches it on (or applies the suggestion from the evidence).
+            .Append(new RiskRuleConfig { RuleType = RiskRuleTypes.AtRiskAttendanceDrop, ThresholdValue = 50, IsActive = false })
             .Append(new RiskRuleConfig { RuleType = RiskRuleTypes.AtRiskStopAfter, ThresholdValue = 90 }), "RiskRuleConfig");
 
         db.SaveChanges();

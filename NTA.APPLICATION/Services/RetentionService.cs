@@ -64,6 +64,9 @@ public sealed class RetentionService : ServiceBase
         var unpaid = db.Charges.AsNoTracking()
             .Where(c => c.Status == ChargeStatuses.Unpaid && c.DueDate != null && c.ChargeType != ChargeTypes.PromotionTest && c.ChargeType != ChargeTypes.Tournament)
             .Select(c => new { c.ChargeId, c.AthleteId, c.DueDate }).ToList().ToLookup(c => c.AthleteId);
+        // Attendance drop (Lab 2 revision): the let-in days are only loaded when the rule is on.
+        var dropPercent = rules.TryGetValue(RiskRuleTypes.AtRiskAttendanceDrop, out var p) ? p : (int?)null;
+        var letInDays = dropPercent is null ? new() : SessionCounter.LetInDays(db);
 
         int opened = 0, resolved = 0;
         var toOpen = new List<(Athlete Athlete, List<Match> Matches)>();
@@ -91,6 +94,14 @@ public sealed class RetentionService : ServiceBase
                     && unpaid[a.AthleteId].Where(c => today.DayNumber - c.DueDate!.Value.DayNumber >= unpaidDays && Recent(c.DueDate.Value)).OrderBy(c => c.DueDate).FirstOrDefault() is { } owed)
                     matches.Add(new(RiskRuleTypes.AtRiskUnpaid, RetentionRules.UnpaidEpisode(owed.ChargeId), AppClock.StartOfDayUtc(owed.DueDate!.Value),
                         $"Payment due {AppClock.FormatDate(owed.DueDate)} is unpaid"));
+                if (dropPercent is { } percent && status == MembershipStatuses.Active
+                    && RetentionRules.AttendanceRates(letInDays.TryGetValue(a.AthleteId, out var days) ? days : [], today, a.EnrollmentDate) is { } rates
+                    && RetentionRules.IsDrop(rates, percent))
+                {
+                    var episode = DropEpisode(flags[a.AthleteId], live, today);
+                    matches.Add(new(RiskRuleTypes.AtRiskAttendanceDrop, episode, AppClock.StartOfDayUtc(today.AddDays(1 - RetentionRules.DropRecentDays)),
+                        $"Attendance dropped: {rates.Recent:0.#} a week in the last 2 weeks, usually {rates.Usual:0.#} ({rates.Recent / rates.Usual:P0} of usual)"));
+                }
             }
 
             if (live is not null)
@@ -124,6 +135,20 @@ public sealed class RetentionService : ServiceBase
         return new RetentionRun(opened, resolved);
     }
 
+    /// <summary>
+    /// The episode of an attendance drop: the one already being watched, or one that closed within the last
+    /// 4 weeks (so a dismissed drop is not reopened the next day), otherwise a new one starting today.
+    /// </summary>
+    private static string DropEpisode(IEnumerable<RetentionFlag> athleteFlags, RetentionFlag? live, DateOnly today)
+    {
+        static IEnumerable<string> Drops(RetentionFlag f) =>
+            RetentionRules.Split(f.EpisodeKey, RetentionRules.EpisodeSeparator).Where(e => e.StartsWith("drop:"));
+        if (live is not null && Drops(live).FirstOrDefault() is { } watched) return watched;
+        var recent = athleteFlags.Where(f => f != live && f.ResolvedAt is { } at && today.DayNumber - AppClock.ToLocalDate(at).DayNumber < RetentionRules.DropQuietDays)
+            .OrderByDescending(f => f.ResolvedAt).SelectMany(Drops).FirstOrDefault();
+        return recent ?? RetentionRules.DropEpisode(today);
+    }
+
     private static void Apply(RetentionFlag flag, List<Match> matches, IReadOnlyCollection<string> knownEpisodes)
     {
         var reasons = string.Join(RetentionRules.ReasonSeparator, matches.Select(m => m.Code));
@@ -142,7 +167,10 @@ public sealed class RetentionService : ServiceBase
         var absent = episodes.Where(e => e.StartsWith("absent:")).ToList();
         var lapsed = episodes.Where(e => e.StartsWith("expired:")).ToList();
         var owed = episodes.Where(e => e.StartsWith("unpaid:")).ToList();
-        var returned = absent.Count > 0 && lastIn.TryGetValue(a.AthleteId, out var last) && !absent.Contains(RetentionRules.AbsenceEpisode(AppClock.ToLocalDate(last)));
+        var dropped = episodes.Any(e => e.StartsWith("drop:"));
+        var returned = (absent.Count > 0 && lastIn.TryGetValue(a.AthleteId, out var last) && !absent.Contains(RetentionRules.AbsenceEpisode(AppClock.ToLocalDate(last))))
+            // a drop closes when the rate is back up, which needs check-ins after the flag opened
+            || (dropped && status == MembershipStatuses.Active && lastIn.TryGetValue(a.AthleteId, out var since) && AppClock.ToLocalDate(since) >= flag.OpenedOn);
         var renewed = lapsed.Count > 0 && status == MembershipStatuses.Active && a.MembershipExpiryDate is { } expiry && !lapsed.Contains(RetentionRules.LapseEpisode(expiry));
         var settled = owed.Count > 0 && owed.All(e => !unpaidCharges.Any(id => RetentionRules.UnpaidEpisode(id) == e));
         return (returned, renewed) switch
@@ -231,29 +259,46 @@ public sealed class RetentionService : ServiceBase
         using var db = Databases.Branch();
         var rules = db.RiskRuleConfigs.AsNoTracking().Where(r => r.IsActive && RiskRuleTypes.AtRisk.Contains(r.RuleType)).ToList()
             .OrderBy(r => Array.IndexOf(RiskRuleTypes.AtRisk, r.RuleType))
-            .Select(r => $"{r.Name ?? Labels.AtRiskRule(r.RuleType)} ({r.ThresholdValue:0} day{(r.ThresholdValue == 1 ? "" : "s")})").ToList();
+            .Select(r => $"{r.Name ?? Labels.AtRiskRule(r.RuleType)} (" +
+                         (r.RuleType == RiskRuleTypes.AtRiskAttendanceDrop ? $"below {r.ThresholdValue:0}% of usual" : $"{r.ThresholdValue:0} day{(r.ThresholdValue == 1 ? "" : "s")}") + ")").ToList();
         if (rules.Count > 0 && db.RiskRuleConfigs.AsNoTracking().FirstOrDefault(r => r.IsActive && r.RuleType == RiskRuleTypes.AtRiskStopAfter) is { } stop)
             rules.Add($"not after {stop.ThresholdValue:0} days away");
         return rules.Count == 0 ? "No at-risk rule is switched on (Business Management → Catalog → At-risk rules)." : "Rules: " + string.Join(" · ", rules) + ". Edited in Business Management → Catalog → At-risk rules.";
     }
 
-    /// <summary>Records what staff did (call, message, visit...). The flag stays watched until the athlete recovers.</summary>
-    public OperationResult LogAction(Guid flagId, string notes)
+    /// <summary>The kinds of action staff can log, for the dropdown.</summary>
+    public static List<ListOption> ActionTypes() => ListOption.FromCodes(RetentionActionTypes.All, Labels.RetentionActionType);
+
+    /// <summary>
+    /// Records what staff did (call, message, visit...), typed so the club can later see which responses bring
+    /// athletes back. The flag stays watched until the athlete recovers.
+    /// </summary>
+    public OperationResult LogAction(Guid flagId, string notes) => LogAction(flagId, RetentionActionTypes.Other, notes);
+
+    public OperationResult LogAction(Guid flagId, string actionType, string notes, Guid? campaignId = null)
     {
         if (DenyManagerWrite(Features.RetentionActions, "log a retention action") is { } denied) return denied;
+        if (!RetentionActionTypes.All.Contains(actionType)) return OperationResult.Fail("Choose what was done.");
         if (Clean(notes) is not { } text) return OperationResult.Fail("Notes are required: say what was done.");
         if (text.Length > 1000) return OperationResult.Fail("Notes: at most 1,000 characters.");
         using var db = Databases.Branch();
         var flag = db.RetentionFlags.Include(f => f.Athlete).FirstOrDefault(f => f.FlagId == flagId);
         if (flag is null) return OperationResult.Fail("Flag not found.");
         if (!RetentionFlagStatuses.Live.Contains(flag.Status)) return OperationResult.Fail($"This flag is already {Labels.RetentionStatus(flag.Status).ToLowerInvariant()}.");
-        var entry = $"{AppClock.FormatDateTime(AppClock.UtcNow)}, {Session.FullName}: {text}";
+        var now = AppClock.UtcNow;
+        var kind = actionType == RetentionActionTypes.Other ? "" : $"[{Labels.RetentionActionType(actionType)}] ";
+        var entry = $"{AppClock.FormatDateTime(now)}, {Session.FullName}: {kind}{text}";
         var all = string.IsNullOrEmpty(flag.ActionNotes) ? entry : entry + "\r\n" + flag.ActionNotes;   // newest first
         flag.ActionNotes = all.Length > 2000 ? all[..2000] : all;
         flag.ActionBy = Session.UserId;
-        flag.ActionAt = AppClock.UtcNow;
+        flag.ActionAt = now;
         flag.Status = RetentionFlagStatuses.ActionTaken;
-        Audit(db, AuditActions.RetentionAction, nameof(RetentionFlag), flagId, $"{flag.Athlete!.FullName}: {text}");
+        db.RetentionActions.Add(new RetentionAction
+        {
+            FlagId = flagId, AthleteId = flag.AthleteId, ActionType = actionType, Notes = text,
+            ActionAt = now, ActionBy = Session.UserId, CampaignId = campaignId
+        });
+        Audit(db, AuditActions.RetentionAction, nameof(RetentionFlag), flagId, $"{flag.Athlete!.FullName}: {kind}{text}");
         db.SaveChanges();
         return OperationResult.Ok();
     }

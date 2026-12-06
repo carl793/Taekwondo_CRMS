@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
 using NTA.APPLICATION.Models;
@@ -22,7 +22,7 @@ public sealed partial class ReportService
         if (report.Value!.Kpis.FirstOrDefault(k => k.Name == kpi) is not { } figure) return OperationResult<ReportBreakdown>.Fail("Unknown key figure.");
         var lookups = LoadLookups();
         var today = AppClock.Today;
-        using var db = Databases.Branch();
+        using var db = Databases.Branch(ConsolidationScope(filter.Branches));
         var s = new Snapshot(db, lookups, filter.From, filter.To);
         var sections = kpi switch
         {
@@ -245,14 +245,23 @@ public sealed partial class ReportService
     private static List<BreakdownSection> Recovered(BranchDbContext db, ReportFilter filter)
     {
         var opened = db.RetentionFlags.AsNoTracking().Where(f => f.OpenedOn >= filter.From && f.OpenedOn <= filter.To)
-            .Select(f => new { f.Status, f.Outcome, f.ReasonCode }).ToList();
+            .Select(f => new { f.FlagId, f.Status, f.Outcome, f.ReasonCode }).ToList();
         bool Back(string status, string? outcome) => status == RetentionFlagStatuses.Resolved && RetentionOutcomes.Recoveries.Contains(outcome);
         string Ending(string status, string? outcome) => status is RetentionFlagStatuses.Open or RetentionFlagStatuses.ActionTaken ? "Still open" : Labels.RetentionOutcome(outcome);
+        // Lab 2 revision: which kind of action came before a recovery (closed flags only; a flag counts under each type logged on it).
+        var ids = opened.Select(f => f.FlagId).ToList();
+        var actions = db.RetentionActions.AsNoTracking().Where(a => ids.Contains(a.FlagId)).Select(a => new { a.FlagId, a.ActionType }).ToList()
+            .ToLookup(a => a.FlagId, a => a.ActionType);
+        var closed = opened.Where(f => f.Status == RetentionFlagStatuses.Resolved && f.Outcome != RetentionOutcomes.MembershipCancelled).ToList();
+        var byAction = closed.SelectMany(f => (actions[f.FlagId].Any() ? actions[f.FlagId].Distinct().Select(Labels.RetentionActionType) : ["No action logged"])
+                .Select(a => (Action: a, Back: Back(f.Status, f.Outcome))))
+            .GroupBy(x => x.Action).OrderByDescending(g => g.Count()).Select(g => RateRow(g.Key, g.Count(x => x.Back), g.Count(), "recovered")).ToList();
         return
         [
             new("How the flags ended", Shares(opened.GroupBy(f => Ending(f.Status, f.Outcome)).Select(g => (g.Key, (decimal)g.Count())))),
             new("Recovered, by reason", opened.SelectMany(f => RetentionRules.Split(f.ReasonCode, ',').Select(r => (Reason: r, Back: Back(f.Status, f.Outcome))))
-                .GroupBy(x => Labels.AtRiskRule(x.Reason)).OrderByDescending(g => g.Count()).Select(g => RateRow(g.Key, g.Count(x => x.Back), g.Count(), "recovered")).ToList())
+                .GroupBy(x => Labels.AtRiskRule(x.Reason)).OrderByDescending(g => g.Count()).Select(g => RateRow(g.Key, g.Count(x => x.Back), g.Count(), "recovered")).ToList()),
+            new("Recovered, by action taken", byAction)
         ];
     }
 

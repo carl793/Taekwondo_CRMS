@@ -1,4 +1,4 @@
-namespace NTA.PROVIDER;
+﻿namespace NTA.PROVIDER;
 
 partial class ProviderMainForm
 {
@@ -20,6 +20,7 @@ partial class ProviderMainForm
         tabMain = new TabControl();
         pageLibrary = new TabPage();
         pageTenants = new TabPage();
+        pageRequests = new TabPage();
         pnlTop = new Panel();
         lblTitle = new Label();
         lblUser = new Label();
@@ -29,6 +30,7 @@ partial class ProviderMainForm
         tabMain.SuspendLayout();
         pageLibrary.SuspendLayout();
         pageTenants.SuspendLayout();
+        pageRequests.SuspendLayout();
         pnlTop.SuspendLayout();
         SuspendLayout();
         // 
@@ -36,6 +38,7 @@ partial class ProviderMainForm
         // 
         tabMain.Controls.Add(pageLibrary);
         tabMain.Controls.Add(pageTenants);
+        tabMain.Controls.Add(pageRequests);
         tabMain.Dock = DockStyle.Fill;
         tabMain.Font = new Font("Segoe UI", 9.75F);
         tabMain.Padding = new Point(14, 6);
@@ -61,6 +64,15 @@ partial class ProviderMainForm
         pageTenants.Size = new Size(1272, 670);
         pageTenants.TabIndex = 1;
         pageTenants.Text = "Tenants";
+        // 
+        // pageRequests
+        // 
+        pageRequests.BackColor = Color.White;
+        pageRequests.Location = new Point(4, 30);
+        pageRequests.Name = "pageRequests";
+        pageRequests.Size = new Size(1272, 670);
+        pageRequests.TabIndex = 2;
+        pageRequests.Text = "Branch requests";
         // 
         // pnlTop
         // 
@@ -146,6 +158,8 @@ partial class ProviderMainForm
         pageLibrary.PerformLayout();
         pageTenants.ResumeLayout(false);
         pageTenants.PerformLayout();
+        pageRequests.ResumeLayout(false);
+        pageRequests.PerformLayout();
         pnlTop.ResumeLayout(false);
         pnlTop.PerformLayout();
         ResumeLayout(false);
@@ -157,6 +171,7 @@ partial class ProviderMainForm
     private TabControl tabMain;
     private TabPage pageLibrary;
     private TabPage pageTenants;
+    private TabPage pageRequests;
     private Panel pnlTop;
     private Label lblTitle;
     private Label lblUser;

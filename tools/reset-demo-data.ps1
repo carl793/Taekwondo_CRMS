@@ -29,7 +29,7 @@ $ErrorActionPreference = 'Stop'
 
 # Children before parents. Checked against the database's own foreign keys before anything is deleted.
 $wipe = @(
-    'Refunds', 'EmailLogs', 'RetentionFlags', 'TournamentRosters', 'TournamentEvents',
+    'Refunds', 'EmailLogs', 'CampaignTargets', 'Campaigns', 'RetentionActions', 'RetentionFlags', 'TournamentRosters', 'TournamentEvents',
     'PromotionTestParticipants', 'BeltPromotionRecords', 'PromotionTestEvents',
     'EquipmentMovements', 'EquipmentItems', 'AttendanceRecords', 'Payments', 'Charges',
     'FeedbackComplaints', 'TrialSessions', 'Leads', 'Athletes', 'AuditLogs')

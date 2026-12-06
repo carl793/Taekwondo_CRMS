@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using NTA.DOMAIN.Common;
-using NTA.INFRASTRUCTURE.data;
+﻿using Microsoft.AspNetCore.Mvc;
 using NTA.INFRASTRUCTURE.sync;
 
 namespace NTA.API.Controllers;
@@ -14,7 +11,7 @@ namespace NTA.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/licence")]
-public sealed class LicenceController(MasterCrmDbContext master, BranchKeyAuthenticator auth) : ControllerBase
+public sealed class LicenceController(BranchKeyAuthenticator auth, ClubFacts facts) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<LicenceResponse>> Get()
@@ -24,19 +21,7 @@ public sealed class LicenceController(MasterCrmDbContext master, BranchKeyAuthen
         if (await auth.AuthenticateAsync(Request) is not { } caller)
             return Unauthorized(new { error = "Branch key is missing, unknown or revoked." });
 
-        var subscription = await master.CompanySubscriptions.AsNoTracking()
-            .Where(s => s.CompanyId == caller.Company.CompanyId && s.IsActive)
-            .OrderByDescending(s => s.StartDate)
-            .FirstOrDefaultAsync();
-        var tier = subscription?.Tier ?? SubscriptionTiers.Basic;
-
-        var enabled = await master.TierFeatures.AsNoTracking()
-            .Where(tf => tf.IsEnabled)
-            .Select(tf => new { tf.TierDefinition!.Tier, tf.TierDefinition.MaxBranches, tf.Feature!.Code })
-            .ToListAsync();
-        var maxBranches = await master.TierDefinitions.AsNoTracking()
-            .Where(t => t.Tier == tier).Select(t => t.MaxBranches).FirstOrDefaultAsync();
-
+        var plan = await facts.PlanAsync(caller.Company.CompanyId);
         return new LicenceResponse
         {
             CompanyId = caller.Company.CompanyId,
@@ -47,12 +32,14 @@ public sealed class LicenceController(MasterCrmDbContext master, BranchKeyAuthen
             BranchId = caller.Branch.BranchId,
             BranchName = caller.Branch.BranchName,
             IsMainBranch = caller.Branch.IsMainBranch,
-            Tier = tier,
-            SubscriptionEndDate = subscription?.EndDate,
-            MaxBranches = maxBranches,
-            GrantedFeatures = enabled.Where(e => e.Tier == tier).Select(e => e.Code).Distinct().ToList(),
-            BasicFeatures = enabled.Where(e => e.Tier == SubscriptionTiers.Basic).Select(e => e.Code).Distinct().ToList(),
-            ServerTimeUtc = DateTime.UtcNow
+            Tier = plan.Tier,
+            SubscriptionEndDate = plan.EndDate,
+            MaxBranches = plan.MaxBranches,
+            GrantedFeatures = plan.Granted.ToList(),
+            BasicFeatures = plan.Basic.ToList(),
+            ServerTimeUtc = DateTime.UtcNow,
+            // Lab 3: Main keeps the club's branch list (its Branch table) in step with Master.
+            Branches = await facts.BranchesAsync(caller.Company.CompanyId)
         };
     }
 }

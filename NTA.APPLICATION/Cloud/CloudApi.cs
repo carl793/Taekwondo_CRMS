@@ -54,6 +54,42 @@ public sealed class CloudApi
         return await response.Content.ReadFromJsonAsync<SyncPushResponse>(ct) ?? new SyncPushResponse();
     }
 
+    /// <summary>Lab 3: one page of one table's rows from the club's cloud database (see SyncPullResponse).</summary>
+    public async Task<SyncPullResponse> PullAsync(string key, string entity, DateTime sinceUtc, int skip, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Get, $"api/sync/pull?entity={Uri.EscapeDataString(entity)}&sinceTicks={sinceUtc.Ticks}&skip={skip}", key);
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+        return await response.Content.ReadFromJsonAsync<SyncPullResponse>(ct) ?? new SyncPullResponse();
+    }
+
+    /// <summary>Lab 3: the club's branches and branch requests (Main's Branch Management).</summary>
+    public async Task<BranchOverview> GetBranchesAsync(string key, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Get, "api/branches", key);
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+        return await response.Content.ReadFromJsonAsync<BranchOverview>(ct) ?? new BranchOverview();
+    }
+
+    /// <summary>Lab 3: Main's Admin asks the provider for a new branch.</summary>
+    public async Task<BranchRequestInfo> RequestBranchAsync(string key, BranchRequestCreate body, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Post, "api/branches/requests", key);
+        request.Content = JsonContent.Create(body);
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+        return await response.Content.ReadFromJsonAsync<BranchRequestInfo>(ct) ?? new BranchRequestInfo();
+    }
+
+    /// <summary>Lab 3: withdraws a request the provider hasn't decided yet.</summary>
+    public async Task CancelBranchRequestAsync(string key, Guid requestId, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Post, $"api/branches/requests/{requestId}/cancel", key);
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+    }
+
     /// <summary>Sends one approved email (safe to repeat: the API sends each EmailId once).</summary>
     public async Task<EmailSendResponse> SendEmailAsync(string key, EmailSendRequest email, CancellationToken ct = default)
     {

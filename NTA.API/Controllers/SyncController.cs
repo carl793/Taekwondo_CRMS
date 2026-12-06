@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NTA.DOMAIN.Entities.Master;
 using NTA.INFRASTRUCTURE.data;
@@ -16,8 +16,57 @@ namespace NTA.API.Controllers;
 [ApiController]
 [Route("api/sync")]
 public sealed class SyncController(
-    MasterCrmDbContext master, BranchKeyAuthenticator auth, IConfiguration config, ILogger<SyncController> log) : ControllerBase
+    MasterCrmDbContext master, BranchKeyAuthenticator auth, IConfiguration config, ClubFacts facts, ILogger<SyncController> log) : ControllerBase
 {
+    private const int PullPageSize = 500;
+
+    /// <summary>
+    /// Lab 3, download: one page of one table from the club's cloud database. The branch key decides what it may get:
+    ///   - club-wide tables (staff, branches, catalogs, configuration): every branch of the club;
+    ///   - day-to-day tables: ONLY the Main branch, ONLY if the plan includes branch consolidation, and never its own
+    ///     rows (it already has them) — the other branches' rows, as read-only copies for consolidated reports.
+    /// A non-Main branch never receives another branch's records.
+    /// </summary>
+    [HttpGet("pull")]
+    public async Task<ActionResult<SyncPullResponse>> Pull([FromQuery] string entity, [FromQuery] long sinceTicks = 0, [FromQuery] int skip = 0)
+    {
+        if (await auth.AuthenticateAsync(Request) is not { } caller)
+            return Unauthorized(new { error = "Branch key is missing, unknown or revoked." });
+        var (cs, problem) = facts.CloudDatabase(caller);
+        if (cs is null)
+        {
+            log.LogError("Pull for {Company}: {Problem}", caller.Company.CompanyCode, problem);
+            return StatusCode(problem!.StartsWith("No active") ? 409 : 500, new { error = problem });
+        }
+
+        using var cloud = CrmsDbContextFactory.CreateBranchForSync(cs);
+        if (SyncEngine.FindSyncedType(cloud, entity ?? "") is not { } type)
+            return BadRequest(new { error = $"Entity '{entity}' can't be downloaded." });
+        Guid? exclude = null;
+        if (typeof(NTA.DOMAIN.Common.IBranchOwned).IsAssignableFrom(type.ClrType))
+        {
+            if (!caller.Branch.IsMainBranch)
+                return StatusCode(403, new { error = "A branch only receives the club's shared data, never another branch's records." });
+            var plan = await facts.PlanAsync(caller.Company.CompanyId);
+            if (!plan.Granted.Contains(NTA.DOMAIN.Licensing.Features.Consolidation))
+                return StatusCode(403, new { error = "Branch consolidation is not part of this club's plan." });
+            exclude = caller.Branch.BranchId;
+        }
+        else if (!typeof(NTA.DOMAIN.Common.IMainOwned).IsAssignableFrom(type.ClrType))
+            return BadRequest(new { error = $"Entity '{entity}' can't be downloaded." });
+
+        var (rows, cursors, hasMore) = SyncEngine.ReadForPull(cloud, type, new DateTime(Math.Clamp(sinceTicks, 0, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified), Math.Max(0, skip), exclude, PullPageSize);
+        return new SyncPullResponse
+        {
+            Rows = rows.Select(r => r.ToDictionary(kv => kv.Key, kv => System.Text.Json.JsonSerializer.SerializeToElement(kv.Value, PullJson))).ToList(),
+            Cursors = cursors,
+            HasMore = hasMore,
+            ServerTimeUtc = DateTime.UtcNow
+        };
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions PullJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     [HttpPost("push")]
     public async Task<ActionResult<SyncPushResponse>> Push([FromBody] SyncPushRequest request)
     {

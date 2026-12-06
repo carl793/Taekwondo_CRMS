@@ -191,6 +191,40 @@ public static class RetentionRules
     public static string AbsenceEpisode(DateOnly since) => $"absent:{since:yyyyMMdd}";
     public static string LapseEpisode(DateOnly expiry) => $"expired:{expiry:yyyyMMdd}";
     public static string UnpaidEpisode(Guid chargeId) => $"unpaid:{chargeId:N}";
+    public static string DropEpisode(DateOnly start) => $"drop:{start:yyyyMMdd}";
+
+    // ---- Attendance drop (Lab 2 revision, 2026-12-03): each athlete against their own habit.
+    /// <summary>The recent window: the last 2 weeks (today included).</summary>
+    public const int DropRecentDays = 14;
+    /// <summary>The usual rate is measured over up to 8 weeks before the recent window...</summary>
+    public const int DropUsualWeeks = 8;
+    /// <summary>...and needs at least 4 of them (newer athletes have no habit yet).</summary>
+    public const int DropMinUsualWeeks = 4;
+    /// <summary>Only athletes who usually train at least this often per week are compared.</summary>
+    public const double DropMinUsualPerWeek = 1.0;
+    /// <summary>A drop flag that closed is not opened again within this many days.</summary>
+    public const int DropQuietDays = 28;
+
+    /// <summary>
+    /// Check-ins per week: usual (the up-to-8 weeks before the last 2) and recent (the last 2 weeks),
+    /// as of a day. Null when there is less than 4 weeks of history before the recent window.
+    /// </summary>
+    public static (double Usual, double Recent)? AttendanceRates(IReadOnlyCollection<DateOnly> letInDays, DateOnly asOf, DateOnly enrolled)
+    {
+        var recentStart = asOf.AddDays(1 - DropRecentDays);
+        var usualEnd = recentStart.AddDays(-1);
+        var usualStart = recentStart.AddDays(-7 * DropUsualWeeks);
+        if (enrolled > usualStart) usualStart = enrolled;
+        var usualDays = usualEnd.DayNumber - usualStart.DayNumber + 1;
+        if (usualDays < 7 * DropMinUsualWeeks) return null;
+        var usual = letInDays.Count(d => d >= usualStart && d <= usualEnd) / (usualDays / 7.0);
+        var recent = letInDays.Count(d => d >= recentStart && d <= asOf) / (DropRecentDays / 7.0);
+        return (usual, recent);
+    }
+
+    /// <summary>True when a regular athlete's recent rate is below the given percent of their usual rate.</summary>
+    public static bool IsDrop((double Usual, double Recent)? rates, int percent) =>
+        rates is { } r && r.Usual >= DropMinUsualPerWeek && r.Recent < r.Usual * percent / 100.0;
 
     public static string[] Split(string? joined, char separator) =>
         string.IsNullOrEmpty(joined) ? [] : joined.Split(separator, StringSplitOptions.RemoveEmptyEntries);

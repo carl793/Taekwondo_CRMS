@@ -214,6 +214,9 @@ public sealed class EmailQueueService : ServiceBase
             case "flag" when Id(1) is { } flagId:
                 var flag = db.RetentionFlags.AsNoTracking().Where(f => f.FlagId == flagId).Select(f => f.Status).FirstOrDefault();
                 return flag is not null && !RetentionFlagStatuses.Live.Contains(flag) ? "The athlete is no longer at risk." : null;
+            case "campaign" when Id(1) is { } campaignId:
+                var campaign = db.Campaigns.AsNoTracking().Where(c => c.CampaignId == campaignId).Select(c => c.Status).FirstOrDefault();
+                return campaign is not null && campaign != CampaignStatuses.Active ? "The campaign is no longer running." : null;
             default:
                 return null;
         }

@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA_CRMS.UI;
 using NTA_CRMS.UI.Theme;
 
@@ -9,12 +9,15 @@ public partial class ChoiceReasonForm : Form
 {
     private readonly bool _reasonRequired;
 
-    private ChoiceReasonForm(string title, string prompt, string choiceLabel, IEnumerable<ListOption> options, object? selected, bool reasonRequired)
+    private ChoiceReasonForm(string title, string prompt, string choiceLabel, IEnumerable<ListOption> options, object? selected, bool reasonRequired,
+        string? reasonLabel = null, int reasonLength = 500)
     {
         _reasonRequired = reasonRequired;
         InitializeComponent();
         Skin.Attach(this);
         Text = title;
+        if (reasonLabel is not null) lblReason.Text = reasonLabel;
+        txtReason.MaxLength = reasonLength;
         lblPrompt.Text = prompt;
         lblChoice.Text = choiceLabel;
         lblError.ForeColor = UiKit.Danger;
@@ -31,16 +34,17 @@ public partial class ChoiceReasonForm : Form
 
     internal sealed record Answer(object Value, string Reason);
 
-    internal static Answer? Ask(IWin32Window owner, string title, string prompt, string choiceLabel, IEnumerable<ListOption> options, object? selected = null, bool reasonRequired = true)
+    internal static Answer? Ask(IWin32Window owner, string title, string prompt, string choiceLabel, IEnumerable<ListOption> options, object? selected = null, bool reasonRequired = true,
+        string? reasonLabel = null, int reasonLength = 500)
     {
-        using var form = new ChoiceReasonForm(title, prompt, choiceLabel, options, selected, reasonRequired);
+        using var form = new ChoiceReasonForm(title, prompt, choiceLabel, options, selected, reasonRequired, reasonLabel, reasonLength);
         return form.ShowDialog(owner) == DialogResult.OK ? new Answer(UiKit.Selected(form.cboChoice)!.Value!, form.txtReason.Text.Trim()) : null;
     }
 
     private void btnOk_Click(object? sender, EventArgs e)
     {
         if (UiKit.Selected(cboChoice)?.Value is null) { lblError.Text = "Choose one."; return; }
-        if (_reasonRequired && txtReason.Text.Trim().Length == 0) { lblError.Text = "A reason is required."; txtReason.Focus(); return; }
+        if (_reasonRequired && txtReason.Text.Trim().Length == 0) { lblError.Text = _reasonRequired && lblReason.Text != "Reason *" ? "Please fill this in." : "A reason is required."; txtReason.Focus(); return; }
         DialogResult = DialogResult.OK;
         Close();
     }

@@ -437,6 +437,84 @@ public class RetentionFlag : BranchEntity
 }
 
 /// <summary>Stock on hand is the sum of movements — never stored or edited directly.</summary>
+/// <summary>
+/// One thing staff did about an at-risk athlete (Lab 2 revision, 2026-12-03). Typed, so the club can see which
+/// responses bring athletes back. A flag can have several; the flag's ActionNotes keeps the same history as text.
+/// </summary>
+public class RetentionAction : BranchEntity
+{
+    public Guid ActionId { get; set; }
+    public Guid FlagId { get; set; }
+    public Guid AthleteId { get; set; }
+    /// <summary>RetentionActionTypes code.</summary>
+    public string ActionType { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public DateTime ActionAt { get; set; }
+    public Guid ActionBy { get; set; }            // Club user
+    /// <summary>Set when the action was part of a campaign.</summary>
+    public Guid? CampaignId { get; set; }
+
+    public RetentionFlag? Flag { get; set; }
+}
+
+/// <summary>
+/// A planned response to a group, started from evidence in the data (Lab 2 revision, 2026-12-03). Basis keeps the
+/// evidence as it was when the campaign was created, so anyone can later read why it was run. Its emails are drafts
+/// in the usual Emails queue (reviewed and sent by a person); its results are measured against the group's own
+/// earlier rate, and against a held-back comparison group when one was kept.
+/// </summary>
+public class Campaign : BranchEntity
+{
+    public Guid CampaignId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>CampaignGoals code.</summary>
+    public string Goal { get; set; } = string.Empty;
+    /// <summary>The evidence it was created from (frozen text).</summary>
+    public string Basis { get; set; } = string.Empty;
+    /// <summary>OpportunityCodes code when it came from an opportunity.</summary>
+    public string? OpportunityCode { get; set; }
+    /// <summary>EmailRecipientTypes code: athletes, or leads for a conversion campaign.</summary>
+    public string Audience { get; set; } = EmailRecipientTypes.Athlete;
+    /// <summary>An offer from the club's catalog (Main creates promos), or null.</summary>
+    public Guid? PromoId { get; set; }             // Club catalog
+    public string? Subject { get; set; }
+    public string? Body { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    /// <summary>Days after the start within which a target's response counts.</summary>
+    public int MeasureDays { get; set; } = 30;
+    /// <summary>A random fifth of the targets is held back (no email) to compare with.</summary>
+    public bool HoldOut { get; set; }
+    /// <summary>The group's own rate before the campaign (0..1), fixed when it starts.</summary>
+    public decimal? BaselineRate { get; set; }
+    public string? BaselineText { get; set; }
+    public string Status { get; set; } = CampaignStatuses.Draft;
+    public Guid CreatedBy { get; set; }            // Club user
+    public DateTime? StartedAt { get; set; }
+    public Guid? StartedBy { get; set; }           // Club user
+    public DateTime? EndedAt { get; set; }
+    public string? CancelReason { get; set; }
+
+    public ICollection<CampaignTarget> Targets { get; set; } = new List<CampaignTarget>();
+}
+
+/// <summary>One athlete or lead in a campaign, with the outcome kept when the campaign ends.</summary>
+public class CampaignTarget : BranchEntity
+{
+    public Guid TargetId { get; set; }
+    public Guid CampaignId { get; set; }
+    /// <summary>EmailRecipientTypes code; RecipientId is an AthleteId or a LeadId (not a FK).</summary>
+    public string RecipientType { get; set; } = EmailRecipientTypes.Athlete;
+    public Guid RecipientId { get; set; }
+    /// <summary>Held back for comparison: no email, no offer.</summary>
+    public bool InHoldOut { get; set; }
+    /// <summary>CampaignOutcomes code, written when the campaign ends (live results are worked out from the records).</summary>
+    public string? Outcome { get; set; }
+    public DateOnly? OutcomeOn { get; set; }
+
+    public Campaign? Campaign { get; set; }
+}
+
 public class EquipmentItem : BranchEntity
 {
     public Guid ItemId { get; set; }

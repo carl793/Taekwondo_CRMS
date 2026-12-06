@@ -494,7 +494,8 @@ public sealed class CatalogService : ServiceBase
         var rule = db.RiskRuleConfigs.FirstOrDefault(r => r.RuleId == m.Id);
         if (rule is null || !RiskRuleTypes.AtRiskSettings.Contains(rule.RuleType)) return OperationResult<string>.Fail("At-risk rule not found.");
         var (min, max) = RiskDays(rule.RuleType);
-        if (m.Number1 is not { } days || days < min || days > max) errors.Add($"Days: {min} to {max}.");
+        if (m.Number1 is not { } days || days < min || days > max)
+            errors.Add(rule.RuleType == RiskRuleTypes.AtRiskAttendanceDrop ? $"Percent: {min} to {max}." : $"Days: {min} to {max}.");
         if (errors.Count > 0) return OperationResult<string>.Fail(errors);
         var builtIn = Labels.AtRiskRule(rule.RuleType);
         var changes = new List<string>();
@@ -506,13 +507,19 @@ public sealed class CatalogService : ServiceBase
         return OperationResult<string>.Ok("");
     }
 
-    /// <summary>The days a rule may be set to.</summary>
-    public static (int Min, int Max) RiskDays(string type) => type == RiskRuleTypes.AtRiskStopAfter ? (14, 730) : (1, 180);
+    /// <summary>The values a rule may be set to (days; a percent for the attendance drop).</summary>
+    public static (int Min, int Max) RiskDays(string type) => type switch
+    {
+        RiskRuleTypes.AtRiskStopAfter => (14, 730),
+        RiskRuleTypes.AtRiskAttendanceDrop => (10, 90),
+        _ => (1, 180)
+    };
 
     /// <summary>What sets the rule off, with its value.</summary>
     private static string RiskTrigger(string type, int days) => type switch
     {
         RiskRuleTypes.AtRiskStopAfter => $"An athlete gone {days} days or more is no longer flagged",
+        RiskRuleTypes.AtRiskAttendanceDrop => $"Check-ins in the last 2 weeks fell below {days}% of the athlete's own usual weekly rate",
         RiskRuleTypes.AtRiskNoAttendance => $"No check-in for {days} day{(days == 1 ? "" : "s")} after the last one (active members)",
         RiskRuleTypes.AtRiskNotRenewed => $"{days} day{(days == 1 ? "" : "s")} after the membership expired, not renewed",
         RiskRuleTypes.AtRiskUnpaid => $"A membership or walk-in charge unpaid {days} day{(days == 1 ? "" : "s")} after its due date",
@@ -524,6 +531,7 @@ public sealed class CatalogService : ServiceBase
         RiskRuleTypes.AtRiskNoAttendance => "Clears at the next check-in",
         RiskRuleTypes.AtRiskNotRenewed => "Clears when renewed",
         RiskRuleTypes.AtRiskUnpaid => "Clears when paid",
+        RiskRuleTypes.AtRiskAttendanceDrop => "Clears when attendance is back to usual",
         RiskRuleTypes.AtRiskStopAfter => "Applies to every rule above",
         _ => ""
     };

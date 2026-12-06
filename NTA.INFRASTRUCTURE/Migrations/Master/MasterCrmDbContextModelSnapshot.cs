@@ -276,6 +276,75 @@ namespace NTA.INFRASTRUCTURE.Migrations.Master
                     b.ToTable("BranchDirectories");
                 });
 
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Master.BranchRequest", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("BranchName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContactNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("CreatedBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("RequestedByBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("RequestId");
+
+                    b.HasIndex("CompanyId", "Status");
+
+                    b.ToTable("BranchRequests", t =>
+                        {
+                            t.HasCheckConstraint("CK_BranchRequests_Declined", "[Status] <> 'Declined' OR NULLIF(LTRIM(RTRIM([DecisionNote])), '') IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_BranchRequests_Status", "[Status] IN ('Pending','Approved','Declined','Cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("NTA.DOMAIN.Entities.Master.Company", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -776,6 +845,17 @@ namespace NTA.INFRASTRUCTURE.Migrations.Master
                     b.Navigation("Company");
 
                     b.Navigation("CompanyDatabase");
+                });
+
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Master.BranchRequest", b =>
+                {
+                    b.HasOne("NTA.DOMAIN.Entities.Master.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("NTA.DOMAIN.Entities.Master.CompanyDatabase", b =>

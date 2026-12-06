@@ -1,11 +1,11 @@
-using NTA.APPLICATION.Provider;
+﻿using NTA.APPLICATION.Provider;
 using NTA.PROVIDER.Views;
 
 namespace NTA.PROVIDER;
 
 /// <summary>
-/// Provider Console shell: Library (tiers → features) and Tenants (onboarding, plans, branches,
-/// keys). Everything is saved in the local Master; "Sync Master to cloud" publishes it to the
+/// Provider Console shell: Library (tiers → features), Tenants (onboarding, plans, branches,
+/// keys) and, from Lab 3, Branch requests (clubs asking for branches). Everything is saved in the local Master; "Sync Master to cloud" publishes it to the
 /// cloud Master that NTA.API reads, and clubs pick it up at their next online sign-in.
 /// </summary>
 public partial class ProviderMainForm : Form
@@ -22,10 +22,22 @@ public partial class ProviderMainForm : Form
         var library = new LibraryService(databases, session);
         var libraryView = new LibraryView(library) { Dock = DockStyle.Fill };
         var tenantsView = new TenantsView(new TenantAdminService(databases, session), library) { Dock = DockStyle.Fill };
+        // Lab 3: clubs' branch requests, read and decided in the cloud Master.
+        var requestsView = new RequestsView(new BranchRequestService(databases, session)) { Dock = DockStyle.Fill };
         pageLibrary.Controls.Add(libraryView);
         pageTenants.Controls.Add(tenantsView);
+        pageRequests.Controls.Add(requestsView);
         libraryView.Changed += CountPending;
         tenantsView.Changed += CountPending;
+        requestsView.Changed += () =>
+        {
+            tenantsView.LoadData();   // the approval added a branch and a key
+            CountPending();
+        };
+        tabMain.SelectedIndexChanged += (_, _) =>
+        {
+            if (tabMain.SelectedTab == pageRequests) requestsView.LoadData();
+        };
 
         Shown += (_, _) =>
         {

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
 using NTA.APPLICATION.Models;
@@ -31,7 +31,8 @@ public sealed partial class ReportService : ServiceBase
         if (filter.To.DayNumber - filter.From.DayNumber > 366 * 5) return OperationResult<ReportData>.Fail("Choose a period of at most 5 years.");
         var lookups = LoadLookups();
         var today = AppClock.Today;
-        using var db = Databases.Branch();
+        var scope = ConsolidationScope(filter.Branches);
+        using var db = Databases.Branch(scope);
         var now = new Snapshot(db, lookups, filter.From, filter.To);
         var (previousFrom, previousTo) = filter.Previous;
         var before = new Snapshot(db, lookups, previousFrom, previousTo);
@@ -80,7 +81,8 @@ public sealed partial class ReportService : ServiceBase
         return OperationResult<ReportData>.Ok(new ReportData
         {
             Club = Session.CompanyName,
-            Branch = Session.BranchName,
+            Branch = scope is null ? Session.BranchName : "branches " + ScopeText(scope),
+            Scope = ScopeText(scope),
             From = filter.From,
             To = filter.To,
             Period = $"{AppClock.FormatDate(filter.From)} – {AppClock.FormatDate(filter.To)}",
@@ -116,7 +118,7 @@ public sealed partial class ReportService : ServiceBase
         if (filter.To.DayNumber - filter.From.DayNumber > 366 * 5) return OperationResult<ReportChart>.Fail("Choose a period of at most 5 years.");
         var lookups = LoadLookups();
         var today = AppClock.Today;
-        using var db = Databases.Branch();
+        using var db = Databases.Branch(ConsolidationScope(filter.Branches));
         Guid? Id() => Guid.TryParse(option, out var id) ? id : null;
         ReportChart? chart = graph switch
         {

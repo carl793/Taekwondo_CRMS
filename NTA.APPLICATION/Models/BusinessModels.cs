@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 
 namespace NTA.APPLICATION.Models;
 
@@ -369,6 +369,8 @@ public sealed class RevenueFilter
     public string? PaymentMethod { get; set; }
     public Guid? RecordedBy { get; set; }
     public string View { get; set; } = RevenueViews.ByType;
+    /// <summary>Lab 3 consolidation (Main, Premium): branches to include; null or empty = this branch only.</summary>
+    public List<Guid>? Branches { get; set; }
 }
 
 /// <summary>Totals for the filtered period plus the chosen breakdown (or transactions).</summary>

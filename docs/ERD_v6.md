@@ -1,6 +1,6 @@
 # NTA Athlete CRMS: ERD v6
 
-Generated from the code's database model by `tools/dev/erd-generator` (31 branch tables, 9 Master tables). It replaces `NTA_CRMS_ERD (6).md`. Don't edit it by hand; run the generator after a migration.
+Generated from the code's database model by `tools/dev/erd-generator` (34 branch tables, 9 Master tables). It replaces `NTA_CRMS_ERD (6).md`. Don't edit it by hand; run the generator after a migration.
 
 - **Branch design**: every branch's local database and every club's cloud database. **Master design**: the provider's local and cloud Master.
 - Not drawn, on every synced table: `CreatedAt`, `UpdatedAt`, `IsDeleted`, `SyncedAt`; and `BranchId` on every day-to-day table (stamped automatically).
@@ -416,6 +416,48 @@ erDiagram
         nvarchar_30 Outcome "optional"
         nvarchar_2000 ResolutionNotes "optional"
     }
+    RetentionAction {
+        guid ActionId PK
+        guid FlagId FK
+        guid AthleteId "plain id, checked in services"
+        nvarchar_20 ActionType
+        nvarchar_1000 Notes
+        datetime ActionAt
+        guid ActionBy "plain id, checked in services"
+        guid CampaignId "optional, plain id, checked in services"
+    }
+    Campaign {
+        guid CampaignId PK
+        nvarchar_150 Name
+        nvarchar_20 Goal
+        nvarchar_2000 Basis
+        nvarchar_30 OpportunityCode "optional"
+        nvarchar_10 Audience
+        guid PromoId "optional, plain id, checked in services"
+        nvarchar_300 Subject "optional"
+        nvarchar_4000 Body "optional"
+        date StartDate
+        date EndDate
+        int MeasureDays
+        bool HoldOut
+        decimal BaselineRate "optional"
+        nvarchar_500 BaselineText "optional"
+        nvarchar_20 Status
+        guid CreatedBy "plain id, checked in services"
+        datetime StartedAt "optional"
+        guid StartedBy "optional, plain id, checked in services"
+        datetime EndedAt "optional"
+        nvarchar_500 CancelReason "optional"
+    }
+    CampaignTarget {
+        guid TargetId PK
+        guid CampaignId FK
+        nvarchar_10 RecipientType
+        guid RecipientId "plain id, checked in services"
+        bool InHoldOut
+        nvarchar_20 Outcome "optional"
+        date OutcomeOn "optional"
+    }
     EquipmentItem {
         guid ItemId PK
         nvarchar_200 ItemName
@@ -433,6 +475,8 @@ erDiagram
         guid RecordedBy "plain id, checked in services"
     }
     Athlete ||--o{ RetentionFlag : "AthleteId"
+    RetentionFlag ||--o{ RetentionAction : "FlagId"
+    Campaign ||--o{ CampaignTarget : "CampaignId"
     EquipmentItem ||--o{ EquipmentMovement : "ItemId"
 ```
 
@@ -560,6 +604,7 @@ erDiagram
 These are enforced by the database itself:
 
 - **BranchLicense**: BranchId
+- **CampaignTarget**: CampaignId + RecipientType + RecipientId (where IsDeleted = 0)
 - **EmailLog**: TemplateType + RecipientType + RecipientId + SourceKey (where SourceKey IS NOT NULL)
 - **Lead**: ConvertedAthleteId (where ConvertedAthleteId IS NOT NULL)
 - **Payment**: ChargeId (where IsVoided = 0 AND IsDeleted = 0)

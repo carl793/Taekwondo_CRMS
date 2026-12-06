@@ -1,4 +1,4 @@
-using NTA.DOMAIN.Common;
+﻿using NTA.DOMAIN.Common;
 
 namespace NTA.APPLICATION.Common;
 
@@ -102,6 +102,13 @@ public static class Labels
         AuditActions.EmailFail => "Email failed",
         AuditActions.EmailDiscard => "Email discarded",
         AuditActions.FeedbackReview => "Feedback under review",
+        AuditActions.RuleSuggestionApplied => "Rule set from evidence",
+        AuditActions.CampaignCreate => "Campaign created",
+        AuditActions.CampaignStart => "Campaign started",
+        AuditActions.CampaignEnd => "Campaign ended",
+        AuditActions.CampaignCancel => "Campaign cancelled",
+        AuditActions.BranchRequest => "Branch requested",
+        AuditActions.BranchRequestCancel => "Branch request withdrawn",
         _ => code
     };
 
@@ -122,6 +129,7 @@ public static class Labels
         EmailTemplateTypes.PromotionTestReminder => "Promotion Test Reminder",
         EmailTemplateTypes.PromotionPassed => "Promotion Passed",
         EmailTemplateTypes.PromotionFailed => "Promotion Not Passed",
+        EmailTemplateTypes.Campaign => "Campaign",
         _ => code
     };
 
@@ -152,7 +160,49 @@ public static class Labels
         RiskRuleTypes.AtRiskNoAttendance => "No attendance",
         RiskRuleTypes.AtRiskNotRenewed => "Membership not renewed",
         RiskRuleTypes.AtRiskUnpaid => "Unpaid balance",
+        RiskRuleTypes.AtRiskAttendanceDrop => "Attendance dropping",
         RiskRuleTypes.AtRiskStopAfter => "Stop flagging after",
+        _ => code
+    };
+
+    public static string RetentionActionType(string code) => code switch
+    {
+        RetentionActionTypes.Call => "Phone call",
+        RetentionActionTypes.Message => "Text / chat message",
+        RetentionActionTypes.Email => "Email",
+        RetentionActionTypes.InPerson => "Talked in person",
+        RetentionActionTypes.PromoOffer => "Offered a promo",
+        RetentionActionTypes.ScheduleChange => "Changed class schedule",
+        _ => code
+    };
+
+    public static string CampaignGoal(string code) => code switch
+    {
+        CampaignGoals.Renewal => "Get renewals",
+        CampaignGoals.WinBack => "Win back lapsed athletes",
+        CampaignGoals.Conversion => "Convert leads",
+        CampaignGoals.AtRisk => "Keep at-risk athletes",
+        CampaignGoals.Seasonal => "Lift a slow month",
+        _ => code
+    };
+
+    public static string CampaignOutcome(string? code) => code switch
+    {
+        null => "Waiting",
+        CampaignOutcomes.Returned => "Came back to class",
+        CampaignOutcomes.UsedPromo => "Used the offer",
+        CampaignOutcomes.NoResponse => "No response",
+        _ => code
+    };
+
+    public static string Opportunity(string code) => code switch
+    {
+        OpportunityCodes.RenewalRisk => "Renewals due soon",
+        OpportunityCodes.PlanSlipping => "A plan is renewing less",
+        OpportunityCodes.WeakLeadSource => "A lead source converts poorly",
+        OpportunityCodes.WinBack => "Recently lapsed athletes",
+        OpportunityCodes.SeasonalDip => "A slow month is coming",
+        OpportunityCodes.AtRiskCluster => "Several flags for the same reason",
         _ => code
     };
 

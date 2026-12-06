@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Lookups;
 using NTA.APPLICATION.Models;
@@ -48,7 +48,7 @@ public sealed class RevenueService : ServiceBase
         if (!CanView) return new RevenueReport();
         var lookups = LoadLookups();
         var today = AppClock.Today;
-        using var db = Databases.Branch();
+        using var db = Databases.Branch(ConsolidationScope(filter.Branches));
 
         var query = db.Payments.AsNoTracking()
             .Include(p => p.Charge).ThenInclude(c => c!.Athlete)

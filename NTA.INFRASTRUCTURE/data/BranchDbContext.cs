@@ -31,6 +31,13 @@ public class BranchDbContext : DbContext
     /// </summary>
     public BranchIdentity? Identity { get; init; }
 
+    /// <summary>
+    /// Lab 3 (decision D9): the branches whose day-to-day rows this context can see. A normal context sees only
+    /// its own branch, so Main's screens never show the other branches' read-only copies; consolidated reports
+    /// widen it explicitly. Null (sync contexts, the cloud, before activation) = no branch limit.
+    /// </summary>
+    public Guid[]? BranchScope { get; set; }
+
     // Club-wide (Main writes, other branches read)
     public DbSet<User> Users => Set<User>();
     public DbSet<Branch> Branches => Set<Branch>();
@@ -47,6 +54,8 @@ public class BranchDbContext : DbContext
 
     // This branch's identity and licence (local only)
     public DbSet<BranchLicense> BranchLicenses => Set<BranchLicense>();
+    /// <summary>Lab 3, local-only: how far each table has been downloaded.</summary>
+    public DbSet<SyncCursor> SyncCursors => Set<SyncCursor>();
 
     // Day-to-day (each branch writes its own)
     public DbSet<Athlete> Athletes => Set<Athlete>();
@@ -64,6 +73,9 @@ public class BranchDbContext : DbContext
     public DbSet<TournamentEvent> TournamentEvents => Set<TournamentEvent>();
     public DbSet<TournamentRoster> TournamentRosters => Set<TournamentRoster>();
     public DbSet<RetentionFlag> RetentionFlags => Set<RetentionFlag>();
+    public DbSet<RetentionAction> RetentionActions => Set<RetentionAction>();
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<CampaignTarget> CampaignTargets => Set<CampaignTarget>();
     public DbSet<EquipmentItem> EquipmentItems => Set<EquipmentItem>();
     public DbSet<EquipmentMovement> EquipmentMovements => Set<EquipmentMovement>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -658,6 +670,71 @@ public class BranchDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        // ---- Lab 2 revision (2026-12-03): retention based on evidence
+        builder.Entity<RetentionAction>(e =>
+        {
+            e.HasKey(x => x.ActionId);
+            e.Property(x => x.ActionType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => new { x.FlagId, x.ActionAt });
+            e.HasIndex(x => x.AthleteId);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_RetentionActions_Type", "[ActionType] IN ('Call','Message','Email','InPerson','PromoOffer','ScheduleChange','Other')");
+                t.HasCheckConstraint("CK_RetentionActions_Notes", "NULLIF(LTRIM(RTRIM([Notes])), '') IS NOT NULL");
+            });
+            e.HasOne(x => x.Flag)
+                .WithMany()
+                .HasForeignKey(x => x.FlagId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Campaign>(e =>
+        {
+            e.HasKey(x => x.CampaignId);
+            e.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Goal).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Basis).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.OpportunityCode).HasMaxLength(30);
+            e.Property(x => x.Audience).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(300);
+            e.Property(x => x.Body).HasMaxLength(4000);
+            e.Property(x => x.MeasureDays).HasDefaultValue(30);
+            e.Property(x => x.BaselineRate).HasPrecision(5, 4);
+            e.Property(x => x.BaselineText).HasMaxLength(500);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.StartDate });
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Campaigns_Goal", "[Goal] IN ('Renewal','WinBack','Conversion','AtRisk','Seasonal')");
+                t.HasCheckConstraint("CK_Campaigns_Status", "[Status] IN ('Draft','Active','Ended','Cancelled')");
+                t.HasCheckConstraint("CK_Campaigns_Audience", "[Audience] IN ('Lead','Athlete')");
+                t.HasCheckConstraint("CK_Campaigns_Dates", "[EndDate] >= [StartDate]");
+                t.HasCheckConstraint("CK_Campaigns_MeasureDays", "[MeasureDays] BETWEEN 7 AND 120");
+                t.HasCheckConstraint("CK_Campaigns_CancelReason",
+                    "[Status] <> 'Cancelled' OR NULLIF(LTRIM(RTRIM([CancelReason])), '') IS NOT NULL");
+            });
+        });
+
+        builder.Entity<CampaignTarget>(e =>
+        {
+            e.HasKey(x => x.TargetId);
+            e.Property(x => x.RecipientType).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Outcome).HasMaxLength(20);
+            // Each athlete or lead at most once per campaign (re-adding after removal reuses nothing: removal is a soft delete).
+            e.HasIndex(x => new { x.CampaignId, x.RecipientType, x.RecipientId }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_CampaignTargets_RecipientType", "[RecipientType] IN ('Lead','Athlete')");
+                t.HasCheckConstraint("CK_CampaignTargets_Outcome", "[Outcome] IS NULL OR [Outcome] IN ('Renewed','Returned','Converted','UsedPromo','NoResponse')");
+            });
+            e.HasOne(x => x.Campaign)
+                .WithMany(x => x.Targets)
+                .HasForeignKey(x => x.CampaignId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         builder.Entity<EquipmentItem>(e =>
         {
             e.HasKey(x => x.ItemId);
@@ -695,6 +772,32 @@ public class BranchDbContext : DbContext
             e.HasIndex(x => x.Timestamp);
         });
 
+        builder.Entity<SyncCursor>(e =>
+        {
+            e.HasKey(x => x.Entity);
+            e.Property(x => x.Entity).HasMaxLength(100);
+        });
+
         builder.ApplyGlobalConventions();
+        ApplyBranchScope(builder);
+    }
+
+    /// <summary>
+    /// D9: every branch-owned table gets "not deleted AND (no scope OR BranchId in scope)" as its query filter
+    /// (it replaces the soft-delete-only filter). EF reads BranchScope from the context running the query.
+    /// </summary>
+    private void ApplyBranchScope(ModelBuilder builder)
+    {
+        foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(NTA.DOMAIN.Common.IBranchOwned).IsAssignableFrom(t.ClrType)).ToList())
+        {
+            var e = System.Linq.Expressions.Expression.Parameter(type.ClrType, "e");
+            var scope = System.Linq.Expressions.Expression.Property(System.Linq.Expressions.Expression.Constant(this), nameof(BranchScope));
+            var notDeleted = System.Linq.Expressions.Expression.Not(System.Linq.Expressions.Expression.Property(e, nameof(NTA.DOMAIN.Common.ISyncable.IsDeleted)));
+            var noScope = System.Linq.Expressions.Expression.Equal(scope, System.Linq.Expressions.Expression.Constant(null, typeof(Guid[])));
+            var inScope = System.Linq.Expressions.Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(Guid)],
+                scope, System.Linq.Expressions.Expression.Property(e, nameof(NTA.DOMAIN.Common.IBranchOwned.BranchId)));
+            var body = System.Linq.Expressions.Expression.AndAlso(notDeleted, System.Linq.Expressions.Expression.OrElse(noScope, inScope));
+            builder.Entity(type.ClrType).HasQueryFilter(System.Linq.Expressions.Expression.Lambda(body, e));
+        }
     }
 }

@@ -440,6 +440,193 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         });
                 });
 
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.Campaign", b =>
+                {
+                    b.Property<Guid>("CampaignId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<decimal?>("BaselineRate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<string>("BaselineText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Goal")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("HoldOut")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("MeasureDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("OpportunityCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid?>("PromoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("StartedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("SyncedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("CampaignId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("Status", "StartDate");
+
+                    b.HasIndex("SyncedAt", "UpdatedAt");
+
+                    b.ToTable("Campaigns", t =>
+                        {
+                            t.HasCheckConstraint("CK_Campaigns_Audience", "[Audience] IN ('Lead','Athlete')");
+
+                            t.HasCheckConstraint("CK_Campaigns_CancelReason", "[Status] <> 'Cancelled' OR NULLIF(LTRIM(RTRIM([CancelReason])), '') IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Campaigns_Dates", "[EndDate] >= [StartDate]");
+
+                            t.HasCheckConstraint("CK_Campaigns_Goal", "[Goal] IN ('Renewal','WinBack','Conversion','AtRisk','Seasonal')");
+
+                            t.HasCheckConstraint("CK_Campaigns_MeasureDays", "[MeasureDays] BETWEEN 7 AND 120");
+
+                            t.HasCheckConstraint("CK_Campaigns_Status", "[Status] IN ('Draft','Active','Ended','Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.CampaignTarget", b =>
+                {
+                    b.Property<Guid>("TargetId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("InHoldOut")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateOnly?>("OutcomeOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecipientType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime?>("SyncedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("TargetId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("SyncedAt", "UpdatedAt");
+
+                    b.HasIndex("CampaignId", "RecipientType", "RecipientId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("CampaignTargets", t =>
+                        {
+                            t.HasCheckConstraint("CK_CampaignTargets_Outcome", "[Outcome] IS NULL OR [Outcome] IN ('Renewed','Returned','Converted','UsedPromo','NoResponse')");
+
+                            t.HasCheckConstraint("CK_CampaignTargets_RecipientType", "[RecipientType] IN ('Lead','Athlete')");
+                        });
+                });
+
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.Charge", b =>
                 {
                     b.Property<Guid>("ChargeId")
@@ -1300,6 +1487,72 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         });
                 });
 
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.RetentionAction", b =>
+                {
+                    b.Property<Guid>("ActionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ActionAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ActionBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("AthleteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("FlagId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("SyncedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ActionId");
+
+                    b.HasIndex("AthleteId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("FlagId", "ActionAt");
+
+                    b.HasIndex("SyncedAt", "UpdatedAt");
+
+                    b.ToTable("RetentionActions", t =>
+                        {
+                            t.HasCheckConstraint("CK_RetentionActions_Notes", "NULLIF(LTRIM(RTRIM([Notes])), '') IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_RetentionActions_Type", "[ActionType] IN ('Call','Message','Email','InPerson','PromoOffer','ScheduleChange','Other')");
+                        });
+                });
+
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.RetentionFlag", b =>
                 {
                     b.Property<Guid>("FlagId")
@@ -1399,6 +1652,23 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
 
                             t.HasCheckConstraint("CK_RetentionFlags_Status", "[Status] IN ('Open','ActionTaken','Resolved','Dismissed')");
                         });
+                });
+
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.SyncCursor", b =>
+                {
+                    b.Property<string>("Entity")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("SinceUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Entity");
+
+                    b.ToTable("SyncCursors");
                 });
 
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.TournamentEvent", b =>
@@ -2319,6 +2589,17 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                     b.Navigation("PromotionTest");
                 });
 
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.CampaignTarget", b =>
+                {
+                    b.HasOne("NTA.DOMAIN.Entities.Branch.Campaign", "Campaign")
+                        .WithMany("Targets")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campaign");
+                });
+
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.Charge", b =>
                 {
                     b.HasOne("NTA.DOMAIN.Entities.Branch.Athlete", "Athlete")
@@ -2430,6 +2711,17 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                     b.Navigation("Payment");
                 });
 
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.RetentionAction", b =>
+                {
+                    b.HasOne("NTA.DOMAIN.Entities.Branch.RetentionFlag", "Flag")
+                        .WithMany()
+                        .HasForeignKey("FlagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Flag");
+                });
+
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.RetentionFlag", b =>
                 {
                     b.HasOne("NTA.DOMAIN.Entities.Branch.Athlete", "Athlete")
@@ -2529,6 +2821,11 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                     b.Navigation("RetentionFlags");
 
                     b.Navigation("TournamentEntries");
+                });
+
+            modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.Campaign", b =>
+                {
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("NTA.DOMAIN.Entities.Branch.Charge", b =>

@@ -1,4 +1,4 @@
-// End-to-end check of architecture v2 on THROWAWAY databases (NTA_T_*) on .\NTA_MASTER, or on the
+﻿// End-to-end check of architecture v2 on THROWAWAY databases (NTA_T_*) on .\NTA_MASTER, or on the
 // server named in NTA_TEST_SERVER, e.g. (localdb)\MSSQLLocalDB, which needs no admin rights.
 // Starts the real NTA.API (built DLL) on port 5099 pointed at the throwaway cloud databases.
 using System.Diagnostics;
@@ -142,7 +142,7 @@ try
     Check(mainDb.Identity is { IsMainBranch: true } && licence.BranchId == mainId, "identity = Master's Main BranchId");
     using (var db = mainDb.Branch())
     {
-        Check(db.Branches.Single().BranchId == mainId, "club Branch row uses Master's id");
+        Check(db.Branches.Single(b => b.IsMainBranch).BranchId == mainId && db.Branches.Count() == 2, "club Branch rows use Master's ids (Main + Branch 2, from the licence's branch list)");
         Check(db.MembershipPlans.Count() == 4 && db.Users.Count() == 4, "catalogs + 4 dev users seeded at Main");
         Check(db.BranchLicenses.Single().ProtectedSyncKey.StartsWith("P:"), "sync key stored protected");
     }
@@ -210,8 +210,9 @@ try
     b2Db.Migrate();
     var b2Lic = new LicenceService(b2Db, cloud, protector);
     var b2Act = await b2Lic.ActivateAsync(b2Key, Pw);
-    Check(!b2Act.Succeeded && b2Act.ErrorText.Contains("additional branch"), "non-main activation explains Branch Management step");
-    b2Db.UseIdentity(new BranchIdentity(b2.Value, IsMainBranch: false));   // simulate an activated Branch 2 PC
+    // Lab 3: an additional branch activates by first downloading the club's staff and catalogs Main backed up.
+    Check(b2Act.Succeeded && b2Db.Identity is { IsMainBranch: false }, "non-main activation downloads the club's data " + b2Act.ErrorText);
+    using (var db = b2Db.Branch()) Check(db.Users.Count() == 4 && db.MembershipPlans.Count() == 4, "Branch 2 received Main's staff and plans");
     using (var db = b2Db.Branch())
     {
         db.MembershipPlans.Add(new MembershipPlan { Name = "Rogue", Price = 1, DurationMonths = 1 });
@@ -314,11 +315,17 @@ try
         Check(db.Refunds.Count() >= 2 && db.RetentionFlags.Any(f => f.Status == "Open") && db.RetentionFlags.Any(f => f.Status == "Resolved") && db.EquipmentItems.Count() == 9, $"{db.Refunds.Count()} refunds, {db.RetentionFlags.Count()} flags ({db.RetentionFlags.Count(f => f.Status == "Resolved")} resolved), 9 stock items");
         Check(db.EmailLogs.Any(e => e.Status == "Sent") && db.EmailLogs.Any(e => e.Status == "Draft-PendingReview"), $"emails: {db.EmailLogs.Count(e => e.Status == "Sent")} handled, {db.EmailLogs.Count(e => e.Status == "Draft-PendingReview")} waiting");
         Check(db.Charges.All(c => (c.ChargeType != "PromotionTest" && c.ChargeType != "Tournament") || db.PromotionTestParticipants.Any(p => p.FeeChargeId == c.ChargeId) || db.TournamentRosters.Any(r => r.FeeChargeId == c.ChargeId) || c.Status == "Void"), "every event fee belongs to an entry");
-        var oldest = Clock.UtcNow.AddDays(-91);
-        Check(db.Leads.All(l => l.CreatedAt > oldest && l.CreatedAt <= Clock.UtcNow) && db.AttendanceRecords.All(a => a.CheckInDateTime <= Clock.UtcNow),
-            "all demo records dated within the last 90 days, none in the future");
+        // Standard and up: about a year of club life (Lab 2 revision, 2026-12-03), so Retention Insights has evidence.
+        var oldest = Clock.UtcNow.AddDays(-381);
+        Check(db.Leads.All(l => l.CreatedAt > oldest && l.CreatedAt <= Clock.UtcNow) && db.AttendanceRecords.All(a => a.CheckInDateTime <= Clock.UtcNow)
+              && db.Leads.Any(l => l.CreatedAt < Clock.UtcNow.AddDays(-300)),
+            "Standard demo: records over about a year, none in the future");
+        var ended = db.RetentionActions.Select(a => a.ActionType).Distinct().Count();
+        Check(ended >= 4, $"Standard demo: typed retention actions ({ended} kinds)");
+        Check(db.Campaigns.Count(c => c.Status == "Ended") >= 1 && db.Campaigns.Any(c => c.Status == "Active"),
+            $"Standard demo: one ended and one running campaign ({string.Join(", ", db.Campaigns.Select(c => c.Name + " " + c.Status))})");
         Check(db.Leads.Count(l => l.Status == "Converted") > 0 && db.Athletes.Count() == db.Payments.Count(p => p.Charge!.ChargeType == "Membership" && p.Charge.DueDate == p.Charge.Athlete!.EnrollmentDate) , "conversions present; every athlete has a first membership payment");
-        Check(athletesN <= 36, $"a realistic club size ({athletesN} athletes)");
+        Check(athletesN <= 80, $"a realistic club size for a year ({athletesN} athletes)");
         string[] femaleNames = ["Maria", "Angela", "Sofia", "Isabel", "Camille", "Beatriz", "Kristine", "Andrea", "Patricia", "Nicole", "Trisha", "Samantha", "Bianca", "Leah", "Mikaela", "Carmela", "Rosario", "Katrina", "Danica", "Hannah", "Julia", "Gabriela", "Angelica", "Theresa", "Monica"];
         var demoAthletes = db.Athletes.ToList();
         Check(demoAthletes.All(a => (a.Gender == Genders.Female) == femaleNames.Contains(a.FirstName)), "demo genders match first names");
@@ -349,6 +356,9 @@ try
             "Basic demo: only membership + walk-in charges (" + string.Join(", ", basicTypes.Select(t => $"{t.Key} {t.N}")) + ")");
         Check(db.Athletes.ToList().Where(a => !string.IsNullOrWhiteSpace(a.Email)).All(a => a.EmailOptIn), "Basic demo: athletes with an email have email updates on");
         Check(!db.PromotionTestEvents.Any() && !db.TournamentEvents.Any() && !db.RetentionFlags.Any() && !db.EquipmentItems.Any() && !db.EmailLogs.Any(e => e.TemplateType == EmailTemplateTypes.Welcome), "Basic demo: no Standard records at all");
+        var basicOldest = Clock.UtcNow.AddDays(-91);
+        Check(db.Leads.All(l => l.CreatedAt > basicOldest && l.CreatedAt <= Clock.UtcNow) && db.AttendanceRecords.All(a => a.CheckInDateTime <= Clock.UtcNow) && db.Athletes.Count() <= 36,
+            $"Basic demo: the last 90 days of a small club, unchanged ({db.Athletes.Count()} athletes)");
     }
     Check(NoDoubleLetIns(basicDemo), "Basic demo: no athlete let in twice on the same day");
 
@@ -669,16 +679,19 @@ try
         db.SaveChanges();
     }
     var auto = new EmailAutomationService(demoDb, bAdmin);
+    // The Standard demo covers a year, so these athletes may have older reminders: only this run's drafts count.
+    var runStart = Clock.UtcNow.AddSeconds(-1);
+    var expiringKey = $"expiring:{Clock.Today.AddDays(2):yyyyMMdd}";
     var firstRun = auto.GenerateDue();
     using (var db = demoDb.Branch())
     {
-        Check(db.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.MembershipRenewal && e.RecipientId == reachable) == 1, $"expiry reminder drafted 2 days before expiry (3-day trigger); this run drafted {firstRun}");
+        Check(db.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.MembershipRenewal && e.RecipientId == reachable && e.SourceKey == expiringKey) == 1, $"expiry reminder drafted 2 days before expiry (3-day trigger); this run drafted {firstRun}");
         Check(!db.EmailLogs.Any(e => e.RecipientId == optedOut && e.RecipientType == EmailRecipientTypes.Athlete && e.TemplateType == EmailTemplateTypes.MembershipRenewal && e.CreatedAt >= optOutAt), "nothing drafted for an athlete without email consent");
         Check(!db.EmailLogs.Any(e => e.TemplateType == customSaved.Value && e.RecipientId == reachable), "the club's 1-day reminder waits (2 days left)");
-        var draft = db.EmailLogs.First(e => e.TemplateType == EmailTemplateTypes.MembershipRenewal && e.RecipientId == reachable);
+        var draft = db.EmailLogs.First(e => e.TemplateType == EmailTemplateTypes.MembershipRenewal && e.RecipientId == reachable && e.SourceKey == expiringKey);
         Check(draft.Subject!.Contains(NTA.APPLICATION.Common.AppClock.FormatDate(Clock.Today.AddDays(2))) && draft.Status == EmailStatuses.DraftPendingReview, "draft filled in, waiting for review: " + draft.Subject);
         Check(db.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.AbsenceFollowUp && e.RecipientId == absentee) == 1, "absence email drafted after 7+ days without a check-in");
-        Check(!db.EmailLogs.Any(e => e.TemplateType == EmailTemplateTypes.AbsenceFollowUp && e.RecipientId == reachable), "no absence email for someone who checked in today");
+        Check(!db.EmailLogs.Any(e => e.TemplateType == EmailTemplateTypes.AbsenceFollowUp && e.RecipientId == reachable && e.CreatedAt >= runStart), "no absence email for someone who checked in today");
     }
     Check(auto.GenerateDue() == 0, "running again drafts nothing twice");
     using (var db = demoDb.Branch()) { db.Athletes.Single(a => a.AthleteId == reachable).MembershipExpiryDate = Clock.Today.AddDays(1); db.SaveChanges(); }
@@ -972,13 +985,15 @@ try
     Check(pendingIn.Succeeded && new AttendanceService(demoDb, bDesk).RequestOverride(pendingIn.Value!.AttendanceId, "will pay").Succeeded, "a new request is waiting");
     Check(attB.List(new AttendanceFilter()).Single(r => r.AttendanceId == pendingIn.Value!.AttendanceId).Status == AttendanceDisplayStatuses.OverridePending, "waiting request listed as 'Override pending'");
     Check(new OperationsService(demoDb, bAdmin).Queue().DeniedCheckIns.Any(r => r.AttendanceId == pendingIn.Value!.AttendanceId), "Operations still lists the waiting request");
-    var deniedFilter = attB.List(new AttendanceFilter { Status = AttendanceDisplayStatuses.Denied });
-    var overrideFilter = attB.List(new AttendanceFilter { Status = AttendanceDisplayStatuses.AllowedByOverride });
-    var pendingFilter = attB.List(new AttendanceFilter { Status = AttendanceDisplayStatuses.OverridePending });
-    var allowedFilter = attB.List(new AttendanceFilter { Status = AttendanceDisplayStatuses.Allowed });
+    // Within the last 60 days: the list shows at most the newest 1,000 check-ins, and the Standard demo has a year of them.
+    var since = Clock.Today.AddDays(-60);
+    var deniedFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.Denied });
+    var overrideFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.AllowedByOverride });
+    var pendingFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.OverridePending });
+    var allowedFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.Allowed });
     Check(deniedFilter.All(r => r.Status == AttendanceDisplayStatuses.Denied) && overrideFilter.All(r => r.Status == AttendanceDisplayStatuses.AllowedByOverride)
           && pendingFilter.All(r => r.Status == AttendanceDisplayStatuses.OverridePending) && allowedFilter.All(r => r.Status == AttendanceDisplayStatuses.Allowed)
-          && deniedFilter.Count + overrideFilter.Count + pendingFilter.Count + allowedFilter.Count == attB.List(new AttendanceFilter()).Count,
+          && deniedFilter.Count + overrideFilter.Count + pendingFilter.Count + allowedFilter.Count == attB.List(new AttendanceFilter { From = since }).Count && allowedFilter.Count < 1000,
         $"status filter matches what is shown: {allowedFilter.Count} allowed, {overrideFilter.Count} by override, {pendingFilter.Count} pending, {deniedFilter.Count} denied");
     var overrideProfile = new AthleteRecordService(demoDb, bAdmin).Profile(expiredAthlete).Value!;
     Check(overrideProfile.RecentCheckIns.Count > 0 && overrideProfile.RecentCheckIns[0].Status == AttendanceDisplayStatuses.AllowedByOverride && overrideProfile.SessionsAttended > 0,

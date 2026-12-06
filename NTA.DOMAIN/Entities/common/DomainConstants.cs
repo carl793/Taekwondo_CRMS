@@ -1,4 +1,4 @@
-namespace NTA.DOMAIN.Common;
+﻿namespace NTA.DOMAIN.Common;
 
 // String constants (stored as nvarchar) for the status / type columns.
 // Values follow NTA_CRMS_DataCollectionModules_Detailed.md, which supersedes the
@@ -110,6 +110,8 @@ public static class EmailTemplateTypes
     public static readonly string[] All =
         [LeadFollowUp, MembershipRenewal, AtRiskCheckIn, PromotionEligibility, TournamentReminder, TrialReminder, TrialNoShowFollowUp, AbsenceFollowUp,
          Welcome, MembershipExpired, PaymentDue, PaymentOverdue, PromotionTestReminder, PromotionPassed, PromotionFailed];
+    /// <summary>A campaign's own email (its wording is stored on the campaign, not in Configuration).</summary>
+    public const string Campaign = "Campaign";
 }
 
 public static class EmailStatuses
@@ -365,7 +367,12 @@ public static class RiskRuleTypes
     public const string AtRiskNotRenewed = "AtRiskNotRenewed";
     /// <summary>A membership or walk-in charge unpaid for N days after its due date.</summary>
     public const string AtRiskUnpaid = "AtRiskUnpaid";
-    public static readonly string[] AtRisk = [AtRiskNoAttendance, AtRiskNotRenewed, AtRiskUnpaid];
+    /// <summary>
+    /// Lab 2 revision: an active member whose last 14 days fall below N% of their own usual weekly attendance
+    /// (the 8 weeks before). A personal baseline: fair to the five-times-a-week teen and the once-a-week adult alike.
+    /// </summary>
+    public const string AtRiskAttendanceDrop = "AtRiskAttendanceDrop";
+    public static readonly string[] AtRisk = [AtRiskNoAttendance, AtRiskNotRenewed, AtRiskUnpaid, AtRiskAttendanceDrop];
     /// <summary>Not a reason: an athlete gone longer than this many days is no longer flagged.</summary>
     public const string AtRiskStopAfter = "AtRiskStopAfter";
     /// <summary>Everything in Catalog → At-risk rules: the reasons, then the stop limit.</summary>
@@ -418,4 +425,75 @@ public static class AuditActions
     public const string EmailFail = "EmailFail";
     public const string EmailDiscard = "EmailDiscard";
     public const string FeedbackReview = "FeedbackReview";
+
+    // ---- Lab 2 revision: retention based on evidence (2026-12-03)
+    /// <summary>An Admin applied the suggested threshold of a rule or automatic email, with the evidence it rested on.</summary>
+    public const string RuleSuggestionApplied = "RuleSuggestionApplied";
+    public const string CampaignCreate = "CampaignCreate";
+    public const string CampaignStart = "CampaignStart";
+    public const string CampaignEnd = "CampaignEnd";
+    public const string CampaignCancel = "CampaignCancel";
+    // Lab 3: branch expansion (requests go to the provider; only the Provider Console creates branches)
+    public const string BranchRequest = "BranchRequest";
+    public const string BranchRequestCancel = "BranchRequestCancel";
+}
+
+/// <summary>What staff did about an at-risk athlete (Lab 2 revision: actions are typed so their results can be compared).</summary>
+public static class RetentionActionTypes
+{
+    public const string Call = "Call";
+    public const string Message = "Message";
+    public const string Email = "Email";
+    public const string InPerson = "InPerson";
+    public const string PromoOffer = "PromoOffer";
+    public const string ScheduleChange = "ScheduleChange";
+    public const string Other = "Other";
+    public static readonly string[] All = [Call, Message, Email, InPerson, PromoOffer, ScheduleChange, Other];
+}
+
+/// <summary>What a campaign is for; it decides which outcome counts as its success.</summary>
+public static class CampaignGoals
+{
+    /// <summary>Members whose period ends soon: success = renewed.</summary>
+    public const string Renewal = "Renewal";
+    /// <summary>Members who lapsed: success = renewed or came back.</summary>
+    public const string WinBack = "WinBack";
+    /// <summary>Open leads: success = became an athlete.</summary>
+    public const string Conversion = "Conversion";
+    /// <summary>Members at risk now: success = came back or renewed.</summary>
+    public const string AtRisk = "AtRisk";
+    /// <summary>Everyone, ahead of a slow month: success = came back, renewed or used the promo.</summary>
+    public const string Seasonal = "Seasonal";
+    public static readonly string[] All = [Renewal, WinBack, Conversion, AtRisk, Seasonal];
+}
+
+public static class CampaignStatuses
+{
+    public const string Draft = "Draft";
+    public const string Active = "Active";
+    /// <summary>Its measurement window is over; each target's outcome is kept as it was then.</summary>
+    public const string Ended = "Ended";
+    public const string Cancelled = "Cancelled";
+    public static readonly string[] All = [Draft, Active, Ended, Cancelled];
+}
+
+public static class CampaignOutcomes
+{
+    public const string Renewed = "Renewed";
+    public const string Returned = "Returned";
+    public const string Converted = "Converted";
+    public const string UsedPromo = "UsedPromo";
+    public const string NoResponse = "NoResponse";
+    public static readonly string[] All = [Renewed, Returned, Converted, UsedPromo, NoResponse];
+}
+
+/// <summary>Situations in the data that suggest a campaign (worked out live, never stored).</summary>
+public static class OpportunityCodes
+{
+    public const string RenewalRisk = "RenewalRisk";
+    public const string PlanSlipping = "PlanSlipping";
+    public const string WeakLeadSource = "WeakLeadSource";
+    public const string WinBack = "WinBack";
+    public const string SeasonalDip = "SeasonalDip";
+    public const string AtRiskCluster = "AtRiskCluster";
 }

@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
@@ -55,7 +55,7 @@ public partial class RetentionTab : DataTabBase
     public override string HelpText =>
         "Opening this page checks the club's at-risk rules: an athlete who stays away, or whose membership lapses, is flagged. A flag " +
         "closes by itself when the athlete checks in, renews or pays; everything else is a person's decision.\r\n" +
-        "Log action records what was done (a call, a message, a visit); the flag stays watched until the athlete is back. Dismiss closes " +
+        "Log action records what kind of action was taken (a call, a message, a visit, an offer) and notes; the flag stays watched until the athlete is back. Dismiss closes " +
         "a flag with a reason (e.g. moved away), and it is not raised again for the same absence or lapse. Review email opens the reminder " +
         "drafted for the athlete.";
 
@@ -116,8 +116,11 @@ public partial class RetentionTab : DataTabBase
     private void btnAction_Click(object? sender, EventArgs e)
     {
         if (Row is not { } row) return;
-        var notes = ReasonPromptForm.Ask(FindForm()!, "Log action", $"What did you do about {row.Athlete}? * (e.g. called the parent, agreed on a new schedule)", "Log action");
-        if (notes is not null && UiKit.Check(FindForm(), _services.Retention.LogAction(row.FlagId, notes), "Log action")) RefreshData();
+        // Typed (Lab 2 revision): the club can later see which kind of action brings athletes back (Retention Insights).
+        var answer = ChoiceReasonForm.Ask(FindForm()!, "Log action", $"What did you do about {row.Athlete}?", "Action *",
+            NTA.APPLICATION.Services.RetentionService.ActionTypes(), RetentionActionTypes.Call,
+            reasonLabel: "Notes * (e.g. called the parent, agreed on a new schedule)", reasonLength: 1000);
+        if (answer is not null && UiKit.Check(FindForm(), _services.Retention.LogAction(row.FlagId, (string)answer.Value, answer.Reason), "Log action")) RefreshData();
     }
 
     private void btnDismiss_Click(object? sender, EventArgs e)

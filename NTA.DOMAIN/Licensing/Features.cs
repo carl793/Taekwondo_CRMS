@@ -54,6 +54,8 @@ public static class Features
     public const string TournamentRosters = "DEV.Tournaments";
     public const string RetentionActions = "DEV.Retention";
     public const string Inventory = "DEV.Inventory";
+    /// <summary>Lab 2 revision (2026-12-03): the evidence behind the retention rules, opportunities and campaigns.</summary>
+    public const string RetentionInsights = "DEV.RetentionInsights";
 
     public const string Operations = "BIZ.Operations";
     public const string Revenue = "BIZ.Revenue";
@@ -87,6 +89,7 @@ public static class Features
         new(TournamentRosters, FeatureModules.DevelopmentRetention, "Tournament Rosters", "Tournament events, rosters and history.", S, false, 52),
         new(RetentionActions, FeatureModules.DevelopmentRetention, "At-Risk & Retention", "At-risk flags and retention actions.", S, false, 53),
         new(Inventory, FeatureModules.DevelopmentRetention, "Inventory", "Equipment stock monitoring.", S, false, 54),
+        new(RetentionInsights, FeatureModules.DevelopmentRetention, "Retention Insights", "The evidence behind the retention rules, opportunities found in the data, and campaigns with measured results.", S, false, 55),
 
         new(Operations, FeatureModules.BusinessManagement, "Operations", "Admin queues: denied check-ins to override, complaints to resolve.", B, false, 60),
         new(Revenue, FeatureModules.BusinessManagement, "Revenue", "Money collected, discounts, voids, price changes and unpaid balances, with filters.", B, false, 61),

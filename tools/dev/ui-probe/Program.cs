@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Microsoft.Data.SqlClient;
 
 // Off-screen UI probe: constructs every new form/view against THROWAWAY databases (NTA_T_Ui*),
@@ -211,7 +211,8 @@ static class Probe
             var ws2 = New(desk, "NTA_CRMS.Infrastructure.Workstation", lab2Profile, cloud, protector);
             ((Task)ws2.GetType().GetProperty("Startup")!.GetValue(ws2)!).Wait();
             var dbs2 = ws2.GetType().GetProperty("Databases")!.GetValue(ws2)!;
-            ActivateByHand(appl, infra, domain, dbs2, protector, "Standard", "NTA_T_UiLab2");
+            // NTA_UI_LAB2_TIER=Premium: the same pass with Premium, for pictures of the Lab 3 tabs (Branch Management, Consolidation).
+            ActivateByHand(appl, infra, domain, dbs2, protector, Environment.GetEnvironmentVariable("NTA_UI_LAB2_TIER") is { Length: > 0 } t2 ? t2 : "Standard", "NTA_T_UiLab2");
             var licences2 = ws2.GetType().GetProperty("Licences")!.GetValue(ws2)!;
             var licence2 = licences2.GetType().GetMethod("LoadLocal")!.Invoke(licences2, null)!;
             Check("demo data seeded (Standard)", () =>

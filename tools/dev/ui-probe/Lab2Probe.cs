@@ -440,6 +440,21 @@ static class Lab2Probe
         });
         WaitLoaded(retention);
         done.Add("log action saved: " + ((Label)Field(retention, "lblCount")).Text);
+        // Lab 2 revision (2026-12-03): Retention Insights, each step of the loop, and a campaign from an opportunity.
+        Show(form, "Retention Insights");
+        var insights = Tab(form, "Retention Insights");
+        WaitLoaded(insights);
+        var pillSelect = desk.GetType("NTA_CRMS.UI.Pills")!.GetMethod("Select", Any)!;
+        var views = (FlowLayoutPanel)Field(insights, "flpView");
+        foreach (var view in new[] { "opportunities", "campaigns", "works" })
+        {
+            pillSelect.Invoke(null, [views, view, true]);
+            WaitLoaded(insights);
+            var rows = ((DataGridView)Field(insights, "grid")).Rows.Count;
+            Shoot(form, "insights-" + view);
+            done.Add($"insights {view}: {rows} rows");
+            if (view == "opportunities" && rows > 0) Click(insights, "btnMain", "dlg-new-campaign");
+        }
         Show(form, "Inventory");
         var inventory = Tab(form, "Inventory");
         Click(inventory, "btnAdd", "dlg-new-item");

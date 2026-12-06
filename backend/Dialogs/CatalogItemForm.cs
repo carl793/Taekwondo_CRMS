@@ -134,6 +134,7 @@ public partial class CatalogItemForm : Form
                     RiskRuleTypes.AtRiskNoAttendance => "Days without a check-in *",
                     RiskRuleTypes.AtRiskNotRenewed => "Days after expiry without renewal *",
                     RiskRuleTypes.AtRiskStopAfter => "Stop flagging after this many days *",
+                    RiskRuleTypes.AtRiskAttendanceDrop => "Flag below this % of usual attendance *",
                     _ => "Days after the due date *"
                 }, minDays, maxDays);
                 SetShown(true, chkActive);
@@ -143,6 +144,7 @@ public partial class CatalogItemForm : Form
                     RiskRuleTypes.AtRiskNoAttendance => "Counted from the last check-in (or enrolment). Only athletes with an active membership are flagged. Clears at the next check-in.",
                     RiskRuleTypes.AtRiskNotRenewed => "Counted from the expiry date. Suspended athletes and members who cancelled are not flagged. Clears when the membership is renewed.",
                     RiskRuleTypes.AtRiskStopAfter => "Someone gone this long has left: their flag closes and they aren't flagged again. Switch it off to keep flagging without a limit.",
+                    RiskRuleTypes.AtRiskAttendanceDrop => "Compares each athlete with their own habit: check-ins in the last 2 weeks against their usual weekly rate over the 8 weeks before. Only athletes who usually train at least once a week. Clears when attendance is back to usual.",
                     _ => "Membership and walk-in charges only; event fees are handled by their event. Clears when paid."
                 };
                 break;

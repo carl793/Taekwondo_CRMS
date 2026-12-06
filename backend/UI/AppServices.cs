@@ -1,4 +1,4 @@
-using NTA.APPLICATION.Common;
+﻿using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Services;
 using NTA.APPLICATION.Sync;
 using NTA_CRMS.Infrastructure;
@@ -36,9 +36,12 @@ internal sealed class AppServices
         Tournaments = new TournamentService(databases, session);
         Refunds = new RefundService(databases, session);
         Retention = new RetentionService(databases, session);
+        Insights = new RetentionInsightsService(databases, session);
+        Campaigns = new CampaignService(databases, session);
         Inventory = new InventoryService(databases, session);
         Reports = new ReportService(databases, session);
         EmailSender = new EmailSendingService(databases, session, workstation.Cloud, workstation.Licences);
+        Branches = new BranchManagementService(databases, session, workstation.Cloud, workstation.Licences);
     }
 
     public Workstation Workstation { get; }
@@ -63,7 +66,10 @@ internal sealed class AppServices
     public TournamentService Tournaments { get; }
     public RefundService Refunds { get; }
     public RetentionService Retention { get; }
+    public RetentionInsightsService Insights { get; }
+    public CampaignService Campaigns { get; }
     public InventoryService Inventory { get; }
     public ReportService Reports { get; }
     public EmailSendingService EmailSender { get; }
+    public BranchManagementService Branches { get; }
 }
