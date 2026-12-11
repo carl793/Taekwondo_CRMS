@@ -273,6 +273,21 @@ public sealed class LeadService : ServiceBase
 
         var lookups = LoadLookups();
         using var db = Databases.Branch();
+        // Two desks at once (NFR scan, 2026-12-11): the lead's row is locked until this save commits, so a second conversion
+        // at the same moment finds the lead Converted and is refused below; without the lock both made an athlete.
+        var result = OperationResult<Guid>.Fail("The conversion could not be saved. Please try again.");
+        InTransaction(db, () =>
+        {
+            db.Database.ExecuteSql($"SELECT COUNT(*) FROM Leads WITH (UPDLOCK, HOLDLOCK) WHERE LeadId = {leadId}");
+            result = Convert(db, model, leadId, lookups);
+            return result.Succeeded;
+        });
+        return result;
+    }
+
+    /// <summary>The body of <see cref="ConvertToAthlete"/>, run under the lead's lock (it may run again on a transient retry).</summary>
+    private OperationResult<Guid> Convert(BranchDbContext db, AthleteFormModel model, Guid leadId, TenantLookups lookups)
+    {
         var lead = db.Leads.FirstOrDefault(l => l.LeadId == leadId);
         if (lead is null) return OperationResult<Guid>.Fail("Lead not found.");
         if (!LeadRules.CanConvert(lead.Status))

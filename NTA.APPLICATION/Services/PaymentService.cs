@@ -278,6 +278,22 @@ public sealed class PaymentService : ServiceBase
         if (model.PaymentDate > today) errors.Add("Received-at date cannot be in the future.");
 
         using var db = Databases.Branch();
+        // Two desks at once (NFR scan, 2026-12-11): the athlete's row is locked until this save commits. A second renewal
+        // at the same moment then reads the first one's new expiry and buys the next period, as two renewals in a row do;
+        // without the lock both bought the same period (10 of 10 in the test).
+        var result = OperationResult<PaymentReceipt>.Fail("The payment could not be saved. Please try again.");
+        InTransaction(db, () =>
+        {
+            db.Database.ExecuteSql($"SELECT COUNT(*) FROM Athletes WITH (UPDLOCK, HOLDLOCK) WHERE AthleteId = {athleteId}");
+            result = Record(db, model, athleteId, [.. errors], lookups, today);
+            return result.Succeeded;
+        });
+        return result;
+    }
+
+    /// <summary>The body of <see cref="RecordPayment"/>, run under the athlete's lock (it may run again on a transient retry).</summary>
+    private OperationResult<PaymentReceipt> Record(BranchDbContext db, PaymentFormModel model, Guid athleteId, List<string> errors, TenantLookups lookups, DateOnly today)
+    {
         var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == athleteId);
         if (athlete is null) return OperationResult<PaymentReceipt>.Fail("Athlete not found.");
 

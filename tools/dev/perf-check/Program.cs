@@ -13,6 +13,7 @@
 //                   (desired and required KB, memory waits); the queries behind RESOURCE_SEMAPHORE waits
 //   --dump=file     the payment lists of 9.32 for 3,150 filters, as JSON lines (compare before / after a change)
 //   --dump2=file    leads, emails, belt tests, candidates and profiles of 9.33, as JSON lines
+//   --two-desks     the same payment, check-in, renewal and lead conversion from two sessions at once (9.34; writes)
 // Drop the databases afterwards (NTA_T_*), as with the other harnesses.
 using System.Diagnostics;
 using Microsoft.Data.SqlClient;
@@ -149,6 +150,124 @@ if (args.FirstOrDefault(a => a.StartsWith("--dump2="))?[8..] is { } dump2)
     foreach (var a in new AthleteService(databases, manager).List(new AthleteFilter()).Take(60)) W($"profile|{a.AthleteId}", records.Profile(a.AthleteId).Value);
     W("records", records.List(new AthleteRecordFilter()));
     Console.WriteLine($"dumped {lines} lines to {dump2}");
+    return;
+}
+
+// --two-desks: the same action on the same record from two sessions at the same moment (9.34): pay a charge, check an
+// athlete in, renew a membership, convert a lead. Prints what the database holds afterwards. It writes: use a throwaway DB.
+if (args.Contains("--two-desks"))
+{
+    var auth = new AuthService(databases);
+    var desk1 = auth.Login("desk@nta.local", "Perf#1234", licence).Value!;
+    var desk2 = auth.Login("desk2@nta.local", "Perf#1234", licence).Value ?? auth.Login("manager@nta.local", "Perf#1234", licence).Value!;
+    var lookups = new LeadService(databases, desk1).LoadLookups();
+    var started = DateTime.UtcNow.AddSeconds(-2);
+    (T, T) Both<T>(Func<T> a, Func<T> b)
+    {
+        using var go = new Barrier(2);
+        var ta = Task.Run(() => { go.SignalAndWait(); return a(); });
+        var tb = Task.Run(() => { go.SignalAndWait(); return b(); });
+        Task.WaitAll(ta, tb);
+        return (ta.Result, tb.Result);
+    }
+    string ShowT<T>(Func<OperationResult<T>> run) { try { var r = run(); return r.Succeeded ? "ok" : "refused"; } catch (Exception ex) { return "EXCEPTION " + ex.GetBaseException().GetType().Name; } }
+    void Tally(string what, IEnumerable<string> outcomes, string verdict) =>
+        Console.WriteLine($"{what,-38} {string.Join(", ", outcomes.GroupBy(o => o).Select(g => $"{g.Key} x{g.Count()}"))}  =>  {verdict}");
+
+    // 1. Pay the same open charge from two desks.
+    {
+        List<(Guid Charge, Guid Athlete)> open;
+        using (var db = databases.Branch())
+            open = db.Charges.Where(c => c.Status == ChargeStatuses.Unpaid).OrderBy(c => c.ChargeId).Take(15).Select(c => new { c.ChargeId, c.AthleteId }).ToList().Select(x => (x.ChargeId, x.AthleteId)).ToList();
+        var outcomes = new List<string>();
+        foreach (var (charge, athlete) in open)
+        {
+            PaymentFormModel M() => new() { AthleteId = athlete, ExistingChargeId = charge, PaymentMethod = PaymentMethods.Cash, AmountTendered = 100000, PaymentDate = today, LateReason = "concurrency test" };
+            var (a, b) = Both(() => ShowT(() => new PaymentService(databases, desk1).RecordPayment(M())), () => ShowT(() => new PaymentService(databases, desk2).RecordPayment(M())));
+            outcomes.Add(a); outcomes.Add(b);
+        }
+        int doubles;
+        using (var db = databases.Branch())
+        {
+            var ids = open.Select(o => o.Charge).ToList();
+            doubles = db.Payments.Where(p => !p.IsVoided).WhereIn(p => p.ChargeId, ids).GroupBy(p => p.ChargeId).Count(g => g.Count() > 1);
+        }
+        Tally($"1. same charge paid twice ({open.Count})", outcomes, doubles == 0 ? "no charge paid twice" : $"BROKEN: {doubles} charges paid twice");
+    }
+
+    // 2. Check the same athlete in from two desks.
+    {
+        List<Guid> athletes;
+        using (var db = databases.Branch())
+        {
+            var from = AppClock.StartOfDayUtc(today);
+            var inToday = db.AttendanceRecords.Where(r => r.CheckInDateTime >= from).Select(r => r.AthleteId).Distinct().ToList();
+            athletes = db.Athletes.Where(a => a.MembershipExpiryDate >= today && a.MembershipStatus != MembershipStatuses.Suspended).Select(a => a.AthleteId).ToList().Except(inToday).Take(15).ToList();
+        }
+        var outcomes = new List<string>();
+        foreach (var id in athletes)
+        {
+            var (a, b) = Both(() => ShowT(() => new AttendanceService(databases, desk1).CheckIn(id)), () => ShowT(() => new AttendanceService(databases, desk2).CheckIn(id)));
+            outcomes.Add(a); outcomes.Add(b);
+        }
+        int doubles;
+        using (var db = databases.Branch())
+        {
+            var from = AppClock.StartOfDayUtc(today);
+            doubles = db.AttendanceRecords.Where(r => r.CheckInDateTime >= from && (r.Status == AttendanceStatuses.Allowed || r.OverrideStatus == OverrideStatuses.Approved)).WhereIn(r => r.AthleteId, athletes).GroupBy(r => r.AthleteId).Count(g => g.Count() > 1);
+            var letIn = db.AttendanceRecords.Where(r => r.CheckInDateTime >= from && r.Status == AttendanceStatuses.Allowed).WhereIn(r => r.AthleteId, athletes).Select(r => r.AthleteId).Distinct().Count();
+            Console.WriteLine($"   (of {athletes.Count} athletes, {letIn} were let in; the rest were refused at the desk, which may be recorded more than once)");
+        }
+        Tally($"2. same athlete checked in twice ({athletes.Count})", outcomes, doubles == 0 ? "one check-in per athlete" : $"BROKEN: {doubles} athletes checked in twice");
+    }
+
+    // 3. Renew the same athlete's membership from two desks.
+    {
+        List<(Guid Id, DateOnly? Expiry, Guid? Plan)> people;
+        using (var db = databases.Branch())
+            people = db.Athletes.Where(a => a.MembershipPlanId != null && a.MembershipExpiryDate >= today).OrderBy(a => a.AthleteId).Take(10)
+                .Select(a => new { a.AthleteId, a.MembershipExpiryDate, a.MembershipPlanId }).ToList().Select(a => (a.AthleteId, a.MembershipExpiryDate, a.MembershipPlanId)).ToList();
+        var outcomes = new List<string>();
+        var lost = 0;
+        foreach (var (id, expiry, planId) in people)
+        {
+            NTA.DOMAIN.Entities.Club.MembershipPlan plan;
+            using (var pdb = databases.Branch()) plan = pdb.MembershipPlans.AsNoTracking().Single(x => x.PlanId == planId);
+            PaymentFormModel M() => new() { AthleteId = id, NewChargeType = ChargeTypes.Membership, MembershipPlanId = plan.PlanId, NewChargeAmount = plan.Price, PaymentMethod = PaymentMethods.Cash, AmountTendered = 100000, PaymentDate = today, LateReason = "concurrency test" };
+            var (a, b) = Both(() => ShowT(() => new PaymentService(databases, desk1).RecordPayment(M())), () => ShowT(() => new PaymentService(databases, desk2).RecordPayment(M())));
+            outcomes.Add(a); outcomes.Add(b);
+            using var db = databases.Branch();
+            var periods = db.Charges.AsNoTracking().Where(c => c.AthleteId == id && c.ChargeType == ChargeTypes.Membership && c.CreatedAt >= started && c.Status != ChargeStatuses.Void)
+                .Select(c => c.PeriodStart).ToList();
+            if (periods.Count != periods.Distinct().Count()) lost++;
+        }
+        Tally($"3. same athlete renewed twice ({people.Count})", outcomes, lost == 0 ? "no period charged twice" : $"BROKEN: {lost} athletes charged twice for the same period");
+    }
+
+    // 4. Convert the same lead from two desks.
+    {
+        List<Guid> leads;
+        using (var db = databases.Branch())
+            leads = db.Leads.Where(l => l.Status == LeadStatuses.New && l.ConvertedAthleteId == null).OrderBy(l => l.LeadId).Take(10).Select(l => l.LeadId).ToList();
+        var outcomes = new List<string>();
+        foreach (var leadId in leads)
+        {
+            AthleteFormModel M(UserSession s)
+            {
+                var m = new LeadService(databases, s).GetConversionDraft(leadId, lookups).Value!;
+                m.Birthdate = new DateOnly(1995, 1, 1); m.Gender = "Male"; m.WeightKg = 60; m.Specialization = Specializations.All[0];
+                m.ContactNumber ??= "0917 000 0000"; m.EmergencyContact = "Mother 0917 111 1111";
+                m.MembershipPlanId = lookups.MembershipPlanOptions().Select(o => o.Value as Guid?).First(g => g is not null); m.CollectPaymentNow = false;
+                return m;
+            }
+            var (a, b) = Both(() => ShowT(() => new LeadService(databases, desk1).ConvertToAthlete(M(desk1))), () => ShowT(() => new LeadService(databases, desk2).ConvertToAthlete(M(desk2))));
+            outcomes.Add(a); outcomes.Add(b);
+        }
+        int made;
+        using (var db = databases.Branch()) made = db.Athletes.Count(a => a.CreatedAt >= started && a.EnrollmentDate == today && a.EmergencyContact == "Mother 0917 111 1111");
+        var extra = made - leads.Count;
+        Tally($"4. same lead converted twice ({leads.Count})", outcomes, extra <= 0 ? "one athlete per lead" : $"BROKEN: {extra} duplicate athletes");
+    }
     return;
 }
 

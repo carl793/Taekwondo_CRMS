@@ -1034,6 +1034,32 @@ Asked by Angga after 9.32: "i need the app to be fast and optimized. have we rea
 
 **Tests (2026-12-07, LocalDB):** Lab 2 tests 375/375; end-to-end 285/285; Lab 3 tests 67/67; photo and QR check 17/17 (new: every issued code reads back); UI probe full run 30/30 and the quick run at night 10/10, all on the final code. Earlier runs during this pass stopped or failed because of the PC's memory, not the code: "The wait operation timed out" while seeding (SQL Server waited up to 122 s for working memory), an "__EFMigrationsLock" error at start-up, and the probe's first database taking more than 30 s to create while Windows had 86% of its memory committed; each passed when rerun after LocalDB was restarted. One full run failed the profile's QR check, which led to item 7. Also run: the over-long text test (every lead field and athlete registration), `WhereIn` at 55 list sizes, the 504-output comparison, the Leads list at 2,080 leads, and 5,000 issued QR codes read back from the saved image and the profile card. Build: 0 warnings, 0 errors (app, API, Provider Console, UI probe, perf check).
 
+### 9.34 Scan of 2026-12-11: did 9.33 work, and is the logic sound with two desks at once?
+
+Asked by Angga: "commit. perform another scan. is the systems robustness and logic strong as of the moment? can we confirm the previous optimizations worked?" Everything up to 9.33 was committed first: `92f9636` on `lab2-revision-lab3` (not pushed).
+
+**Analyzers again** (the same build as 9.33): DLL search paths 17 findings to 0; undisposed objects 32 to 30 (the two new ones are false alarms: the HTTP handler belongs to the app-wide client, and an icon's bitmap is returned into the icon cache); the rest are the findings reviewed in 9.33.
+
+**9.33 confirmed on a fresh five-year database** (`tools/dev/perf-check`, 2,080 leads), on a day the PC was short of memory (seeding took 237 s instead of 89, the five-year copy 1,422 s instead of 226, every screen 2 to 3 times slower than on 2026-12-07, changed or not):
+- The Leads list loads at 2,080 leads (95 to 127 ms); before 9.33 it failed at this size.
+- Memory requests as in 9.33: the Emails list 5.4 MB (the old query 21.4 MB), the Leads list 3 MB (old 6.7 MB).
+- That day's memory shortage showed the difference directly. In the same session the old Emails query waited 25.7 s and 45.1 s for working memory (beyond the app's 30-second limit: "The wait operation timed out"), while the new Emails and Leads queries waited 0 ms.
+
+**Two desks at once** (new: `perf-check --two-desks`): the same action on the same record from two signed-in sessions at the same moment, 10 to 15 times each, then the database is checked.
+
+| Action | Before | After |
+|---|---|---|
+| Pay the same open charge | safe: one payment, the other "just paid from another workstation" (unique index) | unchanged |
+| Check in the same athlete | safe: one let-in (the day lock) | unchanged |
+| Renew the same athlete's membership | both desks charged for the same period (10 of 10); the membership was extended once | both payments buy consecutive periods, as two renewals in a row do |
+| Convert the same lead | 10 leads became 20 athletes | 10 converted, 10 refused: "This lead is already Converted and cannot be converted." |
+
+Fixes: `PaymentService.RecordPayment` and `LeadService.ConvertToAthlete` now run their body (`Record`, `Convert`) inside `InTransaction` after locking the row they read first (`SELECT ... WITH (UPDLOCK, HOLDLOCK)` on the athlete or the lead), as check-in already locked the athlete's day. The second desk waits a few milliseconds for the first to commit, then reads what it wrote. No rule, message or schema changed. Checked by reading, already safe: refunds (one per payment, unique index, "just refunded from another workstation"), belt-test and tournament entries (unique index, handled), automatic emails and at-risk flags (unique index, retried). Voiding the same charge twice leaves it void once with two audit lines: harmless.
+
+**Rule for new code:** a save that reads a value and writes something worked out from it (an expiry, a status) runs in `InTransaction` and first locks the row it reads.
+
+**Tests (2026-12-11, LocalDB):** Lab 2 tests 375/375; end-to-end 285/285 (its first try stopped at its first step: creating its test database timed out); Lab 3 tests 67/67; photo and QR check 17/17; `perf-check --two-desks` all four actions safe. UI probe: not completed on 2026-12-11. The PC was so short of memory that SQL Server ran on 53 to 75 MB (once it refused a query with error 701, "insufficient system memory") and waited up to 34 s for disk reads, so every attempt timed out while seeding its demo data: the full run passed 28 of 30 and the quick run at night 8 of 10, failing only the seeding and the check that needs its data; a third quick run reached the probe's 20-minute limit while seeding. Lock waits stayed under 2.5 s in every run (most under 0.3 s), so the new row locks are not the cause; Lab 2 and end-to-end seed demo data through the same renewals and passed. Rerun the probe after restarting the PC (it passed 30/30 and 10/10 on 2026-12-07 before the locks). Build: 0 warnings, 0 errors (app, API, Provider Console, UI probe, perf check).
+
 ---
 
 ## Part 10. Lab 3 outlook (Premium, Tenant C)
@@ -1059,7 +1085,7 @@ Then: Branch Management (BIZ.Branches), a branch filter on Reports and Revenue, 
 - **UI probe** `tools/dev/ui-probe` (28 checks after rounds 2–6 on 2026-11-30: every screen and dialog with demo data, the sign-in window with two workstations, the Basic Admin and Standard Desk Staff dashboards, the pill switchers, the enrollment wizard, the payment counter, the More menus; it fails on any control cut off in a Lab 2 tab, and on any right-anchored control that doesn't follow a wider window; set `NTA_UI_SHOTS` to a folder for pictures; `NTA_UI_ONLY=lab2` for a quicker run while working on screens). It turns on visual styles like the app, so its pictures match what staff see. First build the app to `out/desk` and the Provider to `out/provider` (commands are in its `Program.cs`). About 7 minutes. Any off-screen UI test must run on an STA thread with `Application.Run`; otherwise async loads resume on the wrong thread and give false failures.
 - **Photo and QR check** `tools/dev/photo-qr-check` (16 checks, 2026-12-07; `dotnet run` in its folder, no database, no camera): codes are unique and read back; the app's QR picture is read by the app's own reader from 135 camera-like pictures (small, tilted, blurred, JPEG, dim, a phone in dark mode); the photo crop, size and EXIF orientation; the portrait and camera controls draw with the camera switched off. Lab 2 tests section 30 covers the services and the API route (375 checks in all on 2026-12-07).
 - **UI probe, 2026-12-07**: the fit check prints `(fit)` lines for anything cut off, overlapping or too big for a 1366 x 768 screen (`NTA_UI_FIT=0` off, `NTA_UI_FITDEBUG=1` table column details); it also opens the Lab 1 dialogs with the skin on; `NTA_UI_KEEPDB=1` keeps its Lab 2 database between runs; `NTA_UI_BENCH=warm` benchmarks after the sign-in warm-up; time limit 20 minutes (9.32).
-- **Perf check** `tools/dev/perf-check` (2026-12-07, 9.33): times the services of every screen on LocalDB with each query's SQL time; `--scale=4` turns the demo year into a five-year club; `--grants` lists how much working memory each query asks SQL Server for (Query Store); `--dump` / `--dump2` write the outputs a change touches, to compare before and after. Options are listed at the top of its `Program.cs`. `dotnet run -c Release -- --db=NTA_T_Perf`.
+- **Perf check** `tools/dev/perf-check` (2026-12-07, 9.33): times the services of every screen on LocalDB with each query's SQL time; `--scale=4` turns the demo year into a five-year club; `--grants` lists how much working memory each query asks SQL Server for (Query Store); `--dump` / `--dump2` write the outputs a change touches, to compare before and after; `--two-desks` does the same payment, check-in, renewal and lead conversion from two sessions at once and checks the database (9.34; it writes, so use a throwaway database). Options are listed at the top of its `Program.cs`. `dotnet run -c Release -- --db=NTA_T_Perf`.
 - **Defect reproductions** `tools/dev/defect-repro`: see Part 8.
 - **Designer generators** `tools/dev/designer-generators`: for new screens only. Never regenerate a file edited in Visual Studio.
 - Target: 0 warnings, 0 errors.
@@ -1095,6 +1121,7 @@ QuestPDF was not chosen: its Community License changed to version 3.0 on 6 July 
 - The audit log's Details column is 1000 characters; truncate long name lists.
 - EF Core 10.0.0: `ids.Contains(x.Key)` in a query sends one parameter per id and fails on 2,071 to 2,100 ids ("Attempted to divide by zero"). For a list built from data use `query.WhereIn(x => x.Key, ids)` (`QueryLists`, 9.33).
 - "The wait operation timed out" on this PC is SQL Server waiting for working memory (RESOURCE_SEMAPHORE, 25 s per wait). Read `sys.dm_os_wait_stats` and `sys.dm_os_process_memory` before suspecting code, and don't trust timings taken during such waits.
+- A save that reads a value and writes something worked out from it (an expiry, a status) must lock the row it reads first, inside `InTransaction` (`SELECT ... WITH (UPDLOCK, HOLDLOCK)`), or two desks at once both act on the old value (9.34: renewals, lead conversion; check-in locks the athlete's day).
 - Text longer than its column stops a save with `FieldTooLongException` (the save interceptor), shown as a plain warning. A service that wants a field-specific message still checks the length itself first.
 
 ---
