@@ -6,6 +6,7 @@ using NTA.APPLICATION.Models;
 using NTA.APPLICATION.Services;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
+using NTA_CRMS.UI.Camera;
 using NTA_CRMS.UI.Theme;
 
 namespace NTA_CRMS.Dialogs;
@@ -22,7 +23,12 @@ namespace NTA_CRMS.Dialogs;
 /// charge, payment). Cancel, or closing the window, at any step leaves no record. Problems show in the
 /// dialog, and the first field to fix gets the focus (on its step).
 ///
-/// Editing or viewing an existing athlete shows the same two pages as pills, without the payment.
+/// Step 1 also takes an optional photo (camera or file, with consent). It is held here and stored only after the
+/// enrollment is saved; a photo that can't be stored then never undoes the enrollment (the message says so, and
+/// the photo can be added from the profile). The athlete's check-in QR code is issued by the save itself.
+///
+/// Editing or viewing an existing athlete shows the same two pages as pills, without the payment (the photo is
+/// managed from the profile).
 /// All derived values come from AthleteService.Derive — the same rules the save path uses.
 /// </summary>
 public partial class AthleteEditForm : Form
@@ -38,6 +44,8 @@ public partial class AthleteEditForm : Form
     private bool _dirty;
     private bool _saved;
     private int _step = 1;
+    /// <summary>The photo chosen during an enrollment (a square JPEG), stored after the save.</summary>
+    private byte[]? _photo;
 
     private bool TakesPayment => _mode is Mode.Register or Mode.Convert;
 
@@ -106,6 +114,16 @@ public partial class AthleteEditForm : Form
         _syncing = false;
 
         grpPayment.Visible = lblPaymentProblem.Visible = TakesPayment;
+        // The photo is part of an enrollment; an existing athlete's photo is managed from the profile.
+        lblPhoto.Visible = btnPhoto.Visible = picPhoto.Visible = TakesPayment;
+        UiKit.Secondary(btnPhoto);
+        if (TakesPayment)
+        {
+            void Initials(object? sender, EventArgs e) => picPhoto.Initials = AthletePortrait.InitialsOf($"{txtFirst.Text} {txtLast.Text}");
+            txtFirst.TextChanged += Initials;
+            txtLast.TextChanged += Initials;
+            Initials(this, EventArgs.Empty);
+        }
         string help;
         switch (mode)
         {
@@ -284,6 +302,21 @@ public partial class AthleteEditForm : Form
     }
 
     private void btnBack_Click(object? sender, EventArgs e) => ShowStep(1);
+
+    /// <summary>Takes or picks the photo (nothing is stored until the enrollment is saved).</summary>
+    private void btnPhoto_Click(object? sender, EventArgs e)
+    {
+        var name = $"{txtFirst.Text.Trim()} {txtLast.Text.Trim()}".Trim();
+        using var current = PhotoImage.Load(_photo);
+        var choice = PhotoCaptureForm.Ask(this, name, current, canRemove: true);
+        if (choice is null) return;
+        _photo = choice.Remove ? null : choice.Jpeg;
+        using var shown = PhotoImage.Load(_photo);
+        picPhoto.Picture = shown;
+        picPhoto.Initials = AthletePortrait.InitialsOf(name);
+        btnPhoto.Text = _photo is null ? "Add photo..." : "Change photo...";
+        _dirty = true;
+    }
 
     private void btnCancel_Click(object? sender, EventArgs e) => Close();   // FormClosing asks before discarding typed details
 
@@ -499,7 +532,7 @@ public partial class AthleteEditForm : Form
         RefreshDerived();
     }
 
-    private void btnSave_Click(object sender, EventArgs e)
+    private async void btnSave_Click(object sender, EventArgs e)
     {
         var model = ReadForm();
         var quote = AthleteService.Derive(model, _lookups);
@@ -534,11 +567,21 @@ public partial class AthleteEditForm : Form
         _saved = true;
         if (TakesPayment)
         {
-            UiKit.ShowInfo(this, model.CollectPaymentNow
+            // The enrollment is saved; now the photo, if one was taken. It never undoes the enrollment.
+            var photoNote = "";
+            if (_photo is { } jpeg && SavedAthleteId is { } athleteId)
+            {
+                btnSave.Enabled = btnBack.Enabled = btnCancel.Enabled = false;
+                UseWaitCursor = true;
+                var outcome = await Task.Run(() => _services.Photos.SaveAsync(athleteId, jpeg, consent: true));
+                UseWaitCursor = false;
+                photoNote = outcome.Succeeded ? $"\n\n{outcome.Message}" : $"\n\nThe photo was not saved: {outcome.Message} Add it later from the athlete's profile.";
+            }
+            UiKit.ShowInfo(this, (model.CollectPaymentNow
                 ? $"{model.FirstName} {model.LastName} is enrolled.\n\nAmount due: {AppClock.FormatMoney(quote.AmountDue)}\n" +
                   $"Tendered: {AppClock.FormatMoney(model.AmountTendered)}\nChange due: {AppClock.FormatMoney(quote.ChangeDue)}"
                 : $"{model.FirstName} {model.LastName} is enrolled.\n\nAn unpaid membership charge of {AppClock.FormatMoney(quote.AmountDue)} " +
-                  "was added; collect it in Payments & Feedback.",
+                  "was added; collect it in Payments & Feedback.") + photoNote,
                 "Enrollment complete");
         }
         DialogResult = DialogResult.OK;

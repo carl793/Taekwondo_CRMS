@@ -4,7 +4,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>disable</Nullable>
+    <!-- Annotations only: the probe's `string?` is read as written; nullable warnings stay off. -->
+    <Nullable>annotations</Nullable>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>

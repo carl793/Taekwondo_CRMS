@@ -140,6 +140,37 @@ public sealed class EmailSendRequest
     public string Text { get; set; } = "";
     /// <summary>A person checked that an earlier, cut-off attempt did not arrive, and asks to send again.</summary>
     public bool ConfirmResend { get; set; }
+    /// <summary>Images that travel with the email, e.g. the welcome email's check-in QR code (PNG or JPEG only).</summary>
+    public List<EmailAttachment> Attachments { get; set; } = new();
+}
+
+/// <summary>
+/// One image sent with an email. Inline images are shown inside the message (an HTML copy of the
+/// reviewed text, with the image under it); the plain-text copy stays exactly what staff approved.
+/// </summary>
+public sealed class EmailAttachment
+{
+    public string FileName { get; set; } = "";
+    /// <summary>image/png or image/jpeg.</summary>
+    public string ContentType { get; set; } = "";
+    /// <summary>The file itself (base64 in JSON).</summary>
+    public byte[] Data { get; set; } = [];
+    /// <summary>Shown inside the message under this heading (null = an ordinary attachment).</summary>
+    public string? InlineCaption { get; set; }
+}
+
+/// <summary>An athlete photo stored by the API (Cloudinary, or a file in the test mode).</summary>
+public sealed class PhotoUploadResponse
+{
+    /// <summary>Where the photo can be downloaded (https; file:/// in the API's File test mode).</summary>
+    public string Url { get; set; } = "";
+    /// <summary>The storage id, needed to delete it when replaced or removed.</summary>
+    public string PublicId { get; set; } = "";
+}
+
+public sealed class PhotoDeleteRequest
+{
+    public string PublicId { get; set; } = "";
 }
 
 public sealed class EmailSendResponse

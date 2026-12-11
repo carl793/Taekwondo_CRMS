@@ -126,10 +126,15 @@ public sealed class AttendanceListItem
 }
 
 /// <summary>What the system will decide if this athlete checks in now (shown before saving).</summary>
+/// <summary>An athlete's check-in QR code: what it says, and the picture (PNG).</summary>
+public sealed record AthleteQrCode(string AthleteName, string Payload, byte[] Png);
+
 public sealed class CheckInPreview
 {
     public Guid AthleteId { get; init; }
     public string AthleteName { get; init; } = "";
+    /// <summary>The athlete's photo address (null = none), so the desk can see who is checking in.</summary>
+    public string? PhotoUrl { get; init; }
     public string MembershipStatus { get; init; } = "";
     public string MembershipExpiry { get; init; } = "";
     public int OverdueChargeCount { get; init; }

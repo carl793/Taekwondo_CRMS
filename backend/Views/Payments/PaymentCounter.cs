@@ -89,7 +89,7 @@ public partial class PaymentCounter : UserControl
         _lookups = services.Payments.LoadLookups();
         UiKit.MakeSearchable(cboAthlete);
         UiKit.Prompt(cboAthlete, "Select athlete (type to search)");
-        UiKit.Prompt(cboChargeType, "Pick the athlete payee first");
+        UiKit.Prompt(cboChargeType, "Athlete first");   // fits the half-width box ("Pick the athlete payee first" was cut)
         UiKit.Bind(cboDiscount, ListOption.WithAll(_lookups.PromoOptions(AppClock.Today), "No discount"), null);
         UiKit.Bind(cboMethod, ListOption.FromCodes(PaymentMethods.All, m => m), PaymentMethods.Cash);
         dtpPaymentDate.MaxDate = DateTime.Today;
@@ -116,9 +116,25 @@ public partial class PaymentCounter : UserControl
         dtpPaymentDate.MaxDate = DateTime.Today;
         dtpPaymentDate.Value = DateTime.Today;
         _quiet = true;
-        try { UiKit.Bind(cboAthlete, _services.Athletes.AthleteOptions(), athleteId); }
+        try
+        {
+            // The list is filled again only when it changed (someone enrolled meanwhile); otherwise the athlete
+            // is simply picked (speed, 2026-12-07: clicking an unpaid row refilled every name each time).
+            var athletes = _services.Athletes.AthleteOptions();
+            if (SameItems(cboAthlete, athletes)) UiKit.Select(cboAthlete, athleteId);
+            else UiKit.Bind(cboAthlete, athletes, athleteId);
+        }
         finally { _quiet = false; }
         LoadContext();
+    }
+
+    /// <summary>The box already lists exactly these options, in this order.</summary>
+    private static bool SameItems(ComboBox combo, List<ListOption> options)
+    {
+        if (combo.Items.Count != options.Count) return false;
+        for (var i = 0; i < options.Count; i++)
+            if (!Equals(combo.Items[i], options[i])) return false;
+        return true;
     }
 
     /// <summary>

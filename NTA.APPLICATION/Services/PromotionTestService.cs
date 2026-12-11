@@ -431,7 +431,7 @@ public sealed class PromotionTestService : ServiceBase
         var e = db.PromotionTestEvents.AsNoTracking().FirstOrDefault(x => x.PromotionTestId == testId);
         if (e is not { Status: PromotionTestStatuses.Open }) return BulkResult.Fail("This test is not open.");
         var entries = db.PromotionTestParticipants.Include(p => p.Athlete).Include(p => p.FeeCharge)
-            .Where(p => p.PromotionTestId == testId && participantIds.Contains(p.ParticipantId)).ToList();
+            .Where(p => p.PromotionTestId == testId).WhereIn(p => p.ParticipantId, participantIds).ToList();
         if (entries.Count == 0) return BulkResult.Fail("Pick at least one athlete.");
         var refused = entries.Where(p => p.Result == PromotionResults.Withdrawn || p.FeeCharge is not { Status: ChargeStatuses.Unpaid })
             .Select(p => (p.ParticipantId, p.Athlete!.FullName, "owes nothing")).ToList();

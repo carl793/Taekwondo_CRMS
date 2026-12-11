@@ -85,6 +85,17 @@ public sealed class AthleteProfile
     public string FullName { get; init; } = "";
     public bool CanEdit { get; init; }
 
+    // Photo and check-in QR code
+    /// <summary>The stored photo's address (null = none on record).</summary>
+    public string? PhotoUrl { get; init; }
+    /// <summary>A photo taken on this PC while offline, waiting for the next Sync.</summary>
+    public bool PhotoPending { get; init; }
+    public bool HasPhoto => PhotoUrl is not null || PhotoPending;
+    /// <summary>May add a photo (any staff when there is none) or replace one (Manager+).</summary>
+    public bool CanSetPhoto { get; init; }
+    public bool CanRemovePhoto { get; init; }
+    public bool CanReplaceQr { get; init; }
+
     // Personal
     public string Gender { get; init; } = "";
     public string Birthdate { get; init; } = "";

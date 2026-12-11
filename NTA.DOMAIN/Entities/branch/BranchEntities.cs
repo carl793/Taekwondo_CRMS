@@ -54,6 +54,21 @@ public class Athlete : BranchEntity
     public string MembershipStatus { get; set; } = MembershipStatuses.Active;
     public DateOnly? LastPromotionDate { get; set; }
 
+    /// <summary>
+    /// The athlete's photo on Cloudinary (uploaded through NTA.API; the desktop never holds the
+    /// Cloudinary secret). Null = no photo. Optional at registration, added or changed later from the profile.
+    /// </summary>
+    public string? PhotoUrl { get; set; }
+    /// <summary>Cloudinary's id for the photo, so a replaced or removed photo is deleted there too.</summary>
+    public string? PhotoPublicId { get; set; }
+    /// <summary>The athlete (or the guardian, for a minor) agreed to the photo being kept on file. True whenever a photo is on file.</summary>
+    public bool PhotoConsent { get; set; }
+    /// <summary>
+    /// What the athlete's check-in QR code carries: random and unique, never the database id. Issued at
+    /// registration; replacing it (a lost code) makes the old one stop working.
+    /// </summary>
+    public string? QrToken { get; set; }
+
     public string FullName => $"{FirstName} {LastName}".Trim();
 
     public ICollection<AttendanceRecord> AttendanceRecords { get; set; } = new List<AttendanceRecord>();

@@ -1,4 +1,5 @@
-﻿using NTA.APPLICATION.Sync;
+﻿using NTA.APPLICATION.Services;
+using NTA.APPLICATION.Sync;
 
 namespace NTA_CRMS.UI;
 
@@ -10,9 +11,15 @@ namespace NTA_CRMS.UI;
 internal sealed class SyncCoordinator
 {
     private readonly CloudSyncService _sync;
+    private readonly PhotoService? _photos;
     private int _running;
 
-    public SyncCoordinator(CloudSyncService sync) => _sync = sync;
+    /// <param name="photos">Uploads photos taken here while offline before the rows are backed up (the athlete row then carries the address).</param>
+    public SyncCoordinator(CloudSyncService sync, PhotoService? photos = null)
+    {
+        _sync = sync;
+        _photos = photos;
+    }
 
     public bool IsConfigured => _sync.IsConfigured;
     public bool IsRunning => _running == 1;
@@ -42,7 +49,19 @@ internal sealed class SyncCoordinator
         SyncRunReport report;
         try
         {
+            string? photos = null;
+            if (_photos is not null)
+            {
+                try { photos = await Task.Run(() => _photos.UploadPendingAsync()); }
+                catch (Exception ex) { photos = "offline photos not uploaded: " + ex.GetBaseException().Message; }
+            }
             report = await Task.Run(() => _sync.SyncAsync());   // push, then download, then the licence (Lab 3)
+            if (photos is not null)
+                report = new SyncRunReport
+                {
+                    State = report.State, Pushed = report.Pushed, Downloaded = report.Downloaded, Pending = report.Pending,
+                    Message = report.Message + " · " + photos, FinishedAtLocal = report.FinishedAtLocal
+                };
         }
         catch (Exception ex)
         {

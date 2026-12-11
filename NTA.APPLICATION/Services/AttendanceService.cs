@@ -89,6 +89,7 @@ public sealed class AttendanceService : ServiceBase
         {
             AthleteId = athleteId,
             AthleteName = state.Athlete.FullName,
+            PhotoUrl = state.Athlete.PhotoUrl,
             MembershipStatus = state.MembershipStatus,
             MembershipExpiry = AppClock.FormatDate(state.Athlete.MembershipExpiryDate),
             OverdueChargeCount = state.OverdueCharges.Count,

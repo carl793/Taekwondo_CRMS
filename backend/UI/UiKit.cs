@@ -12,26 +12,26 @@ namespace NTA_CRMS.UI;
 /// </summary>
 internal static class UiKit
 {
-    public static readonly Color Sidebar = Pick("#152a31", l => l.Ink);
-    public static readonly Color SidebarHover = Pick("#27434c", l => l.Floor);
-    public static readonly Color SidebarText = Pick("#dce5e7", l => l.Ink);
-    public static readonly Color SidebarCaption = Pick("#94abb1", l => l.Ink2);
-    public static readonly Color Accent = Pick("#f0b44d", l => l.Clay);
-    public static readonly Color Brand = Pick("#176d61", l => l.Sage);
-    public static readonly Color BrandDark = Pick("#0d4f46", l => l.Eyebrow);
-    public static readonly Color BrandPale = Pick("#e3f1ee", l => l.RowSelMid);
-    public static readonly Color Canvas = Pick("#f4f6f6", l => l.Surface);
-    public static readonly Color Ink = Pick("#152128", l => l.Ink);
-    public static readonly Color Muted = Pick("#627078", l => l.Ink2);
-    public static readonly Color Line = Pick("#d9e0e3", l => l.Rule);
-    public static readonly Color Danger = Pick("#b53b43", l => l.ClayInk);
-    public static readonly Color DangerPale = Pick("#fbecee", l => Solid(l, l.WarnBg));
-    public static readonly Color Warning = Pick("#9a6513", l => l.ClayInk);
-    public static readonly Color WarningPale = Pick("#fff4df", l => Solid(l, l.WarnBg));
-    public static readonly Color Info = Pick("#246c98", l => l.Eyebrow);
-    public static readonly Color InfoPale = Pick("#e9f4fa", l => Solid(l, l.ChipBg));
+    public static Color Sidebar => Pick("#152a31", l => l.Ink);
+    public static Color SidebarHover => Pick("#27434c", l => l.Floor);
+    public static Color SidebarText => Pick("#dce5e7", l => l.Ink);
+    public static Color SidebarCaption => Pick("#94abb1", l => l.Ink2);
+    public static Color Accent => Pick("#f0b44d", l => l.Clay);
+    public static Color Brand => Pick("#176d61", l => l.Sage);
+    public static Color BrandDark => Pick("#0d4f46", l => l.Eyebrow);
+    public static Color BrandPale => Pick("#e3f1ee", l => l.RowSelMid);
+    public static Color Canvas => Pick("#f4f6f6", l => l.Surface);
+    public static Color Ink => Pick("#152128", l => l.Ink);
+    public static Color Muted => Pick("#627078", l => l.Ink2);
+    public static Color Line => Pick("#d9e0e3", l => l.Rule);
+    public static Color Danger => Pick("#b53b43", l => l.ClayInk);
+    public static Color DangerPale => Pick("#fbecee", l => Solid(l, l.WarnBg));
+    public static Color Warning => Pick("#9a6513", l => l.ClayInk);
+    public static Color WarningPale => Pick("#fff4df", l => Solid(l, l.WarnBg));
+    public static Color Info => Pick("#246c98", l => l.Eyebrow);
+    public static Color InfoPale => Pick("#e9f4fa", l => Solid(l, l.ChipBg));
     /// <summary>Cards and lists (white in the classic look, the warm surface in the skin).</summary>
-    public static readonly Color Paper = Pick("#ffffff", l => l.Surface);
+    public static Color Paper => Pick("#ffffff", l => l.Surface);
 
     private static Color Pick(string classic, Func<Look, Color> skinned) =>
         Look.Current.Skinned ? skinned(Look.Current) : ColorTranslator.FromHtml(classic);
@@ -254,6 +254,99 @@ internal static class UiKit
         foreach (var o in options) combo.Items.Add(o);
         combo.EndUpdate();
         Select(combo, selected);
+        if (!WideLists.TryGetValue(combo, out _))
+        {
+            WideLists.Add(combo, WideLists);
+            combo.DropDown += (_, _) => WidenList(combo);
+        }
+    }
+
+    /// <summary>The boxes whose open list already widens itself (held weakly: a closed dialog's boxes go with it).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComboBox, object> WideLists = new();
+
+    /// <summary>
+    /// The open list is as wide as its longest item (up to 640 px), so no choice is cut (2026-12-07: an open
+    /// charge, "Promotion test: December promotion test — ₱850.00 (due Dec 15, 2026)", ended in "De…").
+    /// Measured when the list opens, with the font the skin gave the box.
+    /// </summary>
+    private static void WidenList(ComboBox combo)
+    {
+        if (combo.IsDisposed) return;
+        var widest = 0;
+        foreach (var item in combo.Items)
+            widest = Math.Max(widest, TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width);
+        var scroll = combo.Items.Count > combo.MaxDropDownItems ? SystemInformation.VerticalScrollBarWidth : 0;
+        combo.DropDownWidth = Math.Clamp(widest + scroll + Theme.Skin.Px(combo, 12), combo.Width, Theme.Skin.Px(combo, 640));
+    }
+
+    // ---- Layout --------------------------------------------------------------------------
+
+    /// <summary>
+    /// A label sharing a row with buttons on its right (a list's totals beside its actions): it ends just
+    /// before the first visible one, whatever the window's width and whichever buttons show. Its designer width
+    /// held only on the designer's own panel width; on a 1366 x 768 screen the Payments totals ran under
+    /// "Void charge" (2026-12-07).
+    /// </summary>
+    public static void EndBefore(Control label, params Control[] right)
+    {
+        void Fit()
+        {
+            if (label.Parent is not { } parent) return;
+            var edge = right.Where(c => c.Visible && c.Parent == parent).Select(c => c.Left).DefaultIfEmpty(parent.ClientSize.Width).Min();
+            label.Width = Math.Max(0, edge - Theme.Skin.Px(label, 8) - label.Left);
+        }
+        if (label.Parent is { } holder) holder.Layout += (_, _) => Fit();
+        foreach (var c in right)
+        {
+            c.VisibleChanged += (_, _) => Fit();
+            c.LocationChanged += (_, _) => Fit();
+        }
+        Fit();
+    }
+
+    /// <summary>
+    /// A dialog's question that takes the lines it needs (a void or refund question names the charge, the athlete
+    /// and what voiding does): once the skin has given the form its fonts, the prompt grows, everything under it
+    /// moves down by as much, and so does the window's bottom (2026-12-07: the Void charge question lost its last
+    /// three lines). Call after <c>Skin.Attach</c>, so the measuring runs after the skin's own Load step.
+    /// </summary>
+    public static void FitPrompt(Form form, Label prompt)
+    {
+        form.Load += (_, _) =>
+        {
+            var need = prompt.GetPreferredSize(new Size(prompt.Width, 0)).Height + Theme.Skin.Px(prompt, 2);
+            var grow = need - prompt.Height;
+            if (grow <= 0) return;
+            var below = form.Controls.Cast<Control>().Where(c => c != prompt && c.Top >= prompt.Bottom - 2).ToDictionary(c => c, c => c.Bounds);
+            form.ClientSize = new Size(form.ClientSize.Width, form.ClientSize.Height + grow);
+            foreach (var (c, bounds) in below) c.Bounds = new Rectangle(bounds.X, bounds.Y + grow, bounds.Width, bounds.Height);   // whatever their anchors did
+            prompt.Height = need;
+        };
+    }
+
+    /// <summary>
+    /// A text that may need a second line (an event's date, place, organiser and deadline): <paramref name="holder"/>
+    /// grows or shrinks so the label docked in it shows all of it, at any window width (2026-12-07: on a
+    /// 1366 x 768 screen the tournament line was cut in half).
+    /// </summary>
+    public static void GrowToFit(Label label, Control holder, int minHeight)
+    {
+        var busy = false;
+        void Fit()
+        {
+            if (busy || label.Width <= 0) return;
+            busy = true;
+            try
+            {
+                var need = Math.Max(minHeight, label.GetPreferredSize(new Size(label.Width, 0)).Height);
+                if (need != label.Height) holder.Height += need - label.Height;
+            }
+            finally { busy = false; }
+        }
+        label.TextChanged += (_, _) => Fit();
+        label.FontChanged += (_, _) => Fit();
+        holder.SizeChanged += (_, _) => Fit();
+        Fit();
     }
 
     public static void Select(ComboBox combo, object? value)

@@ -62,7 +62,8 @@ public sealed class EmailSendingService : ServiceBase
             db.SaveChanges();
             request = new EmailSendRequest
             {
-                EmailId = e.EmailId, ToAddress = e.ToAddress, ToName = ToName(db, e, recipient.Name), Subject = e.Subject ?? "", Text = e.Body ?? "", ConfirmResend = confirmed
+                EmailId = e.EmailId, ToAddress = e.ToAddress, ToName = ToName(db, e, recipient.Name), Subject = e.Subject ?? "", Text = e.Body ?? "", ConfirmResend = confirmed,
+                Attachments = QrAttachment(db, e)
             };
         }
 
@@ -143,6 +144,31 @@ public sealed class EmailSendingService : ServiceBase
         if (action is not null) Audit(db, action, nameof(EmailLog), emailId, EmailQueueService.Describe(db, e) + (string.IsNullOrEmpty(detail) ? "" : $": {detail}"));
         db.SaveChanges();
         return result;
+    }
+
+    /// <summary>The welcome email carries the athlete's check-in QR code.</summary>
+    internal static bool CarriesQrCode(EmailLog e) => e.TemplateType == EmailTemplateTypes.Welcome && e.RecipientType == EmailRecipientTypes.Athlete;
+
+    /// <summary>
+    /// The check-in QR code as an image inside the welcome email (the code as it is when the email is SENT, so a
+    /// code replaced after the draft was made goes out as the new one). Issued first if this branch's athlete has none.
+    /// </summary>
+    private List<EmailAttachment> QrAttachment(BranchDbContext db, EmailLog e)
+    {
+        if (!CarriesQrCode(e)) return [];
+        var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == e.RecipientId);
+        if (athlete is null) return [];
+        var had = athlete.QrToken is not null;
+        if (AthleteQr.Ensure(athlete, Session.BranchId) is not { } token) return [];
+        if (!had) db.SaveChanges();
+        return
+        [
+            new EmailAttachment
+            {
+                FileName = "check-in-qr-code.png", ContentType = "image/png", Data = AthleteQr.Png(token, 10),
+                InlineCaption = $"{athlete.FirstName}'s check-in QR code: show it at the front desk"
+            }
+        ];
     }
 
     /// <summary>A minor's email is addressed to the guardian.</summary>

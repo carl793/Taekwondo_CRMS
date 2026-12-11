@@ -32,6 +32,7 @@ public partial class DashboardTab : DataTabBase
         _open = open;
         InitializeComponent();
         grid.CellPainting += PaintRecent;   // before the skin's own cell painting
+        GridSkin.Drawn(grid, "Athlete");   // the initials and the name keep their column's width
         UiKit.StyleGrid(grid);
         grid.ColumnHeadersVisible = false;   // a list, not a table
         grid.RowTemplate.Height = Skin.Px(this, 38);

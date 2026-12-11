@@ -132,12 +132,7 @@ public partial class CatalogTab : DataTabBase
             var label = lstKinds.Items[e.Index].ToString() ?? "";
             var text = new Rectangle(item.X + Skin.Px(lstKinds, 12), item.Y, item.Width - Skin.Px(lstKinds, 14), item.Height);
             const TextFormatFlags line = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            if (selected && look.Emboss)
-            {
-                var shifted = text;
-                shifted.Offset(1, 1);
-                TextRenderer.DrawText(e.Graphics, label, SkinFonts.Ui(9f, UiWeight.ExtraBold), shifted, look.EmbossInk, line);
-            }
+            // No letterpress copy under the selected kind: at this size it read as a blur (2026-12-07, Painters.EmbossFrom).
             TextRenderer.DrawText(e.Graphics, label, SkinFonts.Ui(9f, selected ? UiWeight.ExtraBold : UiWeight.SemiBold), text, selected ? look.Ink : look.Ink2, line);
             return;
         }

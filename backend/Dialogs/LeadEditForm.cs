@@ -106,8 +106,11 @@ public partial class LeadEditForm : Form
         }
         else
         {
-            btnConvert.Visible = _model.LeadId is not null && LeadRules.CanConvert(_model.Status);
-            lblMeta.Left = btnConvert.Visible ? 172 : 12;
+            // Visible reads false until the form is shown, so the line's place follows the rule itself
+            // (2026-12-07: it read false here and the "Added ..." line sat under Convert to athlete).
+            var convert = _model.LeadId is not null && LeadRules.CanConvert(_model.Status);
+            btnConvert.Visible = convert;
+            lblMeta.Left = convert ? 172 : 12;
             lblMeta.Text = _model.DateAdded is null ? "New lead" : $"Added {_model.DateAdded}";
         }
     }

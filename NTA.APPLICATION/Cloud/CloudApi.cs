@@ -30,7 +30,7 @@ public sealed class CloudApi
     public CloudApi(string? baseUrl, HttpClient? http = null)
     {
         if (string.IsNullOrWhiteSpace(baseUrl)) return;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _http = http ?? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(30) };
         _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     }
 
@@ -99,6 +99,47 @@ public sealed class CloudApi
         await EnsureOk(response);
         return await response.Content.ReadFromJsonAsync<EmailSendResponse>(ct) ?? new EmailSendResponse();
     }
+
+    /// <summary>Stores an athlete photo through the API (which holds the Cloudinary secret).</summary>
+    public async Task<PhotoUploadResponse> UploadPhotoAsync(string key, byte[] jpeg, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Post, "api/photos", key);
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "file", "photo.jpg");
+        request.Content = form;
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+        return await response.Content.ReadFromJsonAsync<PhotoUploadResponse>(ct)
+               ?? throw new CloudApiException("The cloud did not say where the photo was stored.", response.StatusCode);
+    }
+
+    /// <summary>Deletes a replaced or removed photo (only photos in this club's own folder are accepted).</summary>
+    public async Task DeletePhotoAsync(string key, string publicId, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Post, "api/photos/delete", key);
+        request.Content = JsonContent.Create(new PhotoDeleteRequest { PublicId = publicId });
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+    }
+
+    /// <summary>
+    /// Downloads a stored photo to show it (straight from Cloudinary's delivery network: no branch key is sent).
+    /// Only https addresses, or local files in the API's test mode; at most 5 MB.
+    /// </summary>
+    public async Task<byte[]?> DownloadPhotoAsync(string url, CancellationToken ct = default)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        if (uri.IsFile) return File.Exists(uri.LocalPath) ? await File.ReadAllBytesAsync(uri.LocalPath, ct) : null;
+        if (uri.Scheme != Uri.UriSchemeHttps) return null;
+        using var response = await (_http ?? Downloads).GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 5 * 1024 * 1024) return null;
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        return bytes.Length is > 0 and <= 5 * 1024 * 1024 ? bytes : null;
+    }
+
+    private static readonly HttpClient Downloads = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(20) };
 
     private HttpClient Http => _http ?? throw new InvalidOperationException("Cloud API address (Sync:ApiBaseUrl) is not configured.");
 

@@ -45,7 +45,7 @@ internal static class EventFees
     /// <summary>The charges whose payment was given back.</summary>
     public static HashSet<Guid> Refunded(BranchDbContext db, IReadOnlyCollection<Guid> chargeIds) =>
         chargeIds.Count == 0 ? [] : db.Refunds.AsNoTracking()
-            .Where(r => chargeIds.Contains(r.Payment!.ChargeId) && !r.Payment.IsVoided)
+            .Where(r => !r.Payment!.IsVoided).WhereIn(r => r.Payment!.ChargeId, chargeIds)
             .Select(r => r.Payment!.ChargeId).ToHashSet();
 
     /// <summary>Voids the entry's charge if it is still unpaid. Returns true when it did.</summary>
@@ -65,9 +65,12 @@ internal static class EventFees
     /// </summary>
     public static List<Line> Earlier(BranchDbContext db, IReadOnlyCollection<Guid> current, Guid? testId, Guid? tournamentId, DateOnly today)
     {
+        // The event's own fees (tens of rows); the entries' current fees are left out here, not sent to SQL Server as a list.
+        var currentFees = current.ToHashSet();
         var earlier = db.Charges.AsNoTracking()
             .Where(c => (testId != null && c.PromotionTestId == testId) || (tournamentId != null && c.TournamentId == tournamentId))
-            .Where(c => !current.Contains(c.ChargeId) && c.Status != ChargeStatuses.Void).ToList();
+            .Where(c => c.Status != ChargeStatuses.Void).ToList()
+            .Where(c => !currentFees.Contains(c.ChargeId)).ToList();
         var refunded = Refunded(db, earlier.Select(c => c.ChargeId).ToList());
         return earlier.Select(c => new Line(c, false, EventRules.FeeState(c, refunded.Contains(c.ChargeId), false, today), false)).ToList();
     }

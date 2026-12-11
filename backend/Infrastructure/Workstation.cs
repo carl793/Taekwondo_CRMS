@@ -17,7 +17,8 @@ namespace NTA_CRMS.Infrastructure;
 ///   2. read this database's identity + cached licence (BranchLicense);
 ///   3. at the Main branch, seed the default catalogs (each list once; the club's edits are kept)
 ///      and, on the demo laptop only (Seed:DemoData), fill an empty database with demo transactions;
-///   4. refresh the athletes' age categories (birthdays), then warm up the screens' queries.
+///   4. refresh the athletes' age categories (birthdays), give a check-in QR code to this branch's athletes
+///      registered before codes existed, then warm up the screens' queries.
 /// </summary>
 internal sealed class Workstation
 {
@@ -52,8 +53,11 @@ internal sealed class Workstation
             ClubCatalogSeeder.Seed(Databases, Licence.BranchName, AppConfig.DevUserPassword);
         SeedDemoIfRequested();
         if (Licence is null) return;
+        // Best effort: neither may stop the workstation from opening, but a failure is written to errors.log.
         try { AthleteService.RefreshCategories(Databases); }   // birthdays move athletes between age categories
-        catch { /* best effort: it must never stop the workstation from opening */ }
+        catch (Exception ex) { ErrorLog.Write(ex); }
+        try { AthleteQr.IssueMissing(Databases); }   // athletes from before the QR update (they sync with the next backup); the profile and the welcome email issue a missing code too
+        catch (Exception ex) { ErrorLog.Write(ex); }
         StartWarmup();
     }
 

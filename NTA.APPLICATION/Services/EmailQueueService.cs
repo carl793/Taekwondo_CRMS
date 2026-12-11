@@ -27,7 +27,14 @@ public sealed class EmailQueueService : ServiceBase
         if (filter.Status is { } status) query = query.Where(e => e.Status == status);
         if (filter.TemplateType is { } type) query = query.Where(e => e.TemplateType == type);
 
-        var emails = query.OrderByDescending(e => e.CreatedAt).ToList();
+        // Only what the list shows: no subject or message text (up to 4,000 characters each), which SQL Server had to
+        // read and sort for every email the club ever drafted (a 6 MB memory request; NFR pass, 2026-12-07).
+        // Drafts made together share one CreatedAt: the id (sequential) keeps their order the same on every refresh.
+        var emails = query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.EmailId).Select(e => new EmailLog
+        {
+            EmailId = e.EmailId, RecipientType = e.RecipientType, RecipientId = e.RecipientId, TemplateType = e.TemplateType,
+            Status = e.Status, SentAt = e.SentAt, ToAddress = e.ToAddress, LastError = e.LastError, CreatedAt = e.CreatedAt
+        }).ToList();
         var recipients = Recipients(db, emails);
         var templates = TemplateNames(db);
 
@@ -80,7 +87,8 @@ public sealed class EmailQueueService : ServiceBase
             CanDiscard = e.Status is EmailStatuses.DraftPendingReview or EmailStatuses.Approved or EmailStatuses.Failed,
             Problem = waiting ? recipient?.Problem : null,
             Warning = waiting ? NoLongerApplies(db, e) : null,
-            LastError = e.Status is EmailStatuses.Failed or EmailStatuses.Sending ? e.LastError : null
+            LastError = e.Status is EmailStatuses.Failed or EmailStatuses.Sending ? e.LastError : null,
+            Attachment = EmailSendingService.CarriesQrCode(e) ? "the athlete's check-in QR code" : null
         });
     }
 
@@ -157,9 +165,9 @@ public sealed class EmailQueueService : ServiceBase
         var leadIds = emails.Where(e => e.RecipientType == EmailRecipientTypes.Lead).Select(e => e.RecipientId).Distinct().ToList();
         var athleteIds = emails.Where(e => e.RecipientType == EmailRecipientTypes.Athlete).Select(e => e.RecipientId).Distinct().ToList();
         var result = new Dictionary<(string, Guid), Recipient>();
-        foreach (var l in db.Leads.AsNoTracking().IgnoreQueryFilters().Where(l => leadIds.Contains(l.LeadId)).ToList())
+        foreach (var l in db.Leads.AsNoTracking().IgnoreQueryFilters().WhereIn(l => l.LeadId, leadIds).ToList())
             result[(EmailRecipientTypes.Lead, l.LeadId)] = new Recipient(l.FullName, l.Email, AddressProblem(l.Email));
-        foreach (var a in db.Athletes.AsNoTracking().IgnoreQueryFilters().Where(a => athleteIds.Contains(a.AthleteId)).ToList())
+        foreach (var a in db.Athletes.AsNoTracking().IgnoreQueryFilters().WhereIn(a => a.AthleteId, athleteIds).ToList())
             result[(EmailRecipientTypes.Athlete, a.AthleteId)] = new Recipient(a.FullName, a.Email,
                 AddressProblem(a.Email) ?? (a.EmailOptIn ? null : "this athlete no longer agrees to email updates"));
         return result;

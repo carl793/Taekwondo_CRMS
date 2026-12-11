@@ -30,6 +30,8 @@ public sealed class ChartStyle
     public Dictionary<string, string> Series { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The legend under the graph instead of above it.</summary>
     public bool LegendBelow { get; init; }
+    /// <summary>Numbers printed on a filled mark (the funnel's bars): white on the day colours, dark on the app's night colours.</summary>
+    public string OnMark { get; init; } = "#FFFFFF";
 
     /// <summary>The reports' look: teal and amber family, checked for colour-blind separation.</summary>
     public static ChartStyle Print { get; } = new()
@@ -496,7 +498,7 @@ public static class ChartRenderer
             Box(plot, cx - Half(i), y - barH / 2, cx + Half(i), y + barH / 2, color);
             Text(plot, chart.Labels[i], left - 8, y, Alignment.MiddleRight, style.Ink, 11);
             var inside = Half(i) * 2 > 34;
-            Text(plot, values[i].ToString("#,##0"), inside ? cx : cx + Half(i) + 4, y, inside ? Alignment.MiddleCenter : Alignment.MiddleLeft, inside ? "#FFFFFF" : style.Ink, 11, bold: true);
+            Text(plot, values[i].ToString("#,##0"), inside ? cx : cx + Half(i) + 4, y, inside ? Alignment.MiddleCenter : Alignment.MiddleLeft, inside ? style.OnMark : style.Ink, 11, bold: true);
             if (i > 0) Text(plot, values[0] == 0 ? "—" : $"{values[i] / values[0]:0%}", width - 4, y, Alignment.MiddleRight, style.Muted, 11, bold: true);
             areas.Add(new Area(0, y - rowH / 2, width, y + rowH / 2, i == 0 || values[0] == 0 ? Tip(chart, i) : $"{Tip(chart, i)} ({values[i] / values[0]:0%} of {chart.Labels[0].ToLowerInvariant()})"));
         }

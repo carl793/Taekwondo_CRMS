@@ -41,7 +41,7 @@ var t = new Thread(() =>
 });
 t.SetApartmentState(ApartmentState.STA);
 t.Start();
-if (!t.Join(TimeSpan.FromMinutes(12))) { Console.WriteLine("TIMEOUT: the probe is blocked (a message box?)"); Environment.Exit(2); }
+if (!t.Join(TimeSpan.FromMinutes(20))) { Console.WriteLine("TIMEOUT: the probe is blocked (a message box?)"); Environment.Exit(2); }
 
 static class Probe
 {
@@ -68,15 +68,29 @@ static class Probe
     public static void Run()
     {
         var desk = Assembly.LoadFrom(Path.Combine(Desk, "NTA_CRMS.dll"));
+        // Display choices from a file of the probe's own (never the user's): NTA_UI_THEME=dark runs every screen at night.
+        var prefs = Path.Combine(Path.GetTempPath(), "nta-ui-probe-preferences.json");
+        var theme = Environment.GetEnvironmentVariable("NTA_UI_THEME") == "dark" ? "dark" : "light";
+        File.WriteAllText(prefs, $"{{\"theme\": \"{theme}\"}}");
+        desk.GetType("NTA_CRMS.UI.Theme.UiPreferences", true)!.GetProperty("FilePath", Any)!.SetValue(null, prefs);
+        Console.WriteLine($"Theme: {theme}");
         var prov = Assembly.LoadFrom(Path.Combine(Prov, "NTA_Provider.dll"));
         var appl = Assembly.LoadFrom(Path.Combine(Desk, "NTA.APPLICATION.dll"));
         var infra = Assembly.LoadFrom(Path.Combine(Desk, "NTA.INFRASTRUCTURE.dll"));
         var domain = Assembly.LoadFrom(Path.Combine(Desk, "NTA.DOMAIN.dll"));
+        // Never the PC's real camera (the photo and scan windows show a placeholder), and photos in a folder of the probe's own.
+        desk.GetType("NTA_CRMS.UI.Camera.CameraView", true)!.GetProperty("Disabled", Any)!.SetValue(null, true);
+        var photoRoot = Path.Combine(Path.GetTempPath(), "nta-ui-probe-photos");
+        appl.GetType("NTA.APPLICATION.Services.PhotoStore", true)!.GetProperty("Root", Any)!.SetValue(null, photoRoot);
         string[] dbs = ["NTA_T_UiMain", "NTA_T_UiMaster", "NTA_T_UiLab2"];
         // NTA_UI_ONLY=lab2: a quicker run for checking screens while working on them. It skips the
         // Provider Console and the Basic/Standard/Premium passes; every Lab 2 screen, dialog and picture still runs.
         var quick = Environment.GetEnvironmentVariable("NTA_UI_ONLY") == "lab2";
         if (quick) Console.WriteLine("QUICK RUN (NTA_UI_ONLY=lab2): Provider Console and the three tier passes are skipped.");
+        // NTA_UI_KEEPDB=1: the Lab 2 database is kept between runs and seeded only once (a rerun takes minutes, not a
+        // quarter of an hour; for checking screens while working on them). The other throwaway databases are made afresh.
+        var keepLab2 = Environment.GetEnvironmentVariable("NTA_UI_KEEPDB") == "1";
+        if (keepLab2) dbs = dbs.Where(d => d != "NTA_T_UiLab2").ToArray();
         Drop(dbs);
         try
         {
@@ -212,11 +226,19 @@ static class Probe
             ((Task)ws2.GetType().GetProperty("Startup")!.GetValue(ws2)!).Wait();
             var dbs2 = ws2.GetType().GetProperty("Databases")!.GetValue(ws2)!;
             // NTA_UI_LAB2_TIER=Premium: the same pass with Premium, for pictures of the Lab 3 tabs (Branch Management, Consolidation).
-            ActivateByHand(appl, infra, domain, dbs2, protector, Environment.GetEnvironmentVariable("NTA_UI_LAB2_TIER") is { Length: > 0 } t2 ? t2 : "Standard", "NTA_T_UiLab2");
+            // NTA_UI_REEL (the product video) runs as a Premium club with a name of its own.
+            var reel = Environment.GetEnvironmentVariable("NTA_UI_REEL");
+            ActivateByHand(appl, infra, domain, dbs2, protector, reel is { Length: > 0 } ? "Premium" : Environment.GetEnvironmentVariable("NTA_UI_LAB2_TIER") is { Length: > 0 } t2 ? t2 : "Standard", "NTA_T_UiLab2",
+                reel is { Length: > 0 } ? "Katma Taekwondo Club" : "Probe Club");
             var licences2 = ws2.GetType().GetProperty("Licences")!.GetValue(ws2)!;
             var licence2 = licences2.GetType().GetMethod("LoadLocal")!.Invoke(licences2, null)!;
             Check("demo data seeded (Standard)", () =>
             {
+                if (keepLab2 && !(bool)appl.GetType("NTA.APPLICATION.Seeding.DemoDataSeeder")!.GetMethod("IsEmpty")!.Invoke(null, [dbs2])!)
+                {
+                    Console.WriteLine("      (kept from the last run: NTA_UI_KEEPDB=1)");
+                    return;
+                }
                 var seeded = appl.GetType("NTA.APPLICATION.Seeding.DemoDataSeeder")!.GetMethod("Seed")!.Invoke(null, [dbs2, licence2, 200])!;
                 if (!(bool)seeded.GetType().GetProperty("Succeeded")!.GetValue(seeded)!) throw new Exception((string)seeded.GetType().GetProperty("ErrorText")!.GetValue(seeded)!);
             });
@@ -227,6 +249,11 @@ static class Probe
                 return New(desk, "NTA_CRMS.UI.AppServices", ws2, login2.GetType().GetProperty("Value")!.GetValue(login2)!);
             }
             var admin2 = SignIn("admin@nta.local");
+            if (reel is { Length: > 0 })
+            {
+                Check("product video footage (pictures)", () => Console.WriteLine("      " + ReelCheck.Run(desk, admin2, reel)));
+                return;
+            }
             if (Environment.GetEnvironmentVariable("NTA_UI_MOTION") is { Length: > 0 } motionFolder)
             {
                 Check("animations on screen (pictures)", () => MotionCheck.Run(desk, admin2, motionFolder));
@@ -244,6 +271,8 @@ static class Probe
             }
             Check("Standard Admin: every tab, then every Lab 2 dialog", () =>
                 Console.WriteLine("      " + Lab2Probe.Screens(desk, admin2, form => Console.WriteLine("      dialogs: " + string.Join(" | ", Lab2Probe.Dialogs(desk, admin2, form))))));
+            Check("Dark mode switched from the settings menu and back (every screen recoloured, choice saved)", () =>
+                Console.WriteLine("      " + ThemeCheck.Run(desk, admin2)));
             Check("Sign-in window with two workstations (fits; picker shown)", () =>
             {
                 var two = (System.Collections.IList)Activator.CreateInstance(listType)!;
@@ -374,7 +403,7 @@ static class Probe
             System.Linq.Expressions.Expression.Convert(call, resultType), p).Compile();
     }
 
-    static void ActivateByHand(Assembly appl, Assembly infra, Assembly domain, object databases, object protector, string tier, string dbName = "NTA_T_UiMain")
+    static void ActivateByHand(Assembly appl, Assembly infra, Assembly domain, object databases, object protector, string tier, string dbName = "NTA_T_UiMain", string club = "Probe Club")
     {
         var features = domain.GetType("NTA.DOMAIN.Licensing.Features")!;
         var codesFor = features.GetMethod("DefaultCodesFor")!;
@@ -387,9 +416,10 @@ static class Probe
         var key = (string)protector.GetType().GetMethod("Protect")!.Invoke(protector, ["nta_probe"])!;
         var cmd = new SqlCommand(@"INSERT INTO BranchLicenses (BranchLicenseId, CompanyId, CompanyCode, CompanyName, BranchId, BranchName, IsMainBranch, Tier,
             SubscriptionEndDate, IsSuspended, GrantedFeatures, BasicFeatures, MaxBranches, ProtectedSyncKey, ActivatedAt, RefreshedAt, CreatedAt, UpdatedAt)
-            VALUES (NEWID(), NEWID(), 'TENANT-A', 'Probe Club', @b, 'Main Branch', 1, @tier, NULL, 0, @g, @basic, NULL, @k, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME())", conn);
+            VALUES (NEWID(), NEWID(), 'TENANT-A', @club, @b, 'Main Branch', 1, @tier, NULL, 0, @g, @basic, NULL, @k, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME())", conn);
         cmd.Parameters.AddWithValue("@b", branchId);
         cmd.Parameters.AddWithValue("@tier", tier);
+        cmd.Parameters.AddWithValue("@club", club);
         cmd.Parameters.AddWithValue("@g", Codes(tier));
         cmd.Parameters.AddWithValue("@basic", Codes("Basic"));
         cmd.Parameters.AddWithValue("@k", key);

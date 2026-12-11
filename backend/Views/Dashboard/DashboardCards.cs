@@ -45,6 +45,11 @@ internal sealed class StatCard : Control
         Skin.Hover(this, false);
     }
 
+    // The classic look's card fonts, made once (not on every repaint).
+    private static readonly Font ClassicTitle = new("Segoe UI", 9F, FontStyle.Bold);
+    private static readonly Font ClassicValue = new("Segoe UI", 20F, FontStyle.Bold);
+    private static readonly Font ClassicNote = new("Segoe UI", 8.25F);
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);   // with the skin: the raised face (painted by the skin's handler)
@@ -52,9 +57,9 @@ internal sealed class StatCard : Control
         if (!Skin.On)
         {
             ControlPaint.DrawBorder(g, ClientRectangle, UiKit.Line, ButtonBorderStyle.Solid);
-            TextRenderer.DrawText(g, Title, new Font("Segoe UI", 9F, FontStyle.Bold), new Point(14, 12), UiKit.Ink);
-            TextRenderer.DrawText(g, Value, new Font("Segoe UI", 20F, FontStyle.Bold), new Point(12, 32), Card.Attention ? UiKit.Warning : UiKit.Ink);
-            TextRenderer.DrawText(g, Card.Note, new Font("Segoe UI", 8.25F), new Rectangle(14, Height - 26, Width - 28, 18),
+            TextRenderer.DrawText(g, Title, ClassicTitle, new Point(14, 12), UiKit.Ink);
+            TextRenderer.DrawText(g, Value, ClassicValue, new Point(12, 32), Card.Attention ? UiKit.Warning : UiKit.Ink);
+            TextRenderer.DrawText(g, Card.Note, ClassicNote, new Rectangle(14, Height - 26, Width - 28, 18),
                 Card.Attention ? UiKit.Warning : UiKit.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             return;
         }

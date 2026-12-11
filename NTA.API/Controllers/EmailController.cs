@@ -46,6 +46,7 @@ public sealed class EmailController(MasterCrmDbContext master, BranchKeyAuthenti
         if (subject.Length == 0 || subject.Length > MaxSubject) return BadRequest(new { error = $"Subject: 1 to {MaxSubject} characters." });
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > MaxText) return BadRequest(new { error = $"Message: 1 to {MaxText} characters." });
         if (!MailboxAddress.TryParse(OneLine(request.ToAddress), out var recipient)) return BadRequest(new { error = "The recipient's email address is not valid." });
+        if (AttachmentProblem(request.Attachments) is { } attachmentProblem) return BadRequest(new { error = attachmentProblem });
 
         var gate = Gates[(int)((uint)request.EmailId.GetHashCode() % (uint)Gates.Length)];
         await gate.WaitAsync();
@@ -115,8 +116,64 @@ public sealed class EmailController(MasterCrmDbContext master, BranchKeyAuthenti
         }
         else message.To.Add(new MailboxAddress(OneLine(request.ToName), recipient.Address));
         message.Subject = subject;
-        message.Body = new TextPart("plain") { Text = request.Text };
+        message.Body = Body(request);
         return message;
+    }
+
+    private const int MaxAttachments = 3, MaxAttachmentBytes = 512 * 1024;
+
+    /// <summary>Only small PNG or JPEG images travel with an email (the welcome email's QR code).</summary>
+    private static string? AttachmentProblem(List<EmailAttachment>? attachments)
+    {
+        if (attachments is not { Count: > 0 }) return null;
+        if (attachments.Count > MaxAttachments) return $"At most {MaxAttachments} images can go with one email.";
+        foreach (var a in attachments)
+        {
+            if (a.Data is not { Length: > 0 } data || data.Length > MaxAttachmentBytes) return "An image sent with the email is empty or larger than 512 KB.";
+            var png = data.Length > 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47;
+            var jpeg = data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+            if (!(png && a.ContentType == "image/png") && !(jpeg && a.ContentType == "image/jpeg")) return "Only PNG or JPEG images can go with an email.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The text staff approved, exactly. With images: that same text plus an HTML copy of it showing the inline
+    /// images under their captions (e.g. the check-in QR code), and every image also as a file to save or print.
+    /// </summary>
+    private static MimeEntity Body(EmailSendRequest request)
+    {
+        if (request.Attachments is not { Count: > 0 } images) return new TextPart("plain") { Text = request.Text };
+        var builder = new BodyBuilder { TextBody = request.Text };
+        var html = new System.Text.StringBuilder();
+        html.Append("<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;color:#2b2f29\">");
+        html.Append(System.Net.WebUtility.HtmlEncode(request.Text).Replace("\r\n", "\n").Replace("\n", "<br>"));
+        foreach (var image in images)
+        {
+            var name = SafeFileName(image.FileName, image.ContentType);
+            if (image.InlineCaption is { } caption)
+            {
+                var inline = builder.LinkedResources.Add(name, image.Data, ContentType.Parse(image.ContentType));
+                inline.ContentId = MimeKit.Utils.MimeUtils.GenerateMessageId();
+                html.Append("<div style=\"margin-top:24px;padding:16px;border:1px solid #d9d4c4;border-radius:12px;display:inline-block;text-align:center\">")
+                    .Append("<div style=\"font-weight:600;margin-bottom:8px\">").Append(System.Net.WebUtility.HtmlEncode(OneLine(caption))).Append("</div>")
+                    .Append("<img src=\"cid:").Append(inline.ContentId).Append("\" alt=\"").Append(System.Net.WebUtility.HtmlEncode(OneLine(caption)))
+                    .Append("\" width=\"240\" height=\"240\" style=\"display:block;margin:0 auto\"></div>");
+            }
+            builder.Attachments.Add(name, image.Data, ContentType.Parse(image.ContentType));
+        }
+        html.Append("</div>");
+        builder.HtmlBody = html.ToString();
+        return builder.ToMessageBody();
+    }
+
+    private static string SafeFileName(string? name, string contentType)
+    {
+        var clean = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.').ToArray()).Trim('.');
+        if (clean.Length == 0) clean = "image";
+        if (clean.Length > 60) clean = clean[..60];
+        var extension = contentType == "image/png" ? ".png" : ".jpg";
+        return clean.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? clean : clean + extension;
     }
 
     private async Task SendSmtpAsync(MimeMessage message)

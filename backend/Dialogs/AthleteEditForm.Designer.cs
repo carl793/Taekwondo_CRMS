@@ -44,6 +44,9 @@ partial class AthleteEditForm
         cboSpecialization = new ComboBox();
         lblBelt = new Label();
         cboBelt = new ComboBox();
+        lblPhoto = new Label();
+        btnPhoto = new Button();
+        picPhoto = new NTA_CRMS.UI.Camera.AthletePortrait();
         grpContact = new GroupBox();
         lblContact = new Label();
         txtContact = new TextBox();
@@ -188,6 +191,9 @@ partial class AthleteEditForm
         grpPersonal.Controls.Add(cboSpecialization);
         grpPersonal.Controls.Add(lblBelt);
         grpPersonal.Controls.Add(cboBelt);
+        grpPersonal.Controls.Add(lblPhoto);
+        grpPersonal.Controls.Add(btnPhoto);
+        grpPersonal.Controls.Add(picPhoto);
         grpPersonal.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         grpPersonal.Location = new Point(12, 8);
         grpPersonal.Name = "grpPersonal";
@@ -353,6 +359,29 @@ partial class AthleteEditForm
         cboBelt.Name = "cboBelt";
         cboBelt.Size = new Size(170, 23);
         cboBelt.TabIndex = 19;
+        //
+        // lblPhoto
+        //
+        lblPhoto.AutoSize = true;
+        lblPhoto.Location = new Point(196, 180);
+        lblPhoto.Name = "lblPhoto";
+        lblPhoto.Text = "Photo (optional)";
+        //
+        // btnPhoto
+        //
+        btnPhoto.Location = new Point(196, 197);
+        btnPhoto.Name = "btnPhoto";
+        btnPhoto.Size = new Size(170, 28);
+        btnPhoto.TabIndex = 20;
+        btnPhoto.Text = "Add photo...";
+        btnPhoto.Click += btnPhoto_Click;
+        //
+        // picPhoto
+        //
+        picPhoto.Location = new Point(376, 166);
+        picPhoto.Name = "picPhoto";
+        picPhoto.Size = new Size(64, 64);
+        picPhoto.TabIndex = 21;
         // 
         // grpContact
         // 
@@ -875,6 +904,9 @@ partial class AthleteEditForm
     private ComboBox cboSpecialization;
     private Label lblBelt;
     private ComboBox cboBelt;
+    private Label lblPhoto;
+    private Button btnPhoto;
+    private NTA_CRMS.UI.Camera.AthletePortrait picPhoto;
     private GroupBox grpContact;
     private Label lblContact;
     private TextBox txtContact;

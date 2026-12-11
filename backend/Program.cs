@@ -1,6 +1,11 @@
 using NTA.APPLICATION.Cloud;
+using NTA.INFRASTRUCTURE.data;
 using NTA_CRMS.Infrastructure;
 using NTA_CRMS.UI;
+
+// Every Windows function this app calls (user32, gdi32, dwmapi, uxtheme) is loaded from System32 only,
+// never from the app's folder or the current directory (DLL planting).
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace NTA_CRMS;
 
@@ -13,11 +18,23 @@ internal static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
         {
+            // Text longer than its field holds: the person fixes it in the same window (nothing was saved, nothing to log).
+            if (e.Exception.GetBaseException() is FieldTooLongException tooLong)
+            {
+                MessageBox.Show(tooLong.Message, "NTA Athlete CRMS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             var saved = ErrorLog.Write(e.Exception);
             MessageBox.Show(Describe(e.Exception) + (saved is null ? "" : $"\n\nThe details were saved in {saved}."),
                 "Unexpected error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception ex) ErrorLog.Write(ex); };
+        // Background work nobody waited for (warm-up, counts): its errors are written down instead of being lost.
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            ErrorLog.Write(e.Exception);
+            e.SetObserved();
+        };
 
         var profiles = AppConfig.Workstations;
         if (profiles.Count == 0)

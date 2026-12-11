@@ -39,6 +39,24 @@ public partial class CatalogItemForm : Form
         Arrange();
     }
 
+    /// <summary>
+    /// The skin gives the form its own fonts as it loads, wider than the designer's: the hint is measured again
+    /// in the font it is shown in, and what is below it moves with it (2026-12-07: the belt and weight-class
+    /// hints lost their last line).
+    /// </summary>
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var need = lblHint.GetPreferredSize(new Size(lblHint.Width, 0)).Height + 4;
+        var grow = need - lblHint.Height;
+        if (grow <= 0) return;
+        lblHint.Height = need;
+        lblError.Top += grow;
+        btnSave.Top += grow;
+        btnCancel.Top += grow;
+        ClientSize = new Size(ClientSize.Width, ClientSize.Height + grow);
+    }
+
     /// <returns>True when saved.</returns>
     internal static bool Open(IWin32Window owner, AppServices services, string kind, Guid? id)
     {

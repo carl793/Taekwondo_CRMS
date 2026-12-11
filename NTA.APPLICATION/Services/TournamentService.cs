@@ -244,7 +244,7 @@ public sealed class TournamentService : ServiceBase
     {
         var today = AppClock.Today;
         var ids = picks.Select(p => p.AthleteId).ToList();
-        var athletes = db.Athletes.AsNoTracking().Where(a => ids.Contains(a.AthleteId)).ToDictionary(a => a.AthleteId);
+        var athletes = db.Athletes.AsNoTracking().WhereIn(a => a.AthleteId, ids).ToDictionary(a => a.AthleteId);
         var existing = LoadEntries(db, e.TournamentId, tracking: true).ToDictionary(r => r.AthleteId);
         var refused = new List<(Guid, string, string)>();
         var accepted = new List<(Athlete Athlete, string Discipline)>();

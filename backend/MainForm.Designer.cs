@@ -320,31 +320,35 @@ partial class MainForm
         mnuSettingsTitle.Enabled = false;
         mnuSettingsTitle.Name = "mnuSettingsTitle";
         mnuSettingsTitle.Size = new Size(259, 22);
-        mnuSettingsTitle.Text = "Settings (coming in a later update)";
+        mnuSettingsTitle.Text = "Settings";
         //
         // mnuDarkMode
         //
+        mnuDarkMode.CheckOnClick = true;
         mnuDarkMode.Name = "mnuDarkMode";
         mnuDarkMode.Size = new Size(259, 22);
         mnuDarkMode.Text = "Dark mode";
         //
         // mnuLargerText
         //
+        mnuLargerText.Enabled = false;
         mnuLargerText.Name = "mnuLargerText";
         mnuLargerText.Size = new Size(259, 22);
-        mnuLargerText.Text = "Larger text";
+        mnuLargerText.Text = "Larger text (coming later)";
         //
         // mnuNoAnimations
         //
+        mnuNoAnimations.Enabled = false;
         mnuNoAnimations.Name = "mnuNoAnimations";
         mnuNoAnimations.Size = new Size(259, 22);
-        mnuNoAnimations.Text = "Turn off animations";
+        mnuNoAnimations.Text = "Turn off animations (coming later)";
         //
         // mnuSimpleLook
         //
+        mnuSimpleLook.Enabled = false;
         mnuSimpleLook.Name = "mnuSimpleLook";
         mnuSimpleLook.Size = new Size(259, 22);
-        mnuSimpleLook.Text = "Simple look (no shadows)";
+        mnuSimpleLook.Text = "Simple look (coming later)";
         //
         // btnLogout
         //

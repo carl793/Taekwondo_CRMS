@@ -69,10 +69,12 @@ public sealed class DashboardService : ServiceBase
         }
 
         DashboardCard? leads = null, trials = null;
-        if (CanRead(Features.TrialBookings))
+        // Scheduled trials, read once for both cards that use them.
+        var scheduled = CanRead(Features.TrialBookings)
+            ? db.TrialSessions.AsNoTracking().Where(t => t.Status == TrialStatuses.Scheduled).Select(t => t.ScheduledAt).ToList()
+            : null;
+        if (scheduled is { } booked)
         {
-            var booked = db.TrialSessions.AsNoTracking().Where(t => t.Status == TrialStatuses.Scheduled)
-                .Select(t => t.ScheduledAt).ToList();
             var late = booked.Count(at => at < now);
             var coming = booked.Where(at => at >= now && at < now.AddDays(7)).OrderBy(at => at).ToList();
             trials = new DashboardCard(coming.Count,
@@ -86,10 +88,8 @@ public sealed class DashboardService : ServiceBase
                 l.Status == LeadStatuses.New || l.Status == LeadStatuses.Contacted || l.Status == LeadStatuses.FollowUp);
             var note = $"{pending} lead(s) in the pipeline";
             var attention = false;
-            if (CanRead(Features.TrialBookings))
+            if (scheduled is not null)
             {
-                var scheduled = db.TrialSessions.AsNoTracking().Where(t => t.Status == TrialStatuses.Scheduled)
-                    .Select(t => t.ScheduledAt).ToList();
                 var overdue = scheduled.Count(at => at < now);
                 var upcoming = scheduled.Count(at => at >= now && at < now.AddDays(7));
                 attention = overdue > 0;

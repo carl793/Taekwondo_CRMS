@@ -30,6 +30,7 @@ public partial class EmailReviewForm : Form
         lblMeta.Text = $"{email.TemplateType}  ·  {email.Status}  ·  " +
                        (string.IsNullOrWhiteSpace(email.RecipientEmail) ? "⚠ recipient has no email address on file" : email.RecipientEmail);
         lblFrom.Text = FromLine(services);
+        if (email.Attachment is { } attachment) lblBody.Text = $"Body  ·  sent with {attachment}, shown under the text";
         txtSubject.Text = email.Subject;
         txtBody.Text = email.Body;
         txtSubject.ReadOnly = txtBody.ReadOnly = !email.CanEdit;
@@ -41,7 +42,9 @@ public partial class EmailReviewForm : Form
         btnSend.Text = email.CanApprove ? "Approve and send" : email.LastError is null ? "Send now" : "Retry";
         PageHelp.Attach(btnHelp, "This app only sends: members reply to the club's mailbox shown above, and staff answer them from there." + Environment.NewLine +
             "Approve and send sends the reviewed text now. \"Mark as Sent\" records an email you sent by hand, so the record stays accurate. " +
-            "Nothing is ever sent without a person reviewing it.");
+            "Nothing is ever sent without a person reviewing it." +
+            (email.Attachment is null ? "" : Environment.NewLine + "The welcome email also shows the athlete's check-in QR code under this text (and attaches it as an image), " +
+             "so they can check in by showing it at the desk."));
         lblWarning.Text = string.Join("  ", new[]
         {
             email.Problem is { } problem ? $"Can't be sent: {problem}." : "",

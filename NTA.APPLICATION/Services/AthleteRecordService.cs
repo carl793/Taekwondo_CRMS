@@ -178,6 +178,13 @@ public sealed class AthleteRecordService : ServiceBase
             AthleteId = a.AthleteId,
             FullName = a.FullName,
             CanEdit = Session.HasAtLeast(UserRoles.Manager) && Session.CanWrite(Features.Registration),
+            PhotoUrl = a.PhotoUrl,
+            PhotoPending = PhotoStore.IsPending(a.AthleteId),
+            CanSetPhoto = Session.CanWrite(Features.Registration) && a.BranchId == Session.BranchId
+                          && (a.PhotoUrl is null && !PhotoStore.IsPending(a.AthleteId) || Session.HasAtLeast(UserRoles.Manager)),
+            CanRemovePhoto = Session.CanWrite(Features.Registration) && a.BranchId == Session.BranchId && Session.HasAtLeast(UserRoles.Manager)
+                             && (a.PhotoUrl is not null || PhotoStore.IsPending(a.AthleteId)),
+            CanReplaceQr = Session.CanWrite(Features.Registration) && a.BranchId == Session.BranchId && Session.HasAtLeast(UserRoles.Manager),
             Gender = a.Gender,
             Birthdate = AppClock.FormatDate(a.Birthdate),
             Age = AthleteRules.ComputeAge(a.Birthdate, today),

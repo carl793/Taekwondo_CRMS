@@ -33,7 +33,9 @@ public partial class CancelMembershipForm : Form
         chkKeepOwed.Visible = preview.UnpaidRunning > 0;
         lblEntries.Text = preview.OpenEntries.Count == 0 ? "No open test or tournament entries."
             : $"Open events ({preview.OpenEntries.Count}):\r\n" + string.Join("\r\n", preview.OpenEntries.Take(3)) + (preview.OpenEntries.Count > 3 ? $"\r\n…and {preview.OpenEntries.Count - 3} more" : "");
-        new ToolTip().SetToolTip(lblEntries, string.Join("\r\n", preview.OpenEntries));
+        var entriesTip = new ToolTip();
+        Disposed += (_, _) => entriesTip.Dispose();
+        entriesTip.SetToolTip(lblEntries, string.Join("\r\n", preview.OpenEntries));
         chkWithdraw.Visible = chkRefundEntries.Visible = preview.OpenEntries.Count > 0;
         BuildPeriods();
     }

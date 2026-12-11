@@ -53,9 +53,9 @@ internal static class Inputs
                 break;
             case DateTimePicker date:
                 Font(date);
-                date.CalendarMonthBackground = L.Paper;
+                date.CalendarMonthBackground = L.Popup;
                 date.CalendarTitleBackColor = L.Sage;
-                date.CalendarTitleForeColor = L.Paper;
+                date.CalendarTitleForeColor = L.OnPrimary;
                 date.CalendarForeColor = L.Ink;
                 st.Well = Around(date, 4, 3);
                 st.WellSet = true;
@@ -150,7 +150,7 @@ internal static class Inputs
         var pressed = Control.MouseButtons == MouseButtons.Left && spin.ClientRectangle.Contains(spin.PointToClient(Control.MousePosition))
             ? spin.PointToClient(Control.MousePosition).Y < half ? 1 : 2 : 0;
         var size = Math.Min(spin.Width, half + Skin.Px(spin, 4));
-        Color Ink(int part) => !number.Enabled ? Look.Mix(L.Ink2, L.Surface, 0.6) : pressed == part ? L.Ink : L.Ink2;
+        Color Ink(int part) => !number.Enabled ? Painters.Unavailable : pressed == part ? L.Ink : L.Ink2;
         Icons.Draw(g, Icons.Up, new RectangleF((spin.Width - size) / 2f, half - size + Skin.Px(spin, 3), size, size), Ink(1));
         Icons.Draw(g, Icons.Down, new RectangleF((spin.Width - size) / 2f, half - Skin.Px(spin, 3), size, size), Ink(2));
     }
@@ -161,12 +161,12 @@ internal static class Inputs
         if (sender is not ComboBox combo) return;
         var edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
         var hot = (e.State & DrawItemState.Selected) != 0 && !edit;
-        using (var back = new SolidBrush(edit ? L.Surface : hot ? L.RowSelMid : L.Paper))
+        using (var back = new SolidBrush(edit ? L.Surface : hot ? L.RowSelMid : L.Popup))
             e.Graphics.FillRectangle(back, e.Bounds);
         if (e.Index < 0) return;
         var text = combo.GetItemText(combo.Items[e.Index]);
         var bounds = Rectangle.Inflate(e.Bounds, -Skin.Px(combo, 6), 0);
-        var ink = combo.Enabled ? L.Ink : Look.Mix(L.Ink2, L.Surface, 0.6);
+        var ink = combo.Enabled ? L.Ink : Painters.Unavailable;
         // A bold field (the payment counter's athlete) keeps its list items regular; the hot one is bold.
         var font = hot ? SkinFonts.Records(combo.Font.SizeInPoints, bold: true) : combo.Font.Bold ? SkinFonts.Records(combo.Font.SizeInPoints) : combo.Font;
         TextRenderer.DrawText(e.Graphics, text, font, bounds, ink,
@@ -255,13 +255,14 @@ internal sealed class ComboSkin : NativeWindow
         if (_combo.DropDownStyle == ComboBoxStyle.DropDownList)
         {
             var text = _combo.SelectedIndex >= 0 ? _combo.GetItemText(_combo.SelectedItem) : _combo.Text;
-            var ink = enabled ? look.Ink : Look.Mix(look.Ink2, look.Surface, 0.6);
+            var ink = enabled ? look.Ink : Painters.Unavailable;   // muted but crisp (it was 2.4:1)
             if (_combo.SelectedItem is ListOption { Value: null }) ink = enabled ? look.Ink2 : ink;   // the "— choose —" prompt
+            Painters.Fits(_combo, g, text ?? "", _combo.Font, rect.Width - button - Skin.Px(_combo, 8));
             TextRenderer.DrawText(g, text, _combo.Font, new Rectangle(Skin.Px(_combo, 8), 0, rect.Width - button - Skin.Px(_combo, 8), rect.Height), ink,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
         var chevron = Skin.Px(_combo, 16);
-        var iconInk = !enabled ? Look.Mix(look.Ink2, look.Surface, 0.6) : _hover || _combo.DroppedDown ? look.Ink : look.Ink2;
+        var iconInk = !enabled ? Painters.Unavailable : _hover || _combo.DroppedDown ? look.Ink : look.Ink2;
         Icons.Draw(g, Icons.Down, new RectangleF(rect.Right - button + (button - chevron) / 2f - Skin.Px(_combo, 2), (rect.Height - chevron) / 2f, chevron, chevron), iconInk);
     }
 
@@ -320,7 +321,11 @@ internal sealed class DateSkin : NativeWindow
         date.EnabledChanged += (_, _) => date.Invalidate();
     }
 
-    private bool Native => _date.Focused || _open;
+    /// <summary>
+    /// Windows draws the field while it is typed in or its calendar is open (by day). Its field is always white, so at
+    /// night the skin keeps drawing it: the value follows each key, and the focus shows as the well's sage rim.
+    /// </summary>
+    private bool Native => !Look.Current.Dark && (_date.Focused || _open);
 
     protected override void WndProc(ref Message m)
     {
@@ -381,7 +386,7 @@ internal sealed class DateSkin : NativeWindow
             if (_date.Checked)
             {
                 Depth.Face(g, box, radius, look.ToggleA, look.ToggleB);
-                Icons.Draw(g, Icons.Check, RectangleF.Inflate(box, -2.5f, -2.5f), look.Paper);
+                Icons.Draw(g, Icons.Check, RectangleF.Inflate(box, -2.5f, -2.5f), look.OnPrimary);
             }
             else
             {
@@ -391,14 +396,14 @@ internal sealed class DateSkin : NativeWindow
             x = box.Right + Skin.Px(_date, 5);
         }
         var right = Skin.Px(_date, 21);
-        var ink = active ? look.Ink : Look.Mix(look.Ink2, look.Surface, 0.65);
+        var ink = active ? look.Ink : Painters.Unavailable;
         TextRenderer.DrawText(g, Text(), _date.Font, new Rectangle(x, 0, rect.Width - x - right, rect.Height), ink,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         if (!_date.ShowUpDown)
         {
             var icon = Skin.Px(_date, 16);
             Icons.Draw(g, Icons.Calendar, new RectangleF(rect.Right - right + (right - icon) / 2f - Skin.Px(_date, 2), (rect.Height - icon) / 2f, icon, icon),
-                _date.Enabled ? look.Ink2 : Look.Mix(look.Ink2, look.Surface, 0.6));
+                _date.Enabled ? look.Ink2 : Painters.Unavailable);
         }
     }
 

@@ -110,6 +110,21 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<bool>("PhotoConsent")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PhotoPublicId")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("PhotoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("QrToken")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("Specialization")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -131,6 +146,10 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                     b.HasKey("AthleteId");
 
                     b.HasIndex("BranchId");
+
+                    b.HasIndex("QrToken")
+                        .IsUnique()
+                        .HasFilter("[QrToken] IS NOT NULL");
 
                     b.HasIndex("LastName", "FirstName");
 

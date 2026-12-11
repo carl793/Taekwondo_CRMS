@@ -15,6 +15,7 @@ public partial class ChoiceReasonForm : Form
         _reasonRequired = reasonRequired;
         InitializeComponent();
         Skin.Attach(this);
+        UiKit.FitPrompt(this, lblPrompt);   // a long question takes the lines it needs
         Text = title;
         if (reasonLabel is not null) lblReason.Text = reasonLabel;
         txtReason.MaxLength = reasonLength;

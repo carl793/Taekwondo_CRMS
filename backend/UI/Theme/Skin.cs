@@ -134,6 +134,8 @@ internal static class Skin
     {
         if (!On) return;
         form.Load += (_, _) => Apply(form);
+        // At night the title bar is dark from the first frame (by day Windows draws it, as before).
+        form.HandleCreated += (_, _) => { if (L.Dark) NativeTheme.Frame(form); };
         Motion.Present(form);
     }
 
@@ -246,6 +248,7 @@ internal static class Skin
     private static void Style(Control c, SkinState st)
     {
         st.Styled = true;
+        if (L.Dark) Night(c);
         switch (st.Role)
         {
             case Role.Surface or Role.Layout or Role.Card or Role.Track or Role.Carved:
@@ -279,6 +282,14 @@ internal static class Skin
     }
 
     private static float Size(Font f) => f.SizeInPoints;
+
+    /// <summary>Dark scroll bars for a control skinned at night (a switch later goes through <see cref="ThemeSwitch"/>).</summary>
+    private static void Night(Control c)
+    {
+        if (c is DataGridView grid)
+            foreach (var bar in grid.Controls.OfType<ScrollBar>()) NativeTheme.ScrollBars(bar);
+        else if (NativeTheme.Scrolls(c)) NativeTheme.ScrollBars(c);
+    }
 
     private static void StyleButton(ButtonBase b, SkinState st)
     {

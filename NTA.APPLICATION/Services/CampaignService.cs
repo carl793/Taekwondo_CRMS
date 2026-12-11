@@ -332,8 +332,8 @@ public sealed class CampaignService : ServiceBase
     {
         var athleteIds = targets.Where(t => t.RecipientType == EmailRecipientTypes.Athlete).Select(t => t.RecipientId).ToList();
         var leadIds = targets.Where(t => t.RecipientType == EmailRecipientTypes.Lead).Select(t => t.RecipientId).ToList();
-        var names = db.Athletes.AsNoTracking().Where(a => athleteIds.Contains(a.AthleteId)).ToList().ToDictionary(a => a.AthleteId, a => a.FullName);
-        foreach (var l in db.Leads.AsNoTracking().Where(l => leadIds.Contains(l.LeadId)).ToList()) names[l.LeadId] = l.FullName;
+        var names = db.Athletes.AsNoTracking().WhereIn(a => a.AthleteId, athleteIds).ToList().ToDictionary(a => a.AthleteId, a => a.FullName);
+        foreach (var l in db.Leads.AsNoTracking().WhereIn(l => l.LeadId, leadIds).ToList()) names[l.LeadId] = l.FullName;
         return names;
     }
 
@@ -368,8 +368,8 @@ public sealed class CampaignService : ServiceBase
 
         using var db = Databases.Branch();
         var known = audience == EmailRecipientTypes.Lead
-            ? db.Leads.AsNoTracking().Where(l => ids.Contains(l.LeadId)).Select(l => l.LeadId).ToList()
-            : db.Athletes.AsNoTracking().Where(a => ids.Contains(a.AthleteId)).Select(a => a.AthleteId).ToList();
+            ? db.Leads.AsNoTracking().WhereIn(l => l.LeadId, ids).Select(l => l.LeadId).ToList()
+            : db.Athletes.AsNoTracking().WhereIn(a => a.AthleteId, ids).Select(a => a.AthleteId).ToList();
         if (known.Count == 0) return OperationResult<Guid>.Fail("None of the chosen people were found.");
         var campaign = new Campaign
         {
@@ -424,8 +424,8 @@ public sealed class CampaignService : ServiceBase
         var contact = targets.Where(t => !t.InHoldOut).ToList();
         var athleteIds = contact.Where(t => t.RecipientType == EmailRecipientTypes.Athlete).Select(t => t.RecipientId).ToList();
         var leadIds = contact.Where(t => t.RecipientType == EmailRecipientTypes.Lead).Select(t => t.RecipientId).ToList();
-        var athletes = db.Athletes.AsNoTracking().Where(a => athleteIds.Contains(a.AthleteId)).ToDictionary(a => a.AthleteId);
-        var leads = db.Leads.AsNoTracking().Where(l => leadIds.Contains(l.LeadId)).ToDictionary(l => l.LeadId);
+        var athletes = db.Athletes.AsNoTracking().WhereIn(a => a.AthleteId, athleteIds).ToDictionary(a => a.AthleteId);
+        var leads = db.Leads.AsNoTracking().WhereIn(l => l.LeadId, leadIds).ToDictionary(l => l.LeadId);
         foreach (var t in contact)
         {
             Dictionary<string, string>? values = null;

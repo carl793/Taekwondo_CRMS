@@ -53,6 +53,10 @@ public partial class ReportsTab : DataTabBase
         pnlScroll.Resize += (_, _) => LayoutContent();
         pnlScroll.AutoScrollMargin = new Size(0, Px(14));   // the last card's shadow stays in view at the end
         Disposed += (_, _) => _tip.Dispose();
+        // The graphs are pictures: after a switch to dark mode or back they are drawn again in the new colours.
+        Action redraw = () => { if (_data is not null && !IsDisposed) RefreshData(); };
+        ThemeSwitch.Changed += redraw;
+        Disposed += (_, _) => ThemeSwitch.Changed -= redraw;
     }
 
     public override string HelpText =>
@@ -116,6 +120,9 @@ public partial class ReportsTab : DataTabBase
         if (Filter() is not { } filter) return;
         var size = ChartSize();
         var narrowed = _options.Where(o => o.Value is not null).ToDictionary(o => o.Key, o => o.Value!.ToString());
+        var dark = Look.Current.Dark;
+        var branches = UiKit.SelectedCode(cboBranches);
+        var shown = _graphs.Count > 0 ? _shown : null;
         btnPdf.Enabled = btnExcel.Enabled = false;
         LoadAsync(() =>
         {
@@ -131,8 +138,11 @@ public partial class ReportsTab : DataTabBase
                     else if (key == ReportGraphs.Revenue) chart = TotalPerMonth(chart);
                     charts.Add(chart);
                 }
-            var images = charts.Select(c => c.IsEmpty ? null : ChartRenderer.Render(c, size.Width, size.Height, 1f, Look.Current.Charts)).ToList();
-            return (Result: result, Charts: charts, Images: images);
+            var signature = result.Value is { } data ? Signature(data, charts, narrowed, size, dark, branches) : null;
+            // The same figures and graphs as on the page: nothing is drawn again (see Signature).
+            var same = signature is not null && signature == shown;
+            var images = same ? null : charts.Select(c => c.IsEmpty ? null : ChartRenderer.Render(c, size.Width, size.Height, 1f, Look.Current.Charts)).ToList();
+            return (Result: result, Charts: charts, Images: images, Signature: signature);
         }, x =>
         {
             if (!x.Result.Succeeded)
@@ -140,11 +150,40 @@ public partial class ReportsTab : DataTabBase
                 ShowProblem(x.Result.ErrorText);
                 return;
             }
-            _data = x.Result.Value!;
+            _data = x.Result.Value!;   // always the fresh report: the exports print its own time
             btnPdf.Enabled = btnExcel.Enabled = true;
-            Build(_data, x.Charts, x.Images);
+            var images = x.Images;
+            if (images is null)
+            {
+                if (_graphs.Count > 0) return;   // the page already shows exactly this
+                images = x.Charts.Select(c => c.IsEmpty ? null : ChartRenderer.Render(c, size.Width, size.Height, 1f, Look.Current.Charts)).ToList();
+            }
+            _shown = x.Signature;
+            Build(_data, x.Charts, images);
         });
     }
+
+    /// <summary>What the page shows, as built last (null: nothing built yet, or a problem is shown).</summary>
+    private string? _shown;
+
+    private static readonly System.Text.Json.JsonSerializerOptions SignatureJson =
+        new() { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };   // a heat map's NaN days
+
+    /// <summary>
+    /// Everything the page shows, as one text: the period and branches, the key figures, each graph (with its own
+    /// filter), the unpaid balances by age, the graphs' size and the colours (day or night). The page is built again
+    /// only when this changes (speed, 2026-12-07: going back to Reports rebuilt about 150 controls and drew the six
+    /// graphs again, 1.2 to 2 s, for the same figures). The report's preparation time is left out (it is in the exports).
+    /// </summary>
+    private static string Signature(ReportData data, List<ReportChart> charts, Dictionary<string, string?> narrowed, Size size, bool dark, string? branches) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            data.Period, data.ComparedWith, data.Scope, data.Branch, branches,
+            data.Kpis, data.Aging,
+            Charts = charts.Select(c => new { c.Title, c.Subtitle, c.Kind, c.IsMoney, c.LabelHeader, c.EmptyText, c.Labels, Series = c.Series.Select(s => new { s.Name, s.Values }) }),
+            Narrowed = narrowed.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}"),
+            size.Width, size.Height, dark
+        }, SignatureJson);
 
     /// <summary>"All charge types" on screen: one total per month, as in the version 3 design (the report itself stacks the types).</summary>
     private static ReportChart TotalPerMonth(ReportChart stacked) => new()

@@ -207,14 +207,14 @@ partial class CampaignForm
         //
         lblWho.Location = new Point(16, 484);
         lblWho.Name = "lblWho";
-        lblWho.Size = new Size(676, 36);
+        lblWho.Size = new Size(676, 58);
         lblWho.TabIndex = 19;
         lblWho.Text = "";
         //
         // lblError
         //
         lblError.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        lblError.Location = new Point(16, 524);
+        lblError.Location = new Point(16, 546);
         lblError.Name = "lblError";
         lblError.Size = new Size(470, 44);
         lblError.TabIndex = 20;
@@ -224,7 +224,7 @@ partial class CampaignForm
         //
         btnCancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
         btnCancel.DialogResult = DialogResult.Cancel;
-        btnCancel.Location = new Point(494, 532);
+        btnCancel.Location = new Point(494, 554);
         btnCancel.Name = "btnCancel";
         btnCancel.Size = new Size(90, 32);
         btnCancel.TabIndex = 21;
@@ -233,7 +233,7 @@ partial class CampaignForm
         // btnSave
         //
         btnSave.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-        btnSave.Location = new Point(592, 532);
+        btnSave.Location = new Point(592, 554);
         btnSave.Name = "btnSave";
         btnSave.Size = new Size(100, 32);
         btnSave.TabIndex = 22;
@@ -246,7 +246,7 @@ partial class CampaignForm
         AutoScaleMode = AutoScaleMode.Font;
         BackColor = Color.White;
         CancelButton = btnCancel;
-        ClientSize = new Size(708, 580);
+        ClientSize = new Size(708, 602);
         Controls.Add(lblName);
         Controls.Add(txtName);
         Controls.Add(lblGoal);

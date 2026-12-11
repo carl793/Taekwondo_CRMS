@@ -125,7 +125,7 @@ public sealed partial class ReportService
         var enrolled = db.Athletes.AsNoTracking().Where(a => a.EnrollmentDate >= filter.From && a.EnrollmentDate <= filter.To)
             .Select(a => new { a.AthleteId, a.EnrollmentDate, a.MembershipPlanId }).ToList();
         var ids = enrolled.Select(a => a.AthleteId).ToList();
-        var fromLeads = db.Leads.AsNoTracking().Where(l => l.ConvertedAthleteId != null && ids.Contains(l.ConvertedAthleteId.Value))
+        var fromLeads = db.Leads.AsNoTracking().Where(l => l.ConvertedAthleteId != null).WhereIn(l => l.ConvertedAthleteId!.Value, ids)
             .Select(l => new { Id = l.ConvertedAthleteId!.Value, l.Source }).ToList().ToDictionary(l => l.Id, l => l.Source);
         return
         [
@@ -250,7 +250,7 @@ public sealed partial class ReportService
         string Ending(string status, string? outcome) => status is RetentionFlagStatuses.Open or RetentionFlagStatuses.ActionTaken ? "Still open" : Labels.RetentionOutcome(outcome);
         // Lab 2 revision: which kind of action came before a recovery (closed flags only; a flag counts under each type logged on it).
         var ids = opened.Select(f => f.FlagId).ToList();
-        var actions = db.RetentionActions.AsNoTracking().Where(a => ids.Contains(a.FlagId)).Select(a => new { a.FlagId, a.ActionType }).ToList()
+        var actions = db.RetentionActions.AsNoTracking().WhereIn(a => a.FlagId, ids).Select(a => new { a.FlagId, a.ActionType }).ToList()
             .ToLookup(a => a.FlagId, a => a.ActionType);
         var closed = opened.Where(f => f.Status == RetentionFlagStatuses.Resolved && f.Outcome != RetentionOutcomes.MembershipCancelled).ToList();
         var byAction = closed.SelectMany(f => (actions[f.FlagId].Any() ? actions[f.FlagId].Distinct().Select(Labels.RetentionActionType) : ["No action logged"])

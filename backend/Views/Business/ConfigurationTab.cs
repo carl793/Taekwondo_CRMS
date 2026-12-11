@@ -39,6 +39,7 @@ public partial class ConfigurationTab : DataTabBase
             e.FormattingApplied = true;
         };
         grid.CellPainting += grid_CellPainting;
+        GridSkin.Drawn(grid, nameof(AutomaticEmailItem.Status));   // the switch keeps its column's width
     }
 
     public override string HelpText =>

@@ -44,6 +44,7 @@ static class Lab2Probe
                 title = form.Text;
                 look?.Invoke(form);
                 Lab1Probe.Pump(150);
+                FitCheck.Report(form, name);
                 // Every control must fit inside the dialog.
                 foreach (Control c in form.Controls)
                     if (c.Visible && (c.Right > form.ClientSize.Width + 1 || c.Bottom > form.ClientSize.Height + 1)) problem ??= $"{c.Name} is cut off ({c.Bounds} in {form.ClientSize})";
@@ -94,6 +95,7 @@ static class Lab2Probe
                 Lab1Probe.Pump(500);   // second-stage loads (selected event, movements)
                 if (content.GetType().Name == "ComingSoonTab") { names.Add(tc.TabPages[i].Text + "=coming soon"); continue; }
                 foreach (var cut in CutOff(content)) names.Add($"{tc.TabPages[i].Text}: {cut}");
+                FitCheck.Report(form, "tab-" + Safe(tc.TabPages[i].Text));
                 stuck.AddRange(Stuck(form, content).Select(s => $"{tc.TabPages[i].Text}: {s}"));
                 Shoot(form, "tab-" + Safe(tc.TabPages[i].Text));
                 ShootScrolled(form, content, "tab-" + Safe(tc.TabPages[i].Text));
@@ -482,6 +484,54 @@ static class Lab2Probe
         var checkInOpen = desk.GetType("NTA_CRMS.Dialogs.CheckInForm")!.GetMethod("Open", Any)!;
         done.Add(Modal(() => checkInOpen.Invoke(null, [form, services, (Guid?)member]), "dlg-checkin"));
 
+        // ---- athlete photo and check-in QR code (2026-12-07). The probe never opens the PC's camera
+        // (CameraView.Disabled: a placeholder shows), and every dialog closes with Cancel, so nothing is saved.
+        var readQr = desk.GetType("NTA_CRMS.UI.Camera.QrReading", true)!.GetMethod("Read", [typeof(Bitmap)])!;
+        dynamic athleteSvc30 = Prop(services, "Athletes");
+        string payload = athleteSvc30.QrCode(member, 8).Value.Payload;
+        done.Add(Modal(() => profileOpen.Invoke(null, [form, services, member]), "dlg-profile-qr", f =>
+        {
+            var switcher = (Button)Field(f, "btnShowCode");
+            if (switcher.Text != "Show QR code") throw new Exception("the profile's switcher reads: " + switcher.Text);
+            switcher.PerformClick();
+            Lab1Probe.Pump(100);
+            var portrait = (Control)Field(f, "portrait");
+            if (switcher.Text != "Show photo" || !(bool)portrait.GetType().GetProperty("IsCode")!.GetValue(portrait)!) throw new Exception("the switcher did not show the QR code");
+            using var picture = new Bitmap(portrait.Width, portrait.Height);
+            portrait.DrawToBitmap(picture, new Rectangle(0, 0, portrait.Width, portrait.Height));
+            var read = (string)readQr.Invoke(null, [picture]);
+            if (read != payload)
+            {
+                // About 1 code in 1,000 isn't read by ZXing from the card's drawing at exactly this scale, though it reads saved
+                // and at other sizes (HANDOVER 9.33). Then the picture the card shows, at its own size, must be this athlete's code.
+                using var shown = new Bitmap((Image)portrait.GetType().GetProperty("Picture")!.GetValue(portrait)!);
+                var own = (string)readQr.Invoke(null, [shown]);
+                if (own != payload) throw new Exception($"the QR code on the profile reads '{read}' (its picture '{own}'), expected '{payload}'");
+                Console.WriteLine($"      dlg-profile-qr: the card's drawing of this code did not read at its scale; the code it shows did ({payload})");
+            }
+        }));
+        var photoAsk = desk.GetType("NTA_CRMS.Dialogs.PhotoCaptureForm")!.GetMethod("Ask", Any)!;
+        done.Add(Modal(() => photoAsk.Invoke(null, [form, "Probe Athlete", null, false]), "dlg-photo", f =>
+        {
+            if (((Button)Field(f, "btnUse")).Enabled) throw new Exception("Use photo is enabled with no photo and no consent");
+        }));
+        done.Add(Modal(() => checkInOpen.Invoke(null, [form, services, (Guid?)null]), "dlg-checkin-scan", f =>
+        {
+            f.GetType().GetMethod("SetScanning", Any)!.Invoke(f, [true]);
+            Lab1Probe.Pump(150);
+            var camera = (Control)Field(f, "camera");
+            if (!camera.Visible || f.ClientSize.Width < camera.Right) throw new Exception("the scanner panel is not shown beside the form");
+            // A code read by the camera selects its athlete exactly as picking the name does.
+            f.GetType().GetMethod("CodeRead", Any)!.Invoke(f, [payload]);
+            Lab1Probe.Pump(150);
+            var picked = ((ComboBox)Field(f, "cboAthlete")).SelectedItem;
+            var pickedId = picked?.GetType().GetProperty("Value")!.GetValue(picked);
+            var verdict = ((Label)Field(f, "lblVerdict")).Text;
+            if (!Equals(pickedId, member) || !(verdict.StartsWith("Entry will be") || verdict.StartsWith("Already checked in"))) throw new Exception($"scan did not select the athlete: {pickedId} / '{verdict}'");
+        }));
+        // The scanner remembers it was on; later check-ins in this probe start folded, as before.
+        desk.GetType("NTA_CRMS.Dialogs.CheckInForm")!.GetField("_scanOnOpen", Any)!.SetValue(null, false);
+
         // ---- emails
         dynamic emails = Prop(services, "Emails");
         var emailFilter = ((object)emails).GetType().Assembly.GetType("NTA.APPLICATION.Models.EmailFilter")!;
@@ -504,6 +554,20 @@ static class Lab2Probe
             var licences = Prop(Prop(services, "Workstation"), "Licences");
             licences.GetType().GetMethod("RememberReplyTo", Any)!.Invoke(licences, new object[] { "info@kaizen-tkd.example.com" });
             done.Add(Modal(() => reviewOpen.Invoke(null, [form, services, draft]), "dlg-email-online", f => FromLine(f, "Replies go to: info@kaizen-tkd.example.com")));
+            // A welcome email says it goes with the athlete's check-in QR code (2026-12-07), and the note fits.
+            Guid welcome = Guid.Empty;
+            dynamic welcomeFilter = Activator.CreateInstance(emailFilter)!;
+            welcomeFilter.TemplateType = "Welcome";
+            foreach (dynamic e in (System.Collections.IEnumerable)emails.List(welcomeFilter))
+                if (e.StatusCode == "Draft-PendingReview") { welcome = e.EmailId; break; }
+            if (welcome != Guid.Empty)
+                done.Add(Modal(() => reviewOpen.Invoke(null, [form, services, welcome]), "dlg-email-welcome", f =>
+                {
+                    var body = (Label)Field(f, "lblBody");
+                    if (!body.Text.Contains("check-in QR code")) throw new Exception("the welcome email does not say it goes with the QR code: " + body.Text);
+                    if (body.Left + TextRenderer.MeasureText(body.Text, body.Font).Width > f.ClientSize.Width - body.Left) throw new Exception("the QR note does not fit: " + body.Text);
+                }));
+            else Console.WriteLine("      (no welcome draft in the demo data to picture)");
         }
 
         // ---- catalog: a belt, a weight class and an at-risk rule
@@ -554,6 +618,93 @@ static class Lab2Probe
         }));
         if ((int)athletes.CountAll() != before) throw new Exception("a cancelled enrollment left a record");
         done.Add("enrollment wizard: step 1 checked without saving, step 2 reached, cancel asked and saved nothing");
+        done.AddRange(MoreDialogs(desk, services, form));
+        return done;
+    }
+
+    /// <summary>
+    /// The dialogs the Lab 1 screens open, shown the way staff open them (2026-12-07): until then the probe only built
+    /// them off-screen without the skin, so the fit check and the pictures never saw them. Each is cancelled.
+    /// </summary>
+    static List<string> MoreDialogs(Assembly desk, object services, Form form)
+    {
+        var done = new List<string>();
+        bool Pick(Control tab, string gridName, Func<object, bool> match)
+        {
+            var grid = (DataGridView)Field(tab, gridName);
+            var row = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.DataBoundItem is { } item && match(item));
+            if (row is null) return false;
+            grid.CurrentCell = row.Cells[grid.Columns.Cast<DataGridViewColumn>().First(c => c.Visible).Name];
+            Lab1Probe.Pump(300);
+            return true;
+        }
+        void Open(Control tab, string button, string shot)
+        {
+            var b = Btn(tab, button);
+            if (!b.Visible || !b.Enabled) { Console.WriteLine($"      ({shot}: {button} not available here)"); return; }
+            done.Add(Modal(b.PerformClick, shot));
+        }
+        object? P(object o, string name) => o.GetType().GetProperty(name, Any)?.GetValue(o);
+
+        Show(form, "Leads");
+        var leads = Tab(form, "Leads");
+        Open(leads, "btnAddLead", "dlg-lead-new");
+        if (Pick(leads, "grid", _ => true)) Open(leads, "btnOpen", "dlg-lead-edit");
+
+        Show(form, "Trial Bookings");
+        var trials = Tab(form, "Trial Bookings");
+        if (Pick(trials, "grid", _ => true)) Open(trials, "btnReschedule", "dlg-trial-reschedule");
+        else Console.WriteLine("      (no scheduled trial to reschedule in the demo data)");
+
+        Show(form, "Registration");
+        var registration = Tab(form, "Registration");
+        if (Pick(registration, "grid", r => P(r, "MembershipStatus") is "Active" || P(r, "Status") is "Active")) Open(registration, "btnSuspend", "dlg-suspend");
+
+        Show(form, "Attendance");
+        var attendance = Tab(form, "Attendance");
+        var dates = Field(attendance, "_dates");
+        dates.GetType().GetMethod("Set", Any)!.Invoke(dates, [null, null, false]);   // any date: the override request too
+        attendance.GetType().GetMethod("RefreshData")!.Invoke(attendance, null);
+        WaitLoaded(attendance);
+        if (Pick(attendance, "grid", r => P(r, "OverrideRequested") is true)) Open(attendance, "btnOverride", "dlg-override-review");
+        else Console.WriteLine("      (no override request in the demo data)");
+
+        Show(form, "Payments");
+        var payments = Tab(form, "Payments");
+        if (Pick(payments, "grid", r => P(r, "IsOpen") is true)) Open(payments, "btnVoid", "dlg-void-charge");
+
+        Show(form, "Feedback");
+        var feedback = Tab(form, "Feedback");
+        Open(feedback, "btnLog", "dlg-feedback-log");
+        if (Pick(feedback, "grid", r => P(r, "IsOpen") is true))
+        {
+            Open(feedback, "btnReview", "dlg-feedback-review");
+            Open(feedback, "btnResolve", "dlg-feedback-resolve");
+        }
+
+        Show(form, "Configuration");
+        var configuration = Tab(form, "Configuration");
+        if (Pick(configuration, "grid", _ => true)) Open(configuration, "btnEdit", "dlg-auto-email");
+
+        Show(form, "People");
+        var people = Tab(form, "People");
+        Open(people, "btnAdd", "dlg-staff-new");
+        if (Pick(people, "grid", _ => true)) Open(people, "btnEdit", "dlg-staff-edit");
+
+        // Every catalog list's "Add" (three more were opened on an existing row above).
+        foreach (var kind in new[] { "Plans", "Promos", "Fees", "AgeCategories", "InquiryReasons" })
+            done.Add(Modal(() => desk.GetType("NTA_CRMS.Dialogs.CatalogItemForm")!.GetMethod("Open", Any)!.Invoke(null, [form, services, kind, null]), "dlg-catalog-new-" + kind));
+
+        // The profile's corrections (each opens its own small dialog over the profile).
+        dynamic athleteService = Prop(services, "Athletes");
+        var member = ((System.Collections.IEnumerable)athleteService.AthleteOptions()).Cast<object>().Select(o => (Guid)P(o, "Value")!).First();
+        var profileOpen = desk.GetType("NTA_CRMS.Dialogs.AthleteProfileForm")!.GetMethod("Open", Any)!;
+        done.Add(Modal(() => profileOpen.Invoke(null, [form, services, member]), "dlg-profile-corrections", f =>
+        {
+            foreach (var (field, shot) in new[] { ("_btnDates", "dlg-correct-dates"), ("_btnBelt", "dlg-correct-belt") })
+                if (f.GetType().GetField(field, Any)?.GetValue(f) is Button { Visible: true, Enabled: true } b)
+                    done.Add(Modal(b.PerformClick, shot));
+        }));
         return done;
     }
 }

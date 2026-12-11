@@ -309,10 +309,10 @@ The **catalogs, email templates and other lookups are already created automatica
 
 | Feature | Plan |
 |---|---|
-| **Dark mode** | A dark palette in `Look` with its own shadow colours (neumorphism in the dark is not an inverted light look); switched from the settings gear (the placeholder already exists), saved per PC. |
-| **Shared camera support** (build first) | OpenCvSharp4: live preview in the form, capture a frame (D11). |
-| **Athlete photo** | `Athlete.PhotoUrl`, `PhotoPublicId`, `PhotoConsent` (most athletes are minors). Upload through a new API route to Cloudinary; the secret stays in the API's settings like the mail password. Taken with the camera or picked from a file, at registration (optional step) or later from the profile. Offline: the upload waits and is retried. |
-| **QR code check-in** | `Athlete.QrToken`: random and unique, never the database id; reissued if lost, which invalidates the old one. QRCoder draws it. The welcome email carries it as an image (the API's email route gains attachments). The Check-in window gets **Scan**: ZXing.Net reads the webcam, then the **existing** check-in rules and override requests apply unchanged. The athlete profile switches between photo and QR code. |
+| **Dark mode** (BUILT 2026-12-06, HANDOVER 9.30) | A dark palette in `Look` with its own shadow colours (neumorphism in the dark is not an inverted light look); switched from the settings gear (the placeholder already exists), saved per PC. |
+| **Shared camera support** (BUILT 2026-12-07) | OpenCvSharp4: live preview in the form, capture a frame (D11). |
+| **Athlete photo** (BUILT 2026-12-07, HANDOVER 9.31) | `Athlete.PhotoUrl`, `PhotoPublicId`, `PhotoConsent` (most athletes are minors). Upload through a new API route to Cloudinary; the secret stays in the API's settings like the mail password. Taken with the camera or picked from a file, at registration (optional step) or later from the profile. Offline: the upload waits and is retried. |
+| **QR code check-in** (BUILT 2026-12-07, HANDOVER 9.31) | `Athlete.QrToken`: random and unique, never the database id; reissued if lost, which invalidates the old one. QRCoder draws it. The welcome email carries it as an image (the API's email route gains attachments). The Check-in window gets **Scan**: ZXing.Net reads the webcam, then the **existing** check-in rules and override requests apply unchanged. The athlete profile switches between photo and QR code. |
 
 ---
 

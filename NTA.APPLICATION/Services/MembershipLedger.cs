@@ -86,11 +86,11 @@ internal static class MembershipLedger
         var candidates = db.Charges.AsNoTracking()
             .Where(c => c.ChargeType == ChargeTypes.Membership && c.CancelledOn != null && c.Status != ChargeStatuses.Void
                         && (c.Athlete!.MembershipExpiryDate == null || c.Athlete.MembershipExpiryDate <= today));
-        if (athleteIds is not null) candidates = candidates.Where(c => athleteIds.Contains(c.AthleteId));
+        if (athleteIds is not null) candidates = candidates.WhereIn(c => c.AthleteId, athleteIds);
         var ids = candidates.Select(c => c.AthleteId).Distinct().ToList();
         if (ids.Count == 0) return [];
-        var plans = db.Athletes.AsNoTracking().Where(a => ids.Contains(a.AthleteId)).ToDictionary(a => a.AthleteId, a => a.MembershipPlanId);
-        return db.Charges.AsNoTracking().Where(c => ids.Contains(c.AthleteId) && c.ChargeType == ChargeTypes.Membership).ToList()
+        var plans = db.Athletes.AsNoTracking().WhereIn(a => a.AthleteId, ids).ToDictionary(a => a.AthleteId, a => a.MembershipPlanId);
+        return db.Charges.AsNoTracking().Where(c => c.ChargeType == ChargeTypes.Membership).WhereIn(c => c.AthleteId, ids).ToList()
             .GroupBy(c => c.AthleteId)
             .Where(g =>
             {

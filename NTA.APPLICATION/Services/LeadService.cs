@@ -31,10 +31,15 @@ public sealed class LeadService : ServiceBase
         if (filter.InquiryReasonId is { } reason) query = query.Where(l => l.InquiryReasonId == reason);
         if (filter.AssignedTo is { } assignee) query = query.Where(l => l.AssignedTo == assignee);
 
-        var leads = query.OrderByDescending(l => l.CreatedAt).ToList();
+        // Only what the list shows (not the interest notes, up to 1,000 characters each): less to read and sort (NFR pass, 2026-12-07).
+        var leads = query.OrderByDescending(l => l.CreatedAt).Select(l => new Lead
+        {
+            LeadId = l.LeadId, FirstName = l.FirstName, LastName = l.LastName, ContactNumber = l.ContactNumber, Email = l.Email,
+            Source = l.Source, InquiryReasonId = l.InquiryReasonId, Status = l.Status, AssignedTo = l.AssignedTo, CreatedAt = l.CreatedAt
+        }).ToList();
         var ids = leads.Select(l => l.LeadId).ToList();
         var trialsByLead = db.TrialSessions.AsNoTracking()
-            .Where(t => ids.Contains(t.LeadId))
+            .WhereIn(t => t.LeadId, ids)   // any number of leads (QueryLists)
             .ToList()
             .ToLookup(t => t.LeadId);
 

@@ -275,7 +275,12 @@ public class BranchDbContext : DbContext
             e.Property(x => x.GuardianName).HasMaxLength(200);
             e.Property(x => x.GuardianContactNumber).HasMaxLength(30);
             e.Property(x => x.MembershipStatus).HasMaxLength(30).IsRequired();
+            e.Property(x => x.PhotoUrl).HasMaxLength(500);
+            e.Property(x => x.PhotoPublicId).HasMaxLength(300);
+            e.Property(x => x.QrToken).HasMaxLength(40);
             e.HasIndex(x => new { x.LastName, x.FirstName });
+            // A scanned code must name exactly one athlete (null until issued).
+            e.HasIndex(x => x.QrToken).IsUnique().HasFilter("[QrToken] IS NOT NULL");
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Athletes_Gender", "[Gender] IN ('Male','Female')");

@@ -985,8 +985,9 @@ try
     Check(pendingIn.Succeeded && new AttendanceService(demoDb, bDesk).RequestOverride(pendingIn.Value!.AttendanceId, "will pay").Succeeded, "a new request is waiting");
     Check(attB.List(new AttendanceFilter()).Single(r => r.AttendanceId == pendingIn.Value!.AttendanceId).Status == AttendanceDisplayStatuses.OverridePending, "waiting request listed as 'Override pending'");
     Check(new OperationsService(demoDb, bAdmin).Queue().DeniedCheckIns.Any(r => r.AttendanceId == pendingIn.Value!.AttendanceId), "Operations still lists the waiting request");
-    // Within the last 60 days: the list shows at most the newest 1,000 check-ins, and the Standard demo has a year of them.
-    var since = Clock.Today.AddDays(-60);
+    // Within the last 30 days: the list shows at most the newest 1,000 check-ins, and the Standard demo has a year of them.
+    // (60 days held 670 to 1,000 allowed check-ins depending on the day's demo data, so the check failed now and then at the cap.)
+    var since = Clock.Today.AddDays(-30);
     var deniedFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.Denied });
     var overrideFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.AllowedByOverride });
     var pendingFilter = attB.List(new AttendanceFilter { From = since, Status = AttendanceDisplayStatuses.OverridePending });

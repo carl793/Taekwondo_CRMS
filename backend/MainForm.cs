@@ -107,7 +107,7 @@ public partial class MainForm : Form
 
         // Cloud backup is MANUAL: the "Sync to cloud" button pushes local changes through NTA.API.
         // No timer, no automatic run — only one cheap pending count at startup.
-        _sync = new SyncCoordinator(services.CloudSync);
+        _sync = new SyncCoordinator(services.CloudSync, services.Photos);
         _sync.Started += () =>
         {
             btnSync.Enabled = false;
@@ -146,6 +146,9 @@ public partial class MainForm : Form
             Skin.SetRole(btnSettings, Role.Round);
             Skin.Icon(btnSettings, Icons.Settings);
             MenuSkin.Apply(mnuSettings);
+            mnuDarkMode.Checked = Look.Current.Dark;
+            mnuDarkMode.Enabled = Look.Current.CanBeDark;
+            mnuDarkMode.CheckedChanged += (_, _) => SwitchTheme(mnuDarkMode.Checked);
             UiKit.Secondary(btnSync, btnLogout);
             lblLicence.Font = SkinFonts.Records(8.75f);
             lblLicence.ForeColor = UiKit.Ink;
@@ -418,11 +421,28 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// Settings (Angga, 2026-11-30): a placeholder for dark mode, larger text, turning animations off and the
-    /// simple look. The menu shows the options; they do nothing yet.
+    /// Settings (Angga, 2026-11-30): dark mode works since 2026-12-06; larger text, turning animations off and the
+    /// simple look are shown for later and can't be chosen yet.
     /// </summary>
     private void btnSettings_Click(object? sender, EventArgs e) =>
         mnuSettings.Show(btnSettings, new Point(btnSettings.Width - mnuSettings.PreferredSize.Width, btnSettings.Height + 4));   // right-aligned under it
+
+    /// <summary>
+    /// Dark mode on or off: the whole window dissolves into the new colours and every screen keeps what it shows,
+    /// including the modules opened earlier (kept off the window while another one is shown). It starts once the
+    /// menu has closed, so the dissolve begins from the window as it was. Remembered for this Windows user.
+    /// </summary>
+    private void SwitchTheme(bool dark)
+    {
+        var wait = new System.Windows.Forms.Timer { Interval = 90 };
+        wait.Tick += (_, _) =>
+        {
+            wait.Stop();
+            wait.Dispose();
+            Motion.Wash(this, () => ThemeSwitch.Apply(dark, _views.Values.Where(v => v.Parent is null)));
+        };
+        wait.Start();
+    }
 
     private void btnLogout_Click(object sender, EventArgs e)
     {

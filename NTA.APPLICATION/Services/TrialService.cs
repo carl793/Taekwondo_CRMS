@@ -40,7 +40,7 @@ public sealed class TrialService : ServiceBase
         var trials = query.ToList();
         var previousIds = trials.Where(t => t.RescheduledFromId is not null).Select(t => t.RescheduledFromId!.Value).ToList();
         var previous = db.TrialSessions.AsNoTracking()
-            .Where(t => previousIds.Contains(t.TrialId))
+            .WhereIn(t => t.TrialId, previousIds)
             .ToDictionary(t => t.TrialId, t => t.ScheduledAt);
 
         // Upcoming/actionable first (soonest at the top), then history (most recent first).

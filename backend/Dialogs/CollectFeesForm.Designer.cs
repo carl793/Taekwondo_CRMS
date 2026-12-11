@@ -171,14 +171,14 @@ partial class CollectFeesForm
         // 
         lblError.Location = new Point(16, 392);
         lblError.Name = "lblError";
-        lblError.Size = new Size(440, 60);
+        lblError.Size = new Size(410, 60);
         lblError.TabIndex = 15;
         lblError.Text = "";
         // 
         // btnCancel
         // 
         btnCancel.DialogResult = DialogResult.Cancel;
-        btnCancel.Location = new Point(468, 412);
+        btnCancel.Location = new Point(438, 412);
         btnCancel.Name = "btnCancel";
         btnCancel.Size = new Size(90, 32);
         btnCancel.TabIndex = 16;
@@ -186,9 +186,9 @@ partial class CollectFeesForm
         // 
         // btnSave
         // 
-        btnSave.Location = new Point(566, 412);
+        btnSave.Location = new Point(536, 412);
         btnSave.Name = "btnSave";
-        btnSave.Size = new Size(130, 32);
+        btnSave.Size = new Size(160, 32);
         btnSave.TabIndex = 17;
         btnSave.Text = "Record payments";
         btnSave.Click += btnSave_Click;

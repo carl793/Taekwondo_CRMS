@@ -200,6 +200,8 @@ public sealed class EmailDetail
     /// <summary>The reason for it no longer holds (e.g. renewed since); it can still be sent on purpose.</summary>
     public string? Warning { get; init; }
     public string? LastError { get; init; }
+    /// <summary>What travels with the email, e.g. the welcome email's check-in QR code (null = nothing).</summary>
+    public string? Attachment { get; init; }
 }
 
 public enum EmailSendOutcome

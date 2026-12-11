@@ -22,6 +22,7 @@ public partial class EmailsTab : DataTabBase
         _services = services;
         InitializeComponent();
         grid.CellPainting += PaintRecipient;   // before the skin's own cell painting
+        GridSkin.Drawn(grid, "Recipient");   // the name and its tag keep their column's width
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnReview);
         UiKit.Secondary(btnSendAll);

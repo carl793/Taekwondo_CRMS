@@ -15,6 +15,7 @@ public partial class MoneyReasonForm : Form
         _refundAlways = refundAlways;
         InitializeComponent();
         Skin.Attach(this);
+        UiKit.FitPrompt(this, lblPrompt);   // a long question takes the lines it needs
         Text = title;
         lblPrompt.Text = prompt;
         btnOk.Text = confirm;

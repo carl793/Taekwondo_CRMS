@@ -27,21 +27,29 @@ public sealed class PaymentService : ServiceBase
         var today = AppClock.Today;
         using var db = Databases.Branch();
 
-        var query = db.Charges.AsNoTracking()
-            .Include(c => c.Athlete)
-            .Include(c => c.Payments.Where(p => !p.IsVoided)).ThenInclude(p => p.Refunds)
-            .AsSplitQuery()
-            .AsQueryable();
+        var query = db.Charges.AsNoTracking();
         if (filter.ChargeType is { } type) query = query.Where(c => c.ChargeType == type);
         if (Clean(filter.Search) is { } q)
             query = query.Where(c => (c.Athlete!.FirstName + " " + c.Athlete.LastName).Contains(q) || (c.Description != null && c.Description.Contains(q)));
+        // Speed (2026-12-07): the stored status narrows the rows before they are read. A displayed Unpaid or
+        // Overdue charge is stored Unpaid, Paid or Refunded is stored Paid; the displayed status is still worked out below.
+        if (StoredStatus(filter.Status) is { } stored) query = query.Where(c => c.Status == stored);
 
         var refundable = Session.IsAdmin ? RefundableEventFees(db) : new HashSet<Guid>();
-        var rows = query.OrderByDescending(c => c.CreatedAt).ToList()
+        // One query that reads only what the list shows (it used to load whole charges, athletes, payments and
+        // refunds in three queries): the athlete's name, and the live payment with what was given back of it.
+        // The athlete join is an inner join, as with the old Include: a charge of a removed athlete is not listed.
+        var rows = query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.ChargeId)
+            .Select(c => new ChargeRow(c.ChargeId, c.AthleteId, c.Status, c.DueDate, c.CreatedAt, c.ChargeType, c.Description,
+                c.Amount, c.MembershipPlanId, c.Athlete!.FirstName, c.Athlete.LastName,
+                c.Payments.Where(p => !p.IsVoided).OrderBy(p => p.PaymentId)
+                    .Select(p => new PaymentRow(p.PaymentId, p.PaymentDate, p.RecordedBy, p.Refunds.Count(), p.Refunds.Sum(x => (decimal?)x.Amount) ?? 0m))
+                    .FirstOrDefault()))
+            .ToList()
             .Select(c =>
             {
-                var payment = c.Payments.FirstOrDefault();
-                var display = ChargeRules.DisplayStatus(c.Status, c.DueDate, today, payment?.Refunds.Count > 0);
+                var payment = c.Payment;
+                var display = ChargeRules.DisplayStatus(c.Status, c.DueDate, today, payment?.Refunds > 0);
                 var rangeDate = payment?.PaymentDate ?? c.DueDate ?? DateOnly.FromDateTime(AppClock.ToLocal(c.CreatedAt));
                 return (Charge: c, Payment: payment, Display: display, RangeDate: rangeDate);
             });
@@ -62,9 +70,9 @@ public sealed class PaymentService : ServiceBase
             AthleteId = r.Charge.AthleteId,
             PaymentId = r.Payment?.PaymentId,
             IsOpen = r.Charge.Status == ChargeStatuses.Unpaid,
-            CanRefund = r.Payment is { Refunds.Count: 0 } && refundable.Contains(r.Charge.ChargeId),
-            RefundedValue = r.Payment?.Refunds.Sum(x => x.Amount) ?? 0m,
-            AthleteName = r.Charge.Athlete?.FullName ?? "",
+            CanRefund = r.Payment is { Refunds: 0 } && refundable.Contains(r.Charge.ChargeId),
+            RefundedValue = r.Payment is { Refunds: > 0 } refunded ? refunded.Refunded : 0m,
+            AthleteName = $"{r.Charge.FirstName} {r.Charge.LastName}".Trim(),   // as Athlete.FullName
             ChargeType = Labels.ChargeType(r.Charge.ChargeType),
             Description = r.Charge.Description ?? "",
             Amount = AppClock.FormatMoney(r.Charge.Amount),
@@ -73,24 +81,46 @@ public sealed class PaymentService : ServiceBase
             DueDate = AppClock.FormatDate(r.Charge.DueDate),
             PaymentDate = r.Payment is null ? "" : AppClock.FormatDate(r.Payment.PaymentDate),
             RecordedBy = r.Payment is null ? "" : lookups.UserName(r.Payment.RecordedBy),
-            For = Describe(r.Charge, lookups)
+            For = Describe(r.Charge.ChargeType, r.Charge.MembershipPlanId, r.Charge.Description, lookups)
         }).ToList();
     }
 
+    /// <summary>The columns of a charge the Payments list reads.</summary>
+    private sealed record ChargeRow(Guid ChargeId, Guid AthleteId, string Status, DateOnly? DueDate, DateTime CreatedAt, string ChargeType,
+        string? Description, decimal Amount, Guid? MembershipPlanId, string FirstName, string LastName, PaymentRow? Payment);
+
+    /// <summary>A charge's live payment, with how many refunds it had and how much they gave back.</summary>
+    private sealed record PaymentRow(Guid PaymentId, DateOnly PaymentDate, Guid RecordedBy, int Refunds, decimal Refunded);
+
+    /// <summary>The stored status every charge shown under a status filter has (null: no narrowing).</summary>
+    private static string? StoredStatus(string? displayed) => displayed switch
+    {
+        ChargeFilter.AnyOpen or ChargeStatuses.Unpaid or ChargeStatuses.Overdue => ChargeStatuses.Unpaid,
+        ChargeFilter.AnyPaid or ChargeStatuses.Paid or ChargeStatuses.Refunded => ChargeStatuses.Paid,
+        ChargeStatuses.Void => ChargeStatuses.Void,
+        _ => null
+    };
+
     /// <summary>"Membership · Quarterly" (the plan), "Promotion test · December promotion test" (the event), or the kind alone ("Walk-in").</summary>
     internal static string Describe(Charge charge, NTA.APPLICATION.Lookups.TenantLookups lookups) =>
-        DescribeParts(charge, lookups) is var (kind, detail) && detail is not null ? $"{kind} · {detail}" : kind;
+        Describe(charge.ChargeType, charge.MembershipPlanId, charge.Description, lookups);
+
+    private static string Describe(string chargeType, Guid? planId, string? description, NTA.APPLICATION.Lookups.TenantLookups lookups) =>
+        DescribeParts(chargeType, planId, description, lookups) is var (kind, detail) && detail is not null ? $"{kind} · {detail}" : kind;
 
     /// <summary>The kind of charge and what it is for (the plan, or the event), when known.</summary>
-    internal static (string Kind, string? Detail) DescribeParts(Charge charge, NTA.APPLICATION.Lookups.TenantLookups lookups)
+    internal static (string Kind, string? Detail) DescribeParts(Charge charge, NTA.APPLICATION.Lookups.TenantLookups lookups) =>
+        DescribeParts(charge.ChargeType, charge.MembershipPlanId, charge.Description, lookups);
+
+    private static (string Kind, string? Detail) DescribeParts(string chargeType, Guid? planId, string? text, NTA.APPLICATION.Lookups.TenantLookups lookups)
     {
-        if (charge.ChargeType == ChargeTypes.Membership)
-            return ("Membership", lookups.PlanName(charge.MembershipPlanId) is var plan && plan != "—" ? plan : null);
-        var description = charge.Description?.Trim();
-        if (string.IsNullOrEmpty(description)) return (Labels.ChargeType(charge.ChargeType), null);
+        if (chargeType == ChargeTypes.Membership)
+            return ("Membership", lookups.PlanName(planId) is var plan && plan != "—" ? plan : null);
+        var description = text?.Trim();
+        if (string.IsNullOrEmpty(description)) return (Labels.ChargeType(chargeType), null);
         // Event fees are described "Promotion test: <event>" or "Tournament: <event>" (EventFees.Describe).
         var colon = description.IndexOf(": ", StringComparison.Ordinal);
-        return colon > 0 ? (description[..colon], description[(colon + 2)..]) : (Labels.ChargeType(charge.ChargeType), description);
+        return colon > 0 ? (description[..colon], description[(colon + 2)..]) : (Labels.ChargeType(chargeType), description);
     }
 
     /// <summary>
@@ -500,7 +530,7 @@ public sealed class PaymentService : ServiceBase
         var today = AppClock.Today;
         using var db = Databases.Branch();
         return db.Charges.AsNoTracking().Include(c => c.Athlete)
-            .Where(c => chargeIds.Contains(c.ChargeId) && c.Status == ChargeStatuses.Unpaid).ToList()
+            .Where(c => c.Status == ChargeStatuses.Unpaid).WhereIn(c => c.ChargeId, chargeIds).ToList()
             .OrderBy(c => c.Athlete!.LastName).ThenBy(c => c.Athlete!.FirstName)
             .Select(c => new FeeToCollectRow
             {
@@ -532,7 +562,7 @@ public sealed class PaymentService : ServiceBase
         if (errors.Count > 0) return OperationResult<CollectFeesReceipt>.Fail(errors);
 
         using var db = Databases.Branch();
-        var charges = db.Charges.Include(c => c.Athlete).Where(c => ids.Contains(c.ChargeId)).ToList()
+        var charges = db.Charges.Include(c => c.Athlete).WhereIn(c => c.ChargeId, ids).ToList()
             .OrderBy(c => c.Athlete!.LastName).ThenBy(c => c.Athlete!.FirstName).ToList();
         if (charges.Count != ids.Count) return OperationResult<CollectFeesReceipt>.Fail("One of these fees was not found. Refresh and try again.");
         if (charges.FirstOrDefault(c => !ChargeRules.IsEventFee(c.ChargeType)) is { } wrong)
@@ -575,7 +605,7 @@ public sealed class PaymentService : ServiceBase
         {
             // Another desk paid one of them first: the whole batch was refused, so say who.
             using var now = Databases.Branch();
-            var paid = now.Charges.AsNoTracking().Include(c => c.Athlete).Where(c => ids.Contains(c.ChargeId) && c.Status == ChargeStatuses.Paid).ToList();
+            var paid = now.Charges.AsNoTracking().Include(c => c.Athlete).Where(c => c.Status == ChargeStatuses.Paid).WhereIn(c => c.ChargeId, ids).ToList();
             return OperationResult<CollectFeesReceipt>.Fail(paid.Select(c => $"{c.Athlete!.FullName}: just paid from another workstation.")
                 .Prepend("Nothing was saved. Refresh and try again:"));
         }

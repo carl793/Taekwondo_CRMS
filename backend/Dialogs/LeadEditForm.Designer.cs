@@ -323,7 +323,7 @@ partial class LeadEditForm
         lblStatusHint.Font = new Font("Segoe UI", 9F);
         lblStatusHint.Location = new Point(198, 66);
         lblStatusHint.Name = "lblStatusHint";
-        lblStatusHint.Size = new Size(166, 34);
+        lblStatusHint.Size = new Size(166, 40);
         lblStatusHint.TabIndex = 4;
         lblStatusHint.Text = "\"Converted\" is set only by Convert to Athlete.";
         // 

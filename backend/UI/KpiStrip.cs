@@ -105,11 +105,16 @@ internal static class KpiStrip
         var gap = Skin.Px(strip, 10);
         var room = strip.ClientSize.Width - strip.Padding.Horizontal - gap * (items.Count - 1) - 2;
         var even = Math.Max(Skin.Px(strip, 110), room / items.Count);
-        var fits = needs is not null && needs.Count == items.Count && needs.Sum() <= room;
+        var known = needs is not null && needs.Count == items.Count && needs.Sum() > 0;
+        var fits = known && needs!.Sum() <= room;
         var spare = fits ? (room - needs!.Sum()) / items.Count : 0;
         for (var i = 0; i < items.Count; i++)
         {
-            items[i].Width = fits ? needs![i] + spare : even;
+            // Not enough room for every need: each column gives up the same share of what it needs, rather than all
+            // getting the same width (2026-12-07: "Promotion pass rate" was cut beside a short "At risk now").
+            items[i].Width = fits ? needs![i] + spare
+                : known ? Math.Max(Skin.Px(strip, 80), (int)((long)needs![i] * room / needs.Sum()))
+                : even;
             items[i].Margin = new Padding(0, 0, i == items.Count - 1 ? 0 : gap, 0);
         }
     }

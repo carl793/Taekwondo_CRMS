@@ -42,6 +42,7 @@ internal sealed class AppServices
         Reports = new ReportService(databases, session);
         EmailSender = new EmailSendingService(databases, session, workstation.Cloud, workstation.Licences);
         Branches = new BranchManagementService(databases, session, workstation.Cloud, workstation.Licences);
+        Photos = new PhotoService(databases, session, workstation.Cloud, workstation.Licences);
     }
 
     public Workstation Workstation { get; }
@@ -72,4 +73,5 @@ internal sealed class AppServices
     public ReportService Reports { get; }
     public EmailSendingService EmailSender { get; }
     public BranchManagementService Branches { get; }
+    public PhotoService Photos { get; }
 }

@@ -17,6 +17,21 @@ internal static class Painters
     /// <summary>Mnemonic underlines show only after Alt is pressed, as in standard Windows controls.</summary>
     private static TextFormatFlags Prefix(Control c) => KeyboardCues.GetValue(c) is true ? 0 : TextFormatFlags.HidePrefix;
 
+    /// <summary>
+    /// For the UI probe's fit check: told about every text a painter could not show whole (the control, the
+    /// whole text, and "shortened" when it ends in "…" or "tight" when it fits only by giving up its side room).
+    /// Null in the app, where nothing extra is measured.
+    /// </summary>
+    internal static Action<Control, string, string>? Misfit = null;
+
+    /// <summary>For the fit check: reports <paramref name="text"/> when it needs more than <paramref name="room"/> pixels.</summary>
+    internal static void Fits(Control c, Graphics g, string text, Font font, int room)
+    {
+        if (Misfit is null || text.Length == 0) return;
+        var width = TextRenderer.MeasureText(g, text, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        if (width > room) Misfit(c, text, "shortened");
+    }
+
     // ---- Surfaces --------------------------------------------------------------------------
 
     public static float CardRadius(Control c) => 18 * Skin.Scale(c);
@@ -150,7 +165,8 @@ internal static class Painters
             case Role.Action:
                 Round(b, st, g, s, ActionCircle(b));
                 var caption = new Rectangle(0, ActionCircle(b).Bottom + (int)(5 * s), b.Width, b.Height);
-                var ink = b.Enabled ? st.Hover ? L.Ink : L.Ink2 : Look.Mix(L.Ink2, L.Surface, 0.5);
+                var ink = b.Enabled ? st.Hover ? L.Ink : L.Ink2 : Unavailable;
+                Fits(b, g, b.Text, SkinFonts.Ui(8.25f, UiWeight.SemiBold), caption.Width);
                 TextRenderer.DrawText(g, b.Text, SkinFonts.Ui(8.25f, UiWeight.SemiBold), caption, ink,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 break;
@@ -196,10 +212,33 @@ internal static class Painters
 
     private static Color Fade(Color c, float strength) => Color.FromArgb((int)Math.Round(c.A * Math.Clamp(strength, 0f, 1f)), c);
 
+    /// <summary>
+    /// Text and icons of a control that can't be used now: muted but crisp (3.5:1 by day, 6:1 at night).
+    /// 2026-12-07 (Angga: buttons looked "faded or blurred"): a disabled button used to wash its face with the
+    /// surface and mix its text into it, leaving 1.9:1 on a dark button (Save payment, Use photo) and 2-2.4:1 elsewhere.
+    /// </summary>
+    internal static Color Unavailable => Look.Mix(L.Ink2, L.Floor, 0.85);   // Mix keeps 85% of the first colour
+
+    /// <summary>The smallest text (in points) that keeps the letterpress edge; smaller text is drawn plain.</summary>
+    internal const float EmbossFrom = 12f;
+
+    /// <summary>A button that can't be used now: a flat shape lightly carved into the surface, the same for every kind.</summary>
+    private static void UnavailableFace(Graphics g, Rectangle shape, float radius, float s)
+    {
+        Fill(g, shape, radius, L.Floor);
+        Depth.Inner(g, shape, radius, Faded(L.InsetSm, 0.5f), s);
+    }
+
     private static void Pill(ButtonBase b, SkinState st, Graphics g, float s)
     {
         var rect = new Rectangle(0, 0, b.Width, b.Height);
         var radius = b.Height / 2f;
+        if (!b.Enabled)
+        {
+            UnavailableFace(g, rect, radius, s);
+            Content(g, b, st, rect, Unavailable, s);
+            return;
+        }
         var primary = st.Role == Role.Primary;
         // Pressing: the face sinks a little (about 3%) and the raised look eases into the carved one.
         var press = PressOf(b, st);
@@ -232,12 +271,7 @@ internal static class Painters
                 Depth.Inner(g, face, faceRadius, Faded(L.Carve, press), s);
             }
         }
-        var ink = primary ? L.Paper : st.Role == Role.Danger ? L.ClayInk : L.Ink;
-        if (!b.Enabled)
-        {
-            Fill(g, rect, radius, Look.Alpha(L.Surface, primary ? 0.5 : 0.35));
-            ink = primary ? Look.Mix(L.Paper, L.PrimaryA, 0.7) : Look.Mix(ink, L.Surface, 0.45);
-        }
+        var ink = primary ? L.OnPrimary : st.Role == Role.Danger ? L.ClayInk : L.Ink;
         Content(g, b, st, rect, ink, s);
         FocusRing(b, g, rect, radius, s);
     }
@@ -268,6 +302,11 @@ internal static class Painters
         // Designer buttons were sized for the old, narrower face: give up side room before cutting the label.
         if (textWidth + fixedPart > area.Width - 2 * side) side = (int)Math.Round(Math.Max(6 * s, (area.Width - textWidth - fixedPart) / 2f));
         var room = area.Width - 2 * side;
+        if (Misfit is not null && text.Length > 0)
+        {
+            if (textWidth > room - fixedPart) Misfit(b, text, "shortened");
+            else if (side < 10 * s) Misfit(b, text, "tight");
+        }
         textWidth = Math.Max(0, Math.Min(textWidth, room - fixedPart));
         var total = fixedPart + textWidth;
         var left = b.TextAlign is ContentAlignment.MiddleLeft or ContentAlignment.TopLeft or ContentAlignment.BottomLeft;
@@ -302,7 +341,7 @@ internal static class Painters
     private static void Field(ButtonBase b, SkinState st, Graphics g, float s)
     {
         var x = (int)Math.Round(8 * s);
-        var iconInk = !b.Enabled ? Look.Mix(L.Ink2, L.Surface, 0.6) : st.Hover || b.Focused ? L.Ink : L.Ink2;
+        var iconInk = !b.Enabled ? Unavailable : st.Hover || b.Focused ? L.Ink : L.Ink2;
         if (Icons.Exists(st.Icon))
         {
             var size = 16 * s;
@@ -310,7 +349,8 @@ internal static class Painters
             x += (int)Math.Round(size + 8 * s);
         }
         var ink = b.ForeColor == SystemColors.ControlText ? L.Ink2 : b.ForeColor;
-        if (!b.Enabled) ink = Look.Mix(L.Ink2, L.Surface, 0.6);
+        if (!b.Enabled) ink = Unavailable;
+        Fits(b, g, b.Text, b.Font, Math.Max(0, b.Width - x - (int)(6 * s)));
         TextRenderer.DrawText(g, b.Text, b.Font, new Rectangle(x, 0, Math.Max(0, b.Width - x - (int)(6 * s)), b.Height), ink,
             Line | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
     }
@@ -336,16 +376,13 @@ internal static class Painters
         var x = 14 * s;
         var iconInk = on ? L.NavOnIcon : L.NavIcon;
         var ink = on || st.Hover && b.Enabled ? L.Ink : L.Ink2;
-        if (!b.Enabled)
-        {
-            iconInk = Look.Mix(iconInk, L.Surface, 0.5);
-            ink = Look.Mix(L.Ink2, L.Surface, 0.6);
-        }
+        if (!b.Enabled) iconInk = ink = Unavailable;
         if (st.Icon is { } icon) Icons.Draw(g, icon, new RectangleF(x, (b.Height - iconSize) / 2f, iconSize, iconSize), iconInk);
         var font = on && L.SelHeavy ? SkinFonts.Ui(9.5f, UiWeight.ExtraBold) : SkinFonts.Ui(9.5f, UiWeight.SemiBold);
         var textX = (int)Math.Round(x + iconSize + 11 * s);
         var textRect = new Rectangle(textX, 0, b.Width - textX - (int)(6 * s), b.Height);
         var flags = Line | TextFormatFlags.Left | Prefix(b);
+        Fits(b, g, Mnemonic(b.Text), font, textRect.Width);
         Emboss(g, b.Text, font, textRect, ink, flags, on);
         FocusRing(b, g, rect, radius, s);
     }
@@ -359,8 +396,9 @@ internal static class Painters
         var points = SkinFonts.IsSkinFont(b.Font) ? Math.Min(b.Font.SizeInPoints, 8.75f) : 8.75f;   // compact pills are 8.25
         var font = on && L.SelHeavy ? SkinFonts.Ui(points, UiWeight.ExtraBold) : SkinFonts.Ui(points, UiWeight.SemiBold);
         var ink = on || st.Hover ? L.Ink : L.Ink2;
-        if (!b.Enabled) ink = Look.Mix(L.Ink2, L.Surface, 0.6);
+        if (!b.Enabled) ink = Unavailable;
         var flags = Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix;
+        Fits(b, g, b.Text, font, rect.Width - (int)(8 * s));
         Emboss(g, b.Text, font, rect, ink, flags, on);
         FocusRing(b, g, rect, radius, s);
     }
@@ -368,6 +406,19 @@ internal static class Painters
     private static void Round(ButtonBase b, SkinState st, Graphics g, float s, Rectangle circle)
     {
         var radius = circle.Width / 2f;
+        if (!b.Enabled)
+        {
+            UnavailableFace(g, circle, radius, s);
+            var off = st.Icon ?? (st.Role == Role.Help ? Icons.Help : null);
+            if (Icons.Exists(off))
+            {
+                var size = Math.Min(20 * s, circle.Width * 0.5f);
+                Icons.Draw(g, off!, new RectangleF(circle.X + (circle.Width - size) / 2f, circle.Y + (circle.Height - size) / 2f, size, size), Unavailable);
+            }
+            else if (st.Role != Role.Action)
+                TextRenderer.DrawText(g, b.Text, b.Font, circle, Unavailable, TextFormatFlags.HorizontalCenter | Line);
+            return;
+        }
         // Toggled on (Pressed) is fully carved; a press eases from raised to carved.
         var press = st.Pressed ? 1f : PressOf(b, st);
         var primary = st.Primary && press < 0.5f;
@@ -389,8 +440,7 @@ internal static class Painters
             Fill(g, circle, radius, Fade(L.Floor, press));
             Depth.Inner(g, circle, radius, Faded(L.Carve, press), s);
         }
-        var ink = primary ? L.Paper : L.Ink;
-        if (!b.Enabled) ink = Look.Mix(ink, L.Surface, 0.5);
+        var ink = primary ? L.OnPrimary : L.Ink;
         var icon = st.Icon ?? (st.Role == Role.Help ? Icons.Help : null);
         if (Icons.Exists(icon))
         {
@@ -399,6 +449,7 @@ internal static class Painters
         }
         else if (st.Role != Role.Action)
         {
+            Fits(b, g, b.Text, b.Font, circle.Width);
             TextRenderer.DrawText(g, b.Text, b.Font, circle, ink, TextFormatFlags.HorizontalCenter | Line);
         }
         FocusRing(b, g, circle, radius, s);
@@ -413,9 +464,13 @@ internal static class Painters
         g.DrawPath(pen, path);
     }
 
+    /// <summary>
+    /// Text with the version 3 letterpress edge (a light copy 1 px down and right) when <paramref name="on"/>.
+    /// Only large text gets it (2026-12-07): on the sidebar, the pills and other small text the copy read as a blur.
+    /// </summary>
     private static void Emboss(Graphics g, string text, Font font, Rectangle rect, Color ink, TextFormatFlags flags, bool on)
     {
-        if (on && L.Emboss)
+        if (on && L.Emboss && font.SizeInPoints >= EmbossFrom)
         {
             var shifted = rect;
             shifted.Offset(1, 1);
@@ -444,8 +499,8 @@ internal static class Painters
         {
             Depth.Face(g, box, radius, L.ToggleA, L.ToggleB);
             Depth.Inner(g, box, radius, L.PrimaryInner, s);
-            if (state == CheckState.Checked) Icons.Draw(g, Icons.Check, RectangleF.Inflate(box, -2.5f * s, -2.5f * s), L.Paper);
-            else Fill(g, new RectangleF(box.X + 4 * s, box.Y + box.Height / 2f - 1.2f * s, box.Width - 8 * s, 2.4f * s), 1.2f * s, L.Paper);
+            if (state == CheckState.Checked) Icons.Draw(g, Icons.Check, RectangleF.Inflate(box, -2.5f * s, -2.5f * s), L.OnPrimary);
+            else Fill(g, new RectangleF(box.X + 4 * s, box.Y + box.Height / 2f - 1.2f * s, box.Width - 8 * s, 2.4f * s), 1.2f * s, L.OnPrimary);
         }
         else
         {
@@ -476,9 +531,11 @@ internal static class Painters
             case Role.Title:
                 // Same measuring as the label's own AutoSize (no side padding), so a title is never cut.
                 var cut = c is Label { AutoSize: true } ? 0 : TextFormatFlags.EndEllipsis;
+                if (cut != 0) Fits(c, g, c.Text, c.Font, full.Width);
                 Emboss(g, c.Text, c.Font, full, c.ForeColor, Align(align) | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | cut | prefix, true);
                 break;
             case Role.Eyebrow:
+                if (Misfit is not null && SpacedSize(c.Text.ToUpperInvariant(), c.Font, EyebrowSpacing(c)).Width > full.Width) Misfit(c, c.Text, "shortened");
                 Spaced(g, c.Text.ToUpperInvariant(), c.Font, full, c.ForeColor, EyebrowSpacing(c), align);
                 break;
             case Role.Avatar:
@@ -525,6 +582,7 @@ internal static class Painters
             g.FillEllipse(clay, dot);
             inner = new Rectangle((int)(dot.Right + 2 * s), rect.Y, rect.Right - (int)(dot.Right + 2 * s), rect.Height);
         }
+        Fits(c, g, text, c.Font, inner.Width);
         TextRenderer.DrawText(g, text, c.Font, inner, attention ? L.WarnInk : L.ChipInk,
             TextFormatFlags.HorizontalCenter | Line | TextFormatFlags.NoPrefix);
     }
@@ -539,8 +597,23 @@ internal static class Painters
     {
         if (text.Length == 0) return new Size(0, font.Height);
         var width = 0f;
-        foreach (var ch in text) width += TextRenderer.MeasureText(ch.ToString(), font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        foreach (var ch in text) width += CharWidth(font, ch);
         return new Size((int)Math.Ceiling(width + spacing * (text.Length - 1)), font.Height);
+    }
+
+    /// <summary>
+    /// Each character's width in a font, measured once (speed, 2026-12-07): spaced capitals (eyebrows, every
+    /// table header) measured every letter twice on each repaint. The skin's fonts are shared and kept for the
+    /// life of the app; a font that is let go takes its widths with it.
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Font, Dictionary<char, int>> CharWidths = new();
+
+    private static int CharWidth(Font font, char ch)
+    {
+        var widths = CharWidths.GetValue(font, _ => new Dictionary<char, int>());
+        if (!widths.TryGetValue(ch, out var width))
+            widths[ch] = width = TextRenderer.MeasureText(ch.ToString(), font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        return width;
     }
 
     public static void Spaced(Graphics g, string text, Font font, Rectangle rect, Color ink, float spacing, ContentAlignment align)
@@ -563,7 +636,7 @@ internal static class Painters
         {
             var piece = ch.ToString();
             TextRenderer.DrawText(g, piece, font, new Point((int)Math.Round(x), y), ink, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            x += TextRenderer.MeasureText(piece, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + spacing;
+            x += CharWidth(font, ch) + spacing;
         }
     }
 

@@ -161,7 +161,7 @@ public partial class LoginForm : Form
 
             lblError.ForeColor = UiKit.Muted;
             lblError.Text = "Checking the licence with the provider...";
-            var refresh = await ws.RefreshLicenceAsync();
+            var refresh = await Task.Run(ws.RefreshLicenceAsync);
 
             var (email, password, licence) = (txtEmail.Text, txtPassword.Text, ws.Licence!);
             var result = await Task.Run(() => ws.Auth.Login(email, password, licence));

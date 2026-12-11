@@ -69,7 +69,7 @@ partial class InventoryItemForm
         lblThreshold.Location = new Point(16, 118);
         lblThreshold.Name = "lblThreshold";
         lblThreshold.TabIndex = 4;
-        lblThreshold.Text = "Reorder when stock is at or below *";
+        lblThreshold.Text = "Reorder when at or below *";
         // 
         // numThreshold
         // 

@@ -12,4 +12,10 @@
     <ProjectReference Include="..\NTA.INFRASTRUCTURE\NTA.INFRASTRUCTURE.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <!-- The reader the desktop app scans with: a code is issued only once it reads back (AthleteQr.IsReadable). -->
+    <PackageReference Include="ZXing.Net" Version="0.16.9" />
+  </ItemGroup>
+
 </Project>

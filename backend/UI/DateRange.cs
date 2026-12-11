@@ -100,6 +100,11 @@ internal sealed class DateRange
         to.SetDate((To ?? today).ToDateTime(TimeOnly.MinValue));
         _ = from.Handle;   // a calendar sizes itself to its month once it exists
         _ = to.Handle;
+        if (Skin.On && Look.Current.Dark)
+        {
+            NativeTheme.NightCalendar(from);
+            NativeTheme.NightCalendar(to);
+        }
 
         var pad = P(14);
         var gap = P(14);

@@ -75,7 +75,7 @@ public static class EmailTemplates
             ["{FirstName}", "{LastName}", "{Recipient}", "{PlanName}", "{StartDate}", "{ExpiryDate}", "{BeltRank}", "{ClubName}"],
             "Welcome to {ClubName}, {FirstName}!",
             $"Hi {{Recipient}},{Nl}{Nl}Welcome to {{ClubName}}! {{FirstName}} is enrolled on the {{PlanName}} plan ({{StartDate}} to {{ExpiryDate}}) and starts as a {{BeltRank}} belt.{Nl}{Nl}" +
-            $"Please bring a water bottle and arrive 10 minutes before class. Check in at the front desk each time you train: every session counts toward the next belt test.{Nl}{Nl}" +
+            $"Please bring a water bottle and arrive 10 minutes before class. Check in at the front desk each time you train by showing the QR code in this email: every session counts toward the next belt test.{Nl}{Nl}" +
             $"Questions? Just reply to this email.{Nl}{Nl}See you on the mat,{Nl}{{ClubName}}"),
         new(RiskRuleTypes.MembershipExpiredDays, "Membership expired", [Features.Registration, Features.Emails, Features.RetentionActions],
             EmailRecipientTypes.Athlete, true, 3, 1, 60, "{0} day{1} after a membership expired without renewal", "",

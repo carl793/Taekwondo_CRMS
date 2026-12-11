@@ -10,6 +10,7 @@ public partial class ReasonPromptForm : Form
     {
         InitializeComponent();
         Skin.Attach(this);
+        UiKit.FitPrompt(this, lblPrompt);   // a long question takes the lines it needs
         Text = title;
         lblPrompt.Text = prompt;
         btnOk.Text = confirmText;

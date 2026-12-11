@@ -34,6 +34,7 @@ public partial class TournamentsTab : DataTabBase
         UiKit.StyleGrid(grid);
         UiKit.StyleGrid(gridEvents);
         UiKit.Primary(btnSubmit);   // the one main step (Angga, 2026-11-30)
+        UiKit.GrowToFit(lblInfo, pnlEvent, lblInfo.Height);   // the event line takes a second line when it needs one
         UiKit.Secondary(btnAdd, btnCollect);
         UiKit.Secondary(btnNew, btnMore, btnPay, btnAllowUnpaid, btnDiscipline, btnWithdraw, btnWaive, btnRefund);
         if (Skin.On) Skin.Icon(btnMore, Icons.Down);

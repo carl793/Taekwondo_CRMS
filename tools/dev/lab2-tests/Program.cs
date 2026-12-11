@@ -664,7 +664,7 @@ try
         psi.Environment["ConnectionStrings__MasterCloud"] = config["MasterCloud"];
         psi.Environment["ConnectionStrings__CloudT"] = config["CloudT"];
         psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";   // never reads User Secrets
-        foreach (var (k, v) in settings) psi.Environment["Email__" + k] = v;
+        foreach (var (k, v) in settings) psi.Environment[k.StartsWith("Photos__") ? k : "Email__" + k] = v;
         api = Process.Start(psi)!;
         api.OutputDataReceived += (_, _) => { }; api.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Console.WriteLine("   API ERR: " + e.Data); };
         api.BeginOutputReadLine(); api.BeginErrorReadLine();
@@ -1341,6 +1341,146 @@ try
           "Reports: recovered flags by the kind of action taken: " + string.Join(", ", byAction?.Rows.Select(r => $"{r.Label} {r.Value}") ?? []));
     var works = new RetentionInsightsService(idbs, iManager).ActionEffectiveness();
     Check(works.Any(w => w.Action == "Phone call" && w.Flags == 1 && w.Recovered == 1), "What works: the call is counted as a recovery");
+    // ------------------------------------------------------------------ photo and QR code
+    Section("30. Athlete photo and check-in QR code (2026-12-07)");
+    var quinn = Register("Quinn", "Ramos");
+    var rhea = Register("Rhea", "Santos", age: 12, gender: "Female", kg: 35);
+    var q30 = Get(quinn);
+    Check(q30.QrToken is { Length: 26 } && AthleteQr.TryReadToken(AthleteQr.Payload(q30.QrToken)) == q30.QrToken, "a new athlete gets a check-in code at registration: " + AthleteQr.Payload(q30.QrToken ?? ""));
+    using (var db = dbs.Branch())
+    {
+        var codes = db.Athletes.AsNoTracking().Select(a => a.QrToken).ToList();
+        Check(codes.All(c => c != null) && codes.Distinct().Count() == codes.Count, $"every registered athlete has a code, all different ({codes.Count} athletes)");
+    }
+    var deskAthletes = new AthleteService(dbs, desk);
+    Check(deskAthletes.FindByQr(AthleteQr.Payload(q30.QrToken!)).Value == quinn, "a scanned code selects its athlete (desk staff)");
+    var junk30 = deskAthletes.FindByQr("https://example.com");
+    var unknown30 = deskAthletes.FindByQr(AthleteQr.Payload(AthleteQr.NewToken()));
+    Check(!junk30.Succeeded && !unknown30.Succeeded && junk30.ErrorText != unknown30.ErrorText, $"other text and unknown codes are refused, each in its own words: \"{junk30.ErrorText}\" / \"{unknown30.ErrorText}\"");
+    Check(new AthleteService(dbs, basicAdmin).FindByQr(AthleteQr.Payload(q30.QrToken!)).Succeeded, "scanning works on the Basic plan too (attendance is Basic)");
+    var scannedPreview = new AttendanceService(dbs, desk).Preview(deskAthletes.FindByQr(AthleteQr.Payload(q30.QrToken!)).Value).Value!;
+    var pickedPreview = new AttendanceService(dbs, desk).Preview(quinn).Value!;
+    Check(scannedPreview.WillBeAllowed == pickedPreview.WillBeAllowed && scannedPreview.MembershipStatus == pickedPreview.MembershipStatus && scannedPreview.PhotoUrl == pickedPreview.PhotoUrl,
+        "a scanned athlete gets exactly the evaluation of a picked one (the check-in rules are unchanged)");
+    Check(!deskAthletes.ReplaceQr(quinn, "lost").Succeeded && !new AthleteService(dbs, manager).ReplaceQr(quinn, "  ").Succeeded, "replacing a code needs a Manager and a reason");
+    Check(new AthleteService(dbs, manager).ReplaceQr(quinn, "Phone lost").Succeeded, "a Manager replaces a lost code");
+    var q30b = Get(quinn);
+    Check(q30b.QrToken != q30.QrToken && !deskAthletes.FindByQr(AthleteQr.Payload(q30.QrToken!)).Succeeded && deskAthletes.FindByQr(AthleteQr.Payload(q30b.QrToken!)).Value == quinn,
+        "the old code stops working at once; the new one works");
+    using (var db = dbs.Branch()) Check(db.AuditLogs.Any(a => a.ActionType == AuditActions.QrReplace && a.EntityId == quinn && a.Details!.Contains("Phone lost")), "the replacement is in the audit log with its reason");
+    var png30 = new AthleteService(dbs, desk).QrCode(quinn);
+    Check(png30.Succeeded && png30.Value!.Png.Take(4).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }) && png30.Value.Payload == AthleteQr.Payload(q30b.QrToken!), "the profile's QR picture is a PNG of the current code");
+
+    // Athletes registered before this update: each branch gives its own athletes codes when it opens.
+    using (var db = dbs.Branch())
+        db.Database.ExecuteSql($"UPDATE Athletes SET QrToken = NULL, SyncedAt = UpdatedAt WHERE AthleteId IN ({quinn}, {rhea})");
+    var issued = AthleteQr.IssueMissing(dbs);
+    var (q30c, r30c) = (Get(quinn), Get(rhea));
+    Check(issued == 2 && q30c.QrToken is { Length: 26 } && r30c.QrToken is { Length: 26 } && q30c.QrToken != r30c.QrToken, "two athletes without a code (from before the update) get one each when the branch opens");
+    Check(q30c.UpdatedAt > q30c.SyncedAt!.Value && AthleteQr.IssueMissing(dbs) == 0, "they are marked to back up with the next Sync, and the next start-up has nothing to do");
+
+    // Photos through NTA.API (its File test mode stands in for Cloudinary; the same route and checks).
+    Check(CloudinarySign([new("eager", "w_400,h_300,c_pad|w_260,h_200,c_crop"), new("public_id", "sample_image"), new("timestamp", "1315060510")], "abcd") == "bfd09f95f331f558cbd1320e67aa8d488770583e",
+        "the Cloudinary request signature matches Cloudinary's own documented example");
+    var photoRoot = Path.Combine(Path.GetTempPath(), "nta-l2-photos-" + Guid.NewGuid().ToString("N")[..8]);
+    var cloudPhotos = Path.Combine(photoRoot, "cloud");
+    PhotoStore.Root = Path.Combine(photoRoot, "pc");
+    await StartApi(("Mode", "File"), ("FileFolder", mailFolder), ("Photos__Mode", "File"), ("Photos__FileFolder", cloudPhotos));
+    Guid bUser(string role) { using var db = bdb.Branch(); return db.Users.First(u => u.Role == role).UserId; }
+    var bDesk = new UserSession(bUser(UserRoles.DeskStaff), "Desk", UserRoles.DeskStaff, bl.BranchId, bl.BranchName, true, bl.CompanyName, bl.ToSnapshot());
+    var bManager = new UserSession(bUser(UserRoles.Manager), "Manager", UserRoles.Manager, bl.BranchId, bl.BranchName, true, bl.CompanyName, bl.ToSnapshot());
+    byte[] FakeJpeg(byte seed) => [0xFF, 0xD8, 0xFF, 0xE0, .. Enumerable.Range(0, 2000).Select(i => (byte)(i * seed)), 0xFF, 0xD9];
+    Athlete GetB(Guid id) { using var db = bdb.Branch(); return db.Athletes.AsNoTracking().Single(a => a.AthleteId == id); }
+    var pia = RegisterB("Pia", null);
+    var deskPhotos = new PhotoService(bdb, bDesk, cloud, lic);
+    var managerPhotos = new PhotoService(bdb, bManager, cloud, lic);
+    Check((await deskPhotos.SaveAsync(pia, FakeJpeg(3), consent: false)).Kind == PhotoOutcomeKind.Failed && GetB(pia).PhotoUrl is null, "no photo without consent");
+    var first30 = await deskPhotos.SaveAsync(pia, FakeJpeg(3), consent: true);
+    var pia1 = GetB(pia);
+    Check(first30.Kind == PhotoOutcomeKind.Saved && pia1.PhotoUrl!.StartsWith("file:///") && pia1.PhotoPublicId!.StartsWith("nta-crms/TENANT-L/athletes/") && pia1.PhotoConsent
+          && File.Exists(new Uri(pia1.PhotoUrl).LocalPath), "desk staff add a first photo: stored in the club's own folder under a random name, consent recorded. " + first30.Message);
+    Check(!pia1.PhotoPublicId!.Contains(pia.ToString("N")) && !pia1.PhotoUrl.Contains("Pia"), "the stored name gives nothing away (no athlete id or name)");
+    Check((await deskPhotos.SaveAsync(pia, FakeJpeg(5), consent: true)).Kind == PhotoOutcomeKind.Failed && GetB(pia).PhotoUrl == pia1.PhotoUrl, "desk staff can't replace a photo");
+    Check(new AthleteRecordService(bdb, bDesk).Profile(pia).Value! is { CanSetPhoto: false, CanRemovePhoto: false, PhotoUrl: not null }
+          && new AthleteRecordService(bdb, bManager).Profile(pia).Value! is { CanSetPhoto: true, CanRemovePhoto: true }, "the profile offers change and remove to a Manager only");
+    var second30 = await managerPhotos.SaveAsync(pia, FakeJpeg(5), consent: true);
+    var pia2 = GetB(pia);
+    Check(second30.Kind == PhotoOutcomeKind.Saved && pia2.PhotoUrl != pia1.PhotoUrl && File.Exists(new Uri(pia2.PhotoUrl!).LocalPath) && !File.Exists(new Uri(pia1.PhotoUrl).LocalPath),
+        "a Manager replaces it; the old photo is deleted from storage");
+    Check((await managerPhotos.LoadAsync(pia, pia2.PhotoUrl)) is { } shown30 && shown30.SequenceEqual(FakeJpeg(5)), "the photo shown is the new one");
+    using (var db = bdb.Branch())
+        Check(db.AuditLogs.Count(a => a.EntityId == pia && (a.ActionType == AuditActions.PhotoAdd || a.ActionType == AuditActions.PhotoChange)) == 2, "adding and replacing are audited");
+    Check((await deskPhotos.RemoveAsync(pia)).Kind == PhotoOutcomeKind.Failed, "desk staff can't remove a photo");
+    var removed30 = await managerPhotos.RemoveAsync(pia);
+    var pia3 = GetB(pia);
+    Check(removed30.Kind == PhotoOutcomeKind.Removed && pia3 is { PhotoUrl: null, PhotoPublicId: null, PhotoConsent: false } && !File.Exists(new Uri(pia2.PhotoUrl!).LocalPath), "a Manager removes it, from storage too");
+    var refusedDelete = await Refused(() => cloud.DeletePhotoAsync(key, "nta-crms/TENANT-X/athletes/abcdefghijklmnopqrstuvwxyz"));
+    var refusedGif = await Refused(() => cloud.UploadPhotoAsync(key, [(byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 0, 0, 0, 0]));
+    Check(refusedDelete.Contains("does not belong") && refusedGif.Contains("JPEG or PNG"), $"the API refuses another club's photo and a file that isn't JPEG/PNG: \"{refusedDelete}\" / \"{refusedGif}\"");
+
+    // Offline: the photo waits on this PC and the next Sync uploads it.
+    var nora = RegisterB("Nora", null);
+    var offlinePhotos = new PhotoService(bdb, bManager, new CloudApi("http://localhost:5093"), lic);
+    var pending30 = await offlinePhotos.SaveAsync(nora, FakeJpeg(7), consent: true);
+    Check(pending30.Kind == PhotoOutcomeKind.Pending && PhotoStore.IsPending(nora) && GetB(nora).PhotoUrl is null
+          && new AthleteRecordService(bdb, bManager).Profile(nora).Value!.PhotoPending, "offline: kept on this PC, shown as waiting. " + pending30.Message);
+    Check((await offlinePhotos.LoadAsync(nora, null))?.SequenceEqual(FakeJpeg(7)) == true, "this PC shows the waiting photo meanwhile");
+    var uploaded30 = await new PhotoService(bdb, bAdmin, cloud, lic).UploadPendingAsync();
+    var nora1 = GetB(nora);
+    Check(uploaded30 == "1 offline photo(s) uploaded" && nora1.PhotoUrl is not null && !PhotoStore.IsPending(nora), "the next Sync uploads it: " + uploaded30);
+    using (var db = bdb.Branch())
+        Check(db.AuditLogs.Any(a => a.EntityId == nora && a.ActionType == AuditActions.PhotoAdd && a.Details!.Contains("taken offline by Manager")), "its audit line says who took it, offline");
+    var offlineRemove = await new PhotoService(bdb, bManager, new CloudApi("http://localhost:5093"), lic).RemoveAsync(nora);
+    Check(offlineRemove.Kind == PhotoOutcomeKind.Removed && File.Exists(new Uri(nora1.PhotoUrl!).LocalPath), "removed offline: gone from the record, the stored file waits");
+    await new PhotoService(bdb, bAdmin, cloud, lic).UploadPendingAsync();
+    Check(!File.Exists(new Uri(nora1.PhotoUrl!).LocalPath), "the next Sync deletes it from storage");
+
+    // The photo address and the code back up like any other column.
+    var photoAgain = await managerPhotos.SaveAsync(nora, FakeJpeg(9), consent: true);
+    var nora2 = GetB(nora);
+    var push30 = await new CloudSyncService(bdb, cloud, lic).PushAsync();
+    using (var c = new SqlConnection(config["CloudT"]))
+    {
+        c.Open();
+        using var cmd = new SqlCommand("SELECT PhotoUrl, QrToken FROM Athletes WHERE AthleteId = @id", c);
+        cmd.Parameters.AddWithValue("@id", nora);
+        using var row = cmd.ExecuteReader();
+        Check(push30.State == SyncState.Synced && row.Read() && row.GetString(0) == nora2.PhotoUrl && row.GetString(1) == nora2.QrToken, "the photo address and the QR code reach the cloud database with Sync");
+    }
+
+    // The welcome email carries the code (as it is when the email is sent).
+    var wena = RegisterB("Wena", "wena@example.com");
+    var wm = MailOf(wena);
+    Check(q.Get(wm).Value!.Attachment is not null && q.Get(stale).Value!.Attachment is null, "the review window says the welcome email goes with the QR code (and only the welcome email)");
+    q.Approve(wm, "Welcome, Wena!", "Hello Wena,\r\nSee you on the mat.");
+    var wsent = await sender.SendAsync(wm);
+    var weml = File.ReadAllText(Path.Combine(mailFolder, $"{wm:N}.eml"));
+    var png64 = PartBody(weml, "image/png");
+    var wenaCode = GetB(wena).QrToken!;
+    Check(wsent.Outcome == EmailSendOutcome.Sent && weml.Contains("multipart/related") && weml.Contains("text/html") && weml.Contains("src=\"cid:")
+          && weml.Contains("Hello Wena,"), "sent with the code inside the message (an HTML copy shows it under the text). " + wsent.Message);
+    Check(png64 is not null && Convert.FromBase64String(png64).SequenceEqual(AthleteQr.Png(wenaCode, 10)), "the image in the email is exactly this athlete's current code");
+    Check(!redirected.Contains("image/png"), "other emails carry no image");
+    try { Directory.Delete(photoRoot, true); } catch { }
+
+    string CloudinarySign(List<KeyValuePair<string, string>> parameters, string secret)
+    {
+        var apiAssembly = System.Reflection.Assembly.LoadFrom(@"C:\Users\63960\source\repos\NTA.API\bin\Debug\net10.0\NTA.API.dll");
+        return (string)apiAssembly.GetType("NTA.API.CloudinaryClient", true)!.GetMethod("Sign")!.Invoke(null, [parameters, secret])!;
+    }
+    static async Task<string> Refused(Func<Task> call)
+    {
+        try { await call(); return "(accepted)"; }
+        catch (CloudApiException ex) { return ex.Message; }
+    }
+    static string? PartBody(string eml, string contentType)
+    {
+        var at = eml.IndexOf("Content-Type: " + contentType, StringComparison.Ordinal);
+        if (at < 0) return null;
+        var start = eml.IndexOf("\r\n\r\n", at, StringComparison.Ordinal) + 4;
+        var end = eml.IndexOf("\r\n--", start, StringComparison.Ordinal);
+        return string.Concat(eml[start..end].Split("\r\n").Select(l => l.Trim()));
+    }
 }
 catch (Exception ex)
 {

@@ -33,6 +33,7 @@ public partial class PromotionTestsTab : DataTabBase
         UiKit.StyleGrid(grid);
         UiKit.StyleGrid(gridEvents);
         UiKit.Primary(btnResults);   // the one main step (Angga, 2026-11-30)
+        UiKit.GrowToFit(lblInfo, pnlEvent, lblInfo.Height);   // the event line takes a second line when it needs one
         UiKit.Secondary(btnAdd, btnCollect);
         UiKit.Secondary(btnNew, btnMore, btnPay, btnAllowUnpaid, btnWithdraw, btnWaive, btnRefund, btnCorrect);
         GridSkin.Chips(grid, nameof(PromotionParticipantRow.Payment), nameof(PromotionParticipantRow.Result));

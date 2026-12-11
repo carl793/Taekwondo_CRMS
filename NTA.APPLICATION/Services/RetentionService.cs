@@ -200,7 +200,7 @@ public sealed class RetentionService : ServiceBase
         string[] kinds = [EmailTemplateTypes.AtRiskCheckIn, EmailTemplateTypes.AbsenceFollowUp, EmailTemplateTypes.MembershipExpired];
         var athleteIds = flags.Select(f => f.AthleteId).Distinct().ToList();
         var emails = db.EmailLogs.AsNoTracking()
-            .Where(e => e.RecipientType == EmailRecipientTypes.Athlete && athleteIds.Contains(e.RecipientId) && kinds.Contains(e.TemplateType))
+            .Where(e => e.RecipientType == EmailRecipientTypes.Athlete && kinds.Contains(e.TemplateType)).WhereIn(e => e.RecipientId, athleteIds)
             .Select(e => new { e.EmailId, e.RecipientId, e.Status, e.CreatedAt, e.SourceKey }).ToList().ToLookup(e => e.RecipientId);
 
         return flags

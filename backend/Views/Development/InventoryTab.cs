@@ -41,6 +41,7 @@ public partial class InventoryTab : DataTabBase
             (nameof(InventoryItemRow.LastMovement), "Last movement", 17));
         grid.CellFormatting += grid_CellFormatting;
         grid.CellPainting += grid_CellPainting;
+        GridSkin.Drawn(grid, nameof(InventoryItemRow.Stock));   // the number and its chip keep their column's width
         UiKit.ShortDates(grid, nameof(InventoryItemRow.LastMovement));
         UiKit.ShortDates(gridMoves, nameof(StockMovementRow.Date));
         gridMoves.DataBindingComplete += (_, _) =>

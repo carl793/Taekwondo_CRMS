@@ -109,6 +109,10 @@ public static class Labels
         AuditActions.CampaignCancel => "Campaign cancelled",
         AuditActions.BranchRequest => "Branch requested",
         AuditActions.BranchRequestCancel => "Branch request withdrawn",
+        AuditActions.PhotoAdd => "Photo added",
+        AuditActions.PhotoChange => "Photo changed",
+        AuditActions.PhotoRemove => "Photo removed",
+        AuditActions.QrReplace => "QR code replaced",
         _ => code
     };
 

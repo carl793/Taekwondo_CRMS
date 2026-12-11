@@ -144,7 +144,7 @@ internal static class Icons
     private static Bitmap Render(Icon icon, int w, int h, Color color)
     {
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
-        var scale = new Matrix();
+        using var scale = new Matrix();
         scale.Scale(w / icon.ViewBox.Width, h / icon.ViewBox.Height);
         using (var g = Graphics.FromImage(bmp))
         {

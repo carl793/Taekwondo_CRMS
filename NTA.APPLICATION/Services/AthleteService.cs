@@ -241,6 +241,58 @@ public sealed class AthleteService : ServiceBase
         return OperationResult.Ok();
     }
 
+    // ------------------------------------------------------------------ check-in QR code
+
+    /// <summary>
+    /// The athlete a scanned code belongs to. Only this branch's athletes check in here (like the manual list);
+    /// a code of another branch, a replaced code, or anything that isn't an NTA athlete code is refused in words.
+    /// </summary>
+    public OperationResult<Guid> FindByQr(string? scanned)
+    {
+        if (!CanRead(Features.Attendance)) return OperationResult<Guid>.Fail("Attendance is not included in this club's plan.");
+        if (AthleteQr.TryReadToken(scanned) is not { } token)
+            return OperationResult<Guid>.Fail("That isn't an athlete check-in code from this system.");
+        using var db = Databases.Branch();
+        var id = db.Athletes.AsNoTracking().Where(a => a.QrToken == token).Select(a => (Guid?)a.AthleteId).FirstOrDefault();
+        if (id is { } found) return OperationResult<Guid>.Ok(found);
+        var elsewhere = db.Athletes.AsNoTracking().IgnoreQueryFilters().Any(a => a.QrToken == token && !a.IsDeleted);
+        return OperationResult<Guid>.Fail(elsewhere
+            ? "This code belongs to an athlete registered at another branch: they check in at their own branch."
+            : "This code is not valid here: it may have been replaced by a newer one. Check the athlete in by name instead.");
+    }
+
+    /// <summary>The athlete's QR code: what it says and the picture (PNG). Issues one if this branch's athlete has none yet.</summary>
+    public OperationResult<AthleteQrCode> QrCode(Guid athleteId, int pixelsPerModule = 8)
+    {
+        if (!CanRead(Features.Registration) && !CanRead(Features.AthleteRecords)) return OperationResult<AthleteQrCode>.Fail("Athlete records are not included in this club's plan.");
+        using var db = Databases.Branch();
+        var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == athleteId);
+        if (athlete is null) return OperationResult<AthleteQrCode>.Fail("Athlete not found.");
+        var had = athlete.QrToken is not null;
+        if (AthleteQr.Ensure(athlete, Session.BranchId) is not { } token)
+            return OperationResult<AthleteQrCode>.Fail("This athlete's code is issued by their own branch; it shows here after that branch syncs.");
+        if (!had) db.SaveChanges();
+        return OperationResult<AthleteQrCode>.Ok(new AthleteQrCode(athlete.FullName, AthleteQr.Payload(token), AthleteQr.Png(token, pixelsPerModule)));
+    }
+
+    /// <summary>
+    /// A lost or shared code: issues a new one (Manager+). The old code stops working at once on this branch's PCs,
+    /// and in the cloud after the next Sync.
+    /// </summary>
+    public OperationResult ReplaceQr(Guid athleteId, string reason)
+    {
+        if (DenyWrite(Features.Registration) is { } locked) return locked;
+        if (Deny(UserRoles.Manager, "replace an athlete's QR code") is { } denied) return denied;
+        if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to replace a QR code (e.g. the card was lost).");
+        using var db = Databases.Branch();
+        var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == athleteId);
+        if (athlete is null) return OperationResult.Fail("Athlete not found.");
+        athlete.QrToken = AthleteQr.NewToken();
+        Audit(db, AuditActions.QrReplace, nameof(Athlete), athleteId, $"{athlete.FullName}: new check-in QR code, the old one no longer works. {why}");
+        db.SaveChanges();
+        return OperationResult.Ok();
+    }
+
     /// <summary>The plan tracks promotion tests, so an existing athlete's belt isn't edited by hand.</summary>
     public bool BeltIsLocked => Session.CanRead(Features.PromotionTests);
 
@@ -533,6 +585,10 @@ internal static class AthleteFormMapper
         if (isNew) athlete.MembershipExpiryDate = plan is null ? null : MembershipRules.ComputeExpiry(m.MembershipStartDate, plan.DurationMonths);
         athlete.MembershipStatus = MembershipRules.EffectiveStatus(
             isNew ? null : athlete.MembershipStatus, athlete.MembershipExpiryDate, today);
+
+        // Every athlete's first registration issues their check-in QR code (registration, lead conversion,
+        // and the demo seeder, which registers through these same services).
+        if (isNew) athlete.QrToken ??= AthleteQr.NewToken();
 
         errors.InsertRange(0, AthleteRules.Validate(athlete, today));
         return errors;

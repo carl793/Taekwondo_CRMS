@@ -36,6 +36,7 @@ public partial class PaymentsTab : DataTabBase
             lblCount.Font = SkinFonts.Records(9.25f);
         }
         btnVoid.Visible = services.Session.IsAdmin;   // the service enforces Admin too
+        UiKit.EndBefore(lblCount, btnRefund, btnVoid);   // the totals never run under the buttons
         UiKit.ShortDates(grid, nameof(ChargeListItem.DueDate), nameof(ChargeListItem.PaymentDate));
         grid.CellToolTipTextNeeded += grid_CellToolTipTextNeeded;
         grid.DataBindingComplete += (_, _) => ShowColumns();

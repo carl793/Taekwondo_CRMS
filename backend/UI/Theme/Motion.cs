@@ -238,6 +238,71 @@ internal static class Motion
     }
 
     /// <summary>
+    /// Dark mode on or off (<paramref name="change"/>) as one slow dissolve of the whole window, title bar included:
+    /// a picture of the window in the old colours fades out, without drifting, over the window in the new ones.
+    /// </summary>
+    public static void Wash(Form form, Action change)
+    {
+        if (!On || !form.IsHandleCreated || !form.Visible || form.WindowState == FormWindowState.Minimized)
+        {
+            change();
+            return;
+        }
+        var rect = FrameBounds(form);
+        if (rect.Width <= 0 || rect.Height <= 0 || !OnScreen(rect))
+        {
+            change();
+            return;
+        }
+        _fade?.Cut();
+        Bitmap shot;
+        try
+        {
+            shot = new Bitmap(rect.Width, rect.Height, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(shot);
+            g.CopyFromScreen(rect.Location, Point.Empty, rect.Size);
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or ExternalException)
+        {
+            change();
+            return;
+        }
+        var fade = new Fade(shot, rect, form.TopMost, 0, 420);
+        _fade = fade;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            PaintNow(form);
+            fade.Go();
+        }
+    }
+
+    /// <summary>The window as seen on screen (without the invisible resize border Windows 10 and 11 add around it).</summary>
+    private static Rectangle FrameBounds(Form form)
+    {
+        try
+        {
+            if (DwmGetWindowAttribute(form.Handle, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var r, Marshal.SizeOf<NativeRect>()) == 0)
+                return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+        }
+        return form.Bounds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out NativeRect value, int size);
+
+    /// <summary>
     /// A crossfade on its own thread (as iOS runs animations outside the app's main thread): the picture
     /// keeps its pace while the app's thread binds and paints the new screen's data.
     /// </summary>
@@ -249,7 +314,7 @@ internal static class Motion
         private readonly ManualResetEventSlim _shown = new(), _go = new();
         private volatile bool _cut;
 
-        public Fade(Bitmap shot, Rectangle rect, bool topMost, float drift)
+        public Fade(Bitmap shot, Rectangle rect, bool topMost, float drift, double milliseconds = 220)
         {
             var thread = new Thread(() =>
             {
@@ -267,7 +332,7 @@ internal static class Motion
                 var last = clock.Elapsed.TotalMilliseconds;
                 while (!_cut)
                 {
-                    var t = Math.Min(1, clock.Elapsed.TotalMilliseconds / 220);
+                    var t = Math.Min(1, clock.Elapsed.TotalMilliseconds / milliseconds);
                     var p = Ease(t);
                     layer.Opacity = Math.Max(0, 0.999 * (1 - p));
                     layer.Top = rect.Top - (int)Math.Round(drift * p);

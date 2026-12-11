@@ -219,6 +219,16 @@ internal static class Depth
     /// <summary>Room for a Gaussian blur of CSS radius <paramref name="blur"/> (sigma = blur / 2) to fade out.</summary>
     private static int Pad(int blur) => blur <= 0 ? 1 : (int)Math.Ceiling(blur * 1.5f) + 1;
 
+    /// <summary>Drops every shadow picture made so far (after a switch to dark mode or back, the old colours are not needed again).</summary>
+    public static void Clear()
+    {
+        foreach (var bmp in Cache.Values) bmp.Dispose();
+        Cache.Clear();
+        foreach (var whole in Wholes.Values) whole.Bmp.Dispose();
+        Wholes.Clear();
+        _wholeBytes = 0;
+    }
+
     private static Bitmap Cached(Key key, Func<Bitmap> render)
     {
         if (Cache.TryGetValue(key, out var bmp)) return bmp;

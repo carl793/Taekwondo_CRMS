@@ -52,6 +52,18 @@ static class Bench
     {
         Console.WriteLine($"      look: {(desk.GetType("NTA_CRMS.UI.Theme.Skin")!.GetProperty("On", Any)!.GetValue(null) is true ? "version 3 (skinned)" : "classic")}");
         Console.WriteLine($"      before the window: {Memory()}");
+        // NTA_UI_BENCH=warm: first the background warm-up the app runs while the sign-in window is up (2026-12-07),
+        // so the first visits are measured as they are after signing in. Otherwise every first visit is cold.
+        if (Environment.GetEnvironmentVariable("NTA_UI_BENCH") == "warm")
+        {
+            var workstation = services.GetType().GetProperty("Workstation", Any)!.GetValue(services)!;
+            var databases = workstation.GetType().GetProperty("Databases", Any)!.GetValue(workstation)!;
+            var licences = workstation.GetType().GetProperty("Licences", Any)!.GetValue(workstation)!;
+            var licence = licences.GetType().GetMethod("LoadLocal")!.Invoke(licences, null)!;
+            var warm = Stopwatch.StartNew();
+            desk.GetType("NTA_CRMS.UI.Warmup", true)!.GetMethod("Run", Any)!.Invoke(null, [databases, licence]);
+            Console.WriteLine($"      warm-up (runs in the background during sign-in): {warm.Elapsed.TotalMilliseconds:0} ms");
+        }
         var open = Stopwatch.StartNew();
         using var form = (Form)desk.GetType("NTA_CRMS.MainForm", true)!.GetConstructors(Any).First(c => c.GetParameters().Length == 2).Invoke([services, null]);
         form.StartPosition = FormStartPosition.Manual;
@@ -68,20 +80,36 @@ static class Bench
 
         var navigate = form.GetType().GetMethod("Navigate", Any)!;
         var navs = (List<Button>)Field(form, "_open");
-        var rows = new List<(string Tab, double Switch, double Paint)>();
+        var rows = new List<(string Tab, double Switch, double Again, double Paint)>();
+        // Each tab twice: the first visit (the tab is built and its queries run for the first time), then again
+        // after the other tabs of its module (what moving back and forth costs).
         foreach (var nav in navs)
         {
             var sw = Stopwatch.StartNew();
             navigate.Invoke(form, [nav]);
             var tc = (TabControl)Field(views[nav]!, "tabModule");
+            var firstVisit = new List<double>();
+            for (var pass = 0; pass < 2; pass++)
             for (var i = 0; i < tc.TabPages.Count; i++)
             {
-                if (i > 0) sw.Restart();
+                if (pass == 1 && tc.TabPages.Count == 1)   // a module with one tab: come back to it from the dashboard
+                {
+                    navigate.Invoke(form, [navs[0]]);
+                    Settle(((TabControl)Field(views[navs[0]]!, "tabModule")).TabPages[0].Controls[0]);
+                    sw.Restart();
+                    navigate.Invoke(form, [nav]);
+                }
+                else if (i > 0 || pass > 0) sw.Restart();
                 tc.SelectedIndex = i;
                 var content = tc.TabPages[i].Controls[0];
                 Settle(content);
                 var switched = sw.Elapsed.TotalMilliseconds;
-                rows.Add((tc.TabPages[i].Text, switched, Paint(form, bmp)));
+                if (pass == 0)
+                {
+                    firstVisit.Add(switched);
+                    continue;
+                }
+                rows.Add((tc.TabPages[i].Text, firstVisit[i], switched, Paint(form, bmp)));
                 if (desk.GetType("NTA_CRMS.UI.Theme.Prof") is { } prof && new[] { "Dashboard", "Payments", "Promotion Tests", "Reports" }.Contains(tc.TabPages[i].Text))
                 {
                     prof.GetMethod("Reset", Any)!.Invoke(null, null);
@@ -90,9 +118,9 @@ static class Bench
                 }
             }
         }
-        foreach (var (tab, switched, paint) in rows)
-            Console.WriteLine($"      {tab,-24} switch + load {switched,6:0} ms   full repaint {paint,6:0.0} ms");
-        Console.WriteLine($"      average: switch + load {rows.Average(r => r.Switch):0} ms, full repaint {rows.Average(r => r.Paint):0.0} ms (slowest {rows.Max(r => r.Paint):0.0} ms)");
+        foreach (var (tab, switched, again, paint) in rows)
+            Console.WriteLine($"      {tab,-24} first visit {switched,6:0} ms   again {again,6:0} ms   full repaint {paint,6:0.0} ms");
+        Console.WriteLine($"      average: first visit {rows.Average(r => r.Switch):0} ms, again {rows.Average(r => r.Again):0} ms, full repaint {rows.Average(r => r.Paint):0.0} ms (slowest {rows.Max(r => r.Paint):0.0} ms)");
 
         // Scrolling the longest list (Attendance): repaint after each step down.
         var attendance = views.Values.Cast<Control>().SelectMany(v => ((TabControl)Field(v, "tabModule")).TabPages.Cast<TabPage>())

@@ -165,6 +165,11 @@ foreach ($target in $targets) {
     if (-not $lic[0].IsMainBranch) { Write-Output '  not a Main branch: demo data is only created there, skipped'; $local.Close(); continue }
     $localPlan = Read-Plan $local "$($target.Name) local" $branch
     Write-Plan 'Local' $localPlan
+    # Athlete photos live in Cloudinary, not in the database: removing the athletes leaves the picture files there.
+    if ([int](Get-Rows $local "SELECT COUNT(*) AS N FROM sys.columns WHERE object_id = OBJECT_ID('Athletes') AND name = 'PhotoUrl'").Rows[0].N -gt 0) {
+        $photos = [int](Get-Rows $local "SELECT COUNT(*) AS N FROM Athletes WHERE PhotoUrl IS NOT NULL AND BranchId = '$branch'").Rows[0].N
+        if ($photos -gt 0) { Write-Output "      photos: $photos athlete photo(s) stay in Cloudinary (folder nta-crms/$code/athletes); delete that folder there if they should go too" }
+    }
     $migration = [string](Get-Rows $local 'SELECT TOP 1 MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC').Rows[0].MigrationId
     Write-Output "      schema: $migration"
     $cloud = $null; $cloudPlan = @()

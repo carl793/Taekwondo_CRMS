@@ -436,6 +436,11 @@ public static class AuditActions
     // Lab 3: branch expansion (requests go to the provider; only the Provider Console creates branches)
     public const string BranchRequest = "BranchRequest";
     public const string BranchRequestCancel = "BranchRequestCancel";
+    // Athlete photo and check-in QR code (2026-12-07)
+    public const string PhotoAdd = "PhotoAdd";
+    public const string PhotoChange = "PhotoChange";
+    public const string PhotoRemove = "PhotoRemove";
+    public const string QrReplace = "QrReplace";
 }
 
 /// <summary>What staff did about an at-risk athlete (Lab 2 revision: actions are typed so their results can be compared).</summary>

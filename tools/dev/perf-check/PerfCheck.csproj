@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Speed, growth and memory checks of the services each screen uses (HANDOVER 9.32 and 9.33). LocalDB only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <Optimize>true</Optimize>
+    <AssemblyName>PerfCheck</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\NTA.APPLICATION\NTA.APPLICATION.csproj" />
+    <ProjectReference Include="..\..\..\NTA.DOCUMENTS\NTA.DOCUMENTS.csproj" />
+  </ItemGroup>
+</Project>

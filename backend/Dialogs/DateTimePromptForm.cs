@@ -10,6 +10,7 @@ public partial class DateTimePromptForm : Form
     {
         InitializeComponent();
         Skin.Attach(this);
+        UiKit.FitPrompt(this, lblPrompt);   // a long question takes the lines it needs
         Text = title;
         lblPrompt.Text = prompt;
         dtpDate.MinDate = DateTime.Today;
