@@ -58,6 +58,8 @@ internal sealed class Workstation
         catch (Exception ex) { ErrorLog.Write(ex); }
         try { AthleteQr.IssueMissing(Databases); }   // athletes from before the QR update (they sync with the next backup); the profile and the welcome email issue a missing code too
         catch (Exception ex) { ErrorLog.Write(ex); }
+        try { AthleteQr.ReplaceUnreadable(Databases); }   // once per branch: codes from before 2026-12-07 the scanner can't read (audited)
+        catch (Exception ex) { ErrorLog.Write(ex); }
         StartWarmup();
     }
 

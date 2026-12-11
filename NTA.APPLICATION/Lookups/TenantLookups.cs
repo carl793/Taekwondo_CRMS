@@ -56,7 +56,9 @@ public sealed class TenantLookups
 
     // ---- Name resolution -------------------------------------------------------------
 
-    public string UserName(Guid? id) => id is { } g ? Staff.FirstOrDefault(s => s.UserId == g)?.FullName ?? "(unknown user)" : "";
+    public string UserName(Guid? id) => id is { } g
+        ? g == Guid.Empty ? "The app (automatic)" : Staff.FirstOrDefault(s => s.UserId == g)?.FullName ?? "(unknown user)"
+        : "";
     public string BeltRankName(Guid? id) => BeltRanks.FirstOrDefault(b => b.BeltRankId == id)?.Name ?? "—";
     public string AgeCategoryName(Guid? id) => AgeCategories.FirstOrDefault(a => a.AgeCategoryId == id)?.Name ?? "—";
     public string WeightCategoryName(Guid? id) => WeightCategories.FirstOrDefault(w => w.WeightCategoryId == id)?.Name ?? "—";

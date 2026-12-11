@@ -113,6 +113,7 @@ public static class Labels
         AuditActions.PhotoChange => "Photo changed",
         AuditActions.PhotoRemove => "Photo removed",
         AuditActions.QrReplace => "QR code replaced",
+        AuditActions.QrCheck => "QR codes checked",
         _ => code
     };
 

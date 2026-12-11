@@ -441,6 +441,8 @@ public static class AuditActions
     public const string PhotoChange = "PhotoChange";
     public const string PhotoRemove = "PhotoRemove";
     public const string QrReplace = "QrReplace";
+    /// <summary>Once per branch (2026-12-11): every code issued before 2026-12-07 was checked with the scanner's reader.</summary>
+    public const string QrCheck = "QrCheck";
 }
 
 /// <summary>What staff did about an at-risk athlete (Lab 2 revision: actions are typed so their results can be compared).</summary>

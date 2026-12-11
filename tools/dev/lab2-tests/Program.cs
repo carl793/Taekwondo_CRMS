@@ -1379,6 +1379,26 @@ try
     Check(issued == 2 && q30c.QrToken is { Length: 26 } && r30c.QrToken is { Length: 26 } && q30c.QrToken != r30c.QrToken, "two athletes without a code (from before the update) get one each when the branch opens");
     Check(q30c.UpdatedAt > q30c.SyncedAt!.Value && AthleteQr.IssueMissing(dbs) == 0, "they are marked to back up with the next Sync, and the next start-up has nothing to do");
 
+    // 9.35: codes issued before 2026-12-07 weren't checked; about 1 in 200 can't be read by the scanner. Once per branch, the
+    // app replaces those (audited by "The app (automatic)"), and leaves readable ones alone.
+    var unreadable = Enumerable.Range(0, 20000)   // a random token the scanner can't read (about 1 in 200)
+        .Select(_ => new string(Enumerable.Range(0, 26).Select(_ => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[Random.Shared.Next(32)]).ToArray()))
+        .First(t => !AthleteQr.IsReadable(t));
+    using (var db = dbs.Branch())
+        db.Database.ExecuteSql($"UPDATE Athletes SET QrToken = {unreadable} WHERE AthleteId = {quinn}");
+    var kept = Get(rhea).QrToken;
+    var replacedCount = AthleteQr.ReplaceUnreadable(dbs);
+    var (q30d, r30d) = (Get(quinn), Get(rhea));
+    Check(replacedCount == 1 && q30d.QrToken != unreadable && AthleteQr.IsReadable(q30d.QrToken!) && r30d.QrToken == kept,
+        "an unreadable code from before the fix gets a new, readable one; a readable code is left alone");
+    using (var db = dbs.Branch())
+        Check(db.AuditLogs.Any(a => a.ActionType == AuditActions.QrReplace && a.EntityId == quinn && a.UserId == Guid.Empty && a.Details!.Contains("could not be read"))
+              && db.AuditLogs.Any(a => a.ActionType == AuditActions.QrCheck && a.Details!.Contains("1 replaced")),
+            "the replacement is in the audit log by the app, with the branch's check");
+    Check(AthleteQr.ReplaceUnreadable(dbs) == -1 && Get(quinn).QrToken == q30d.QrToken, "the check runs once per branch: the next start-up leaves every code alone");
+    Check(new AuditLogService(dbs, admin).List(new AuditFilter()).Any(a => a.User == "The app (automatic)" && a.Action == "QR code replaced"),
+        "the audit list shows who did it: \"The app (automatic)\"");
+
     // Photos through NTA.API (its File test mode stands in for Cloudinary; the same route and checks).
     Check(CloudinarySign([new("eager", "w_400,h_300,c_pad|w_260,h_200,c_crop"), new("public_id", "sample_image"), new("timestamp", "1315060510")], "abcd") == "bfd09f95f331f558cbd1320e67aa8d488770583e",
         "the Cloudinary request signature matches Cloudinary's own documented example");

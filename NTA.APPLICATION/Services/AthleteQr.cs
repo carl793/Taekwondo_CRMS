@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using NTA.APPLICATION.Common;
+using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Entities.Branch;
 using NTA.INFRASTRUCTURE.data;
 using QRCoder;
@@ -108,6 +110,41 @@ public static class AthleteQr
         foreach (var athlete in missing) athlete.QrToken = NewToken();
         if (missing.Count > 0) db.SaveChanges();
         return missing.Count;
+    }
+
+    /// <summary>
+    /// Once per branch (2026-12-11, Angga's choice): codes issued before 2026-12-07 were not checked, and about 1 in 200 can't be
+    /// read by the scanner. This branch's unreadable ones get a new, checked code, each with an audit line by "The app (automatic)"
+    /// that names the athlete: the old code didn't scan anyway, and staff hand over the new one (profile, Save QR code image).
+    /// A "QR codes checked" audit line marks the branch as done, so later starts skip it (new codes are always checked).
+    /// Returns how many were replaced, or -1 when the branch was already checked.
+    /// </summary>
+    public static int ReplaceUnreadable(CrmsDatabases databases)
+    {
+        if (databases.Identity is not { } identity) return 0;
+        using var db = databases.Branch();
+        if (db.AuditLogs.Any(a => a.ActionType == AuditActions.QrCheck)) return -1;
+        var athletes = db.Athletes.Where(a => a.BranchId == identity.BranchId && a.QrToken != null).ToList();
+        var now = AppClock.UtcNow;
+        var replaced = 0;
+        foreach (var athlete in athletes.Where(a => !IsReadable(a.QrToken!)))
+        {
+            athlete.QrToken = NewToken();
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = Guid.Empty, ActionType = AuditActions.QrReplace, EntityAffected = nameof(Athlete), EntityId = athlete.AthleteId, Timestamp = now,
+                Details = $"{athlete.FullName}: new check-in QR code. The old one could not be read by the scanner and no longer works; " +
+                          "give the athlete the new one (profile, Save QR code image)."
+            });
+            replaced++;
+        }
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = Guid.Empty, ActionType = AuditActions.QrCheck, EntityAffected = nameof(Athlete), EntityId = identity.BranchId, Timestamp = now,
+            Details = $"{athletes.Count} check-in QR codes checked with the scanner's reader; {replaced} replaced."
+        });
+        db.SaveChanges();
+        return replaced;
     }
 
     /// <summary>The athlete's token, issuing one first if this branch's athlete has none yet (caller saves).</summary>

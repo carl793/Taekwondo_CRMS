@@ -1060,6 +1060,18 @@ Fixes: `PaymentService.RecordPayment` and `LeadService.ConvertToAthlete` now run
 
 **Tests (2026-12-11, LocalDB):** Lab 2 tests 375/375; end-to-end 285/285 (its first try stopped at its first step: creating its test database timed out); Lab 3 tests 67/67; photo and QR check 17/17; `perf-check --two-desks` all four actions safe. UI probe: every check passed on the final code, over two runs. The quick run passed 10/10 (demo data seeded through the locked renewals, every Lab 2 dialog). The full run passed its first 22 checks (Provider Console, the three tier passes, every Lab 1 and Lab 3 dialog) and then reached the probe's 20-minute limit while seeding the Lab 2 demo data, because the PC (up since 2026-11-21, 18.3 of 22 GB committed) was slow. Earlier attempts that day stopped while seeding: SQL Server ran on 53 to 75 MB (once error 701, "insufficient system memory") and waited up to 34 s for disk reads. Lock waits stayed under 2.5 s in every run, so the new row locks were not the cause. Build: 0 warnings, 0 errors (app, API, Provider Console, UI probe, perf check).
 
+### 9.35 Unreadable QR codes from before 9.33 are replaced (2026-12-11)
+
+Angga's answer to the open question of 9.33 item 7 ("RE CHECKED, EXECUTE CHANGES"): check the existing codes and replace the ones the scanner can't read.
+
+**Read-only check of the real workstations** (SELECTs only, with the app's `AthleteQr.IsReadable`): Tenant A - Main 2 of 26 codes unreadable (Maria Soriano, Angelica Villanueva); Tenant B - Main 0 of 32; Tenant C - Main 0 of 28; Tenant C - Branch 2 not yet opened since the photo and QR update (no QrToken column yet), so its codes will all be issued checked.
+
+**The change.** `AthleteQr.ReplaceUnreadable` runs at start-up after `IssueMissing` (Workstation.Prepare, best effort, errors to errors.log), once per branch: it checks this branch's own athletes' codes, gives each unreadable one a new, checked code, writes a "QR code replaced" audit line per athlete ("The old one could not be read by the scanner and no longer works; give the athlete the new one (profile, Save QR code image)."), and one "QR codes checked" line (`AuditActions.QrCheck`, "26 check-in QR codes checked with the scanner's reader; 2 replaced") that marks the branch as done, so later starts skip it. The lines are by "The app (automatic)": `TenantLookups.UserName(Guid.Empty)`; no account has that id. Single writer: only the owning branch replaces its athletes' codes; they reach the cloud with the next Sync. Nothing changes until Angga opens each workstation.
+
+**What staff do:** at Tenant A, open Maria Soriano's and Angelica Villanueva's profiles and give them the new code (Save QR code image, or show the profile's QR). Their old codes didn't scan reliably anyway.
+
+**Tests:** Lab 2 section 30 has 4 new checks (an unreadable code is replaced and a readable one kept; the audit lines; once per branch; the audit list shows "The app (automatic)"): 379/379. Lab 3 tests 67/67; end-to-end 285/285; UI probe quick run 10/10 (the app's start-up runs the new step). Build: 0 warnings, 0 errors.
+
 ---
 
 ## Part 10. Lab 3 outlook (Premium, Tenant C)
