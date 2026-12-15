@@ -300,15 +300,111 @@ public partial class MainForm : Form
             : problem ? ColorTranslator.FromHtml("#ff8a8a") : waiting ? UiKit.Accent : UiKit.SidebarCaption;
     }
 
-    private void ShowPending(int pending)
+    /// <summary>
+    /// The backup line at start-up. Once a change has waited a day it reads "Not backed up for N days" in the
+    /// warning colour, so a forgotten backup shows before a PC failure could cost the club those days.
+    /// </summary>
+    private void ShowPending(PendingChanges? pending)
     {
-        SetSyncText(pending switch
+        if (pending is null)
         {
-            < 0 => "Cloud backup: status unknown",
-            0 => "Cloud backup: up to date",
-            _ => $"Cloud backup: {pending} change(s) not backed up"
-        }, waiting: pending > 0);
-        Skin.Badge(btnSync, pending > 0 ? pending.ToString("#,##0") : null);
+            SetSyncText("Cloud backup: status unknown");
+            Skin.Badge(btnSync, null);
+            return;
+        }
+        var now = AppClock.UtcNow;
+        SetSyncText(pending.Line(now), problem: pending.IsOverdue(now), waiting: pending.Count > 0);
+        Skin.Badge(btnSync, pending.Count > 0 ? pending.Count.ToString("#,##0") : null);
+        _syncTip.SetToolTip(lblSync, pending is { Count: > 0, OldestUtc: { } oldest }
+            ? $"The oldest change not backed up is from {AppClock.FormatDateTime(oldest)}.\nClick Sync to cloud to back up."
+            : "Everything on this PC is in the cloud.");
+    }
+
+    // ---- Reminder to back up when someone logs out or closes the window --------------------------------
+
+    private enum AfterBackup { Stay, LogOut, Exit }
+    private AfterBackup _afterBackup = AfterBackup.Stay;
+    private bool _backupChecked;
+    private bool _checkingBackup;
+
+    private const int WmSysCommand = 0x0112, ScClose = 0xF060;
+
+    /// <summary>
+    /// The title bar's X, Alt+F4 and the taskbar's "Close window" (all SC_CLOSE) go through the backup reminder.
+    /// Close() from code (and Windows shutting down) closes at once, as before.
+    /// </summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmSysCommand && ((int)m.WParam & 0xFFF0) == ScClose && !_backupChecked)
+        {
+            CloseAfterBackupCheck(logOut: false);
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    /// <summary>
+    /// When changes on this PC aren't in the cloud yet, asks whether to back them up first:
+    /// Yes backs up and then logs out or closes (a failed backup keeps the window open and says why),
+    /// No leaves without backing up (the changes stay saved here), Cancel stays. A database that takes
+    /// more than 5 seconds to count never keeps anyone from leaving.
+    /// </summary>
+    private async void CloseAfterBackupCheck(bool logOut)
+    {
+        if (_checkingBackup) return;
+        var after = logOut ? AfterBackup.LogOut : AfterBackup.Exit;
+        if (!_sync.IsConfigured) { LeaveNow(after); return; }
+        if (_sync.IsRunning)
+        {
+            _afterBackup = after;   // leaves once the backup that is running now has finished
+            SetSyncText("Backing up... the window closes when it's done");
+            return;
+        }
+
+        PendingChanges? pending = null;
+        _checkingBackup = true;
+        try
+        {
+            var count = Task.Run(_services.CloudSync.PendingSummary);
+            if (await Task.WhenAny(count, Task.Delay(5000)) == count) pending = await count;
+        }
+        catch
+        {
+            pending = null;   // couldn't count: don't hold anyone back
+        }
+        finally
+        {
+            _checkingBackup = false;
+        }
+        if (pending is not { Count: > 0 }) { LeaveNow(after); return; }
+
+        var oldest = pending.OldestUtc is { } o ? $" The oldest is from {AppClock.FormatDateTime(o)}." : "";
+        var leaving = logOut ? "log out" : "close";
+        var answer = MessageBox.Show(this,
+            $"{pending.Changes} on this PC {(pending.Count == 1 ? "is" : "are")} not backed up to the cloud yet.{oldest}\n\n" +
+            $"Back up before you {leaving}?\n\n" +
+            $"Yes: back up now, then {leaving}.\n" +
+            $"No: {leaving} without backing up (the changes stay saved on this PC).\n" +
+            "Cancel: stay here.",
+            "Cloud backup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+        switch (answer)
+        {
+            case DialogResult.Yes:
+                _afterBackup = after;
+                _sync.RunNow();
+                break;
+            case DialogResult.No:
+                LeaveNow(after);
+                break;
+        }
+    }
+
+    private void LeaveNow(AfterBackup after)
+    {
+        _afterBackup = AfterBackup.Stay;
+        _backupChecked = true;
+        LogoutRequested = after == AfterBackup.LogOut;
+        Close();
     }
 
     private void ShowSyncReport(SyncRunReport report)
@@ -337,6 +433,12 @@ public partial class MainForm : Form
                 break;
         }
         _syncTip.SetToolTip(lblSync, $"{report.Message}\nLast attempt {report.FinishedAtLocal:h:mm:ss tt}.");
+
+        // "Back up, then log out / close": only after a backup that worked; otherwise the window stays open
+        // with the message above, and leaving asks again.
+        var after = _afterBackup;
+        _afterBackup = AfterBackup.Stay;
+        if (after != AfterBackup.Stay && report.State == SyncState.Synced) LeaveNow(after);
     }
 
     private void btnSync_Click(object? sender, EventArgs e)
@@ -444,9 +546,30 @@ public partial class MainForm : Form
         wait.Start();
     }
 
-    private void btnLogout_Click(object sender, EventArgs e)
+    private void btnLogout_Click(object sender, EventArgs e) => CloseAfterBackupCheck(logOut: true);
+
+    /// <summary>
+    /// Keys for the front desk, wherever the focus is in the window: F1 opens or closes the page's help card,
+    /// Ctrl+1 to Ctrl+9 open the modules in the sidebar's order (only those this session can open), and the
+    /// open tab takes F5 (reload), Ctrl+F (search), Ctrl+N (its Add/New button) and Esc (clear the search).
+    /// A dialog that is open keeps its own keys.
+    /// </summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        LogoutRequested = true;
-        Close();
+        if (keyData == Keys.F1)
+        {
+            btnHelp_Click(btnHelp, EventArgs.Empty);
+            return true;
+        }
+        if (keyData is >= (Keys.Control | Keys.D1) and <= (Keys.Control | Keys.D9))
+        {
+            var index = (int)(keyData & Keys.KeyCode) - (int)Keys.D1;
+            // Counted as the sidebar shows them (a locked module keeps its number and stays shut).
+            var modules = _routes.Keys.Where(b => b.Visible).ToList();
+            if (index < modules.Count && _open.Contains(modules[index])) modules[index].PerformClick();
+            return true;
+        }
+        if (_current?.HandleShortcut(keyData) == true) return true;
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 }

@@ -17,6 +17,7 @@ public partial class ResolveFeedbackForm : Form
         _entry = entry;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         if (dismiss)
         {
             rdoDismissed.Checked = true;

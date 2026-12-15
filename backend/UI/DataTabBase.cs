@@ -139,6 +139,61 @@ public class DataTabBase : UserControl
         }
     }
 
+    // ---- Keyboard shortcuts (the main window passes them to the open tab) -----------------------
+
+    /// <summary>The page's own Add/New button, in this order of preference (Promotion Tests: New test, not Add athletes).</summary>
+    private static readonly string[] NewButtonNames = ["btnNew", "btnRegister", "btnAddLead", "btnAdd", "btnLog", "btnCheckIn"];
+
+    /// <summary>
+    /// The button Ctrl+N presses: the page's Add/New button, only while it is shown and enabled, so the
+    /// role, plan and read-only locks that hide or disable it also apply to the key.
+    /// </summary>
+    internal Button? NewButton =>
+        NewButtonNames.Select(n => Controls.Find(n, true).FirstOrDefault()).OfType<Button>().FirstOrDefault(b => b.Visible && b.Enabled);
+
+    /// <summary>The page's type-to-search box (Ctrl+F), when it has one that can be used.</summary>
+    internal TextBox? SearchBox =>
+        Controls.Find("txtSearch", true).OfType<TextBox>().FirstOrDefault(t => t.Visible && t.Enabled);
+
+    /// <summary>
+    /// F5 reloads the page; Ctrl+F goes to its search box; Ctrl+N presses its Add/New button;
+    /// Esc in the search box clears it. True when the key was used.
+    /// </summary>
+    public bool HandleShortcut(Keys keys)
+    {
+        switch (keys)
+        {
+            case Keys.F5:
+                RefreshData();
+                return true;
+            case Keys.Control | Keys.F when SearchBox is { } search:
+                search.Focus();
+                search.SelectAll();
+                return true;
+            case Keys.Control | Keys.N when NewButton is { } button:
+                button.PerformClick();
+                return true;
+            case Keys.Escape when SearchBox is { Focused: true, TextLength: > 0 } search:
+                search.Clear();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The keys this page answers to, for its "How this page works" card.</summary>
+    public string ShortcutText
+    {
+        get
+        {
+            var keys = new List<string> { "F5 reloads the page" };
+            if (SearchBox is not null) keys.Add("Ctrl+F goes to the search box (Esc clears it)");
+            if (NewButton is { } button) keys.Add($"Ctrl+N: {button.Text.Trim().TrimEnd('.')}");
+            keys.Add("F1 opens or closes this card");
+            return "Keys: " + string.Join(" · ", keys) + ".";
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing) _debounce.Dispose();

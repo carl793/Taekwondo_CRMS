@@ -20,6 +20,7 @@ public partial class OverrideReviewForm : Form
         _row = row;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnApprove);
         UiKit.DangerButton(btnReject);
         UiKit.Secondary(btnCancel);

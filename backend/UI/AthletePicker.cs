@@ -34,14 +34,19 @@ public partial class AthletePicker : UserControl
     internal event Action? SelectionChanged;
 
     /// <param name="load">Loads the rows; the flag asks for everyone, not only those who meet the requirements.</param>
-    internal void Setup(bool forTest, Func<bool, List<AthletePickRow>> load)
+    /// <param name="first">The first rows, already read in the background (what <paramref name="load"/> gives for the
+    /// first view: everyone for a tournament, those who qualify for a test); null reads them here.</param>
+    internal void Setup(bool forTest, Func<bool, List<AthletePickRow>> load, List<AthletePickRow>? first = null)
     {
         _forTest = forTest;
         _load = load;
         chkEveryone.Visible = forTest;
         foreach (var c in new Control[] { lblAge, cboAge, lblDiscipline, cboDiscipline }) c.Visible = !forTest;
-        Reload();
+        Reload(first);
     }
+
+    /// <summary>The flag <see cref="Setup"/>'s first read uses (before anyone ticks "Show everyone").</summary>
+    internal static bool FirstEveryone(bool forTest) => !forTest;
 
     internal int Count => _pick.Picked.Count;
 
@@ -56,10 +61,12 @@ public partial class AthletePicker : UserControl
         grid.Invalidate();
     }
 
-    internal void Reload()
+    internal void Reload() => Reload(null);
+
+    private void Reload(List<AthletePickRow>? rows)
     {
         if (_load is null) return;
-        _all = _load(chkEveryone.Checked || !_forTest);
+        _all = rows ?? _load(chkEveryone.Checked || !_forTest);
         // Someone already picked stays in the list even if the reload would leave them out.
         _loading = true;
         try

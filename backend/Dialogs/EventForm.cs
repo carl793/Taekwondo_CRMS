@@ -22,6 +22,7 @@ public partial class EventForm : Form
         _id = id;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;
@@ -38,17 +39,26 @@ public partial class EventForm : Form
 
     private static Guid? ShowNew(IWin32Window owner, AppServices services, bool isTest)
     {
+        // The new event's defaults and its first list of athletes, read in the background ("Opening..." if the
+        // database is slow); the list is read for the event's default date, as the picker would read it here.
+        var first = AthletePicker.FirstEveryone(isTest);
+        if (!Opening.Load(owner, () =>
+            {
+                if (isTest)
+                {
+                    var test = services.PromotionTests.New();
+                    return (test: test, tournament: (TournamentFormModel?)null, date: test.EventDate,
+                            rows: services.PromotionTests.Candidates(null, first, test.EventDate));
+                }
+                var tournament = services.Tournaments.New();
+                return (test: (PromotionTestFormModel?)null, tournament: tournament, date: tournament.EventDate,
+                        rows: services.Tournaments.Candidates(null, tournament.EventDate));
+            }, out var data)) return null;
         using var form = new EventForm(services, isTest, null);
-        if (isTest)
-        {
-            var m = services.PromotionTests.New();
+        if (data.test is { } m)
             form.Fill(m.Name, m.EventDate, m.StartTime, m.Venue, null, m.FeeAmount, m.PaymentDueDate, m.Notes);
-        }
-        else
-        {
-            var m = services.Tournaments.New();
-            form.Fill(m.Name, m.EventDate, m.StartTime, m.Venue, m.Organizer, m.FeeAmount, m.RegistrationDeadline, m.Notes);
-        }
+        else if (data.tournament is { } t)
+            form.Fill(t.Name, t.EventDate, t.StartTime, t.Venue, t.Organizer, t.FeeAmount, t.RegistrationDeadline, t.Notes);
         form.Text = isTest ? "New promotion test" : "New tournament";
         form.btnSave.Text = isTest ? "Create test" : "Create";
         form.lblPick.Text = isTest
@@ -56,7 +66,9 @@ public partial class EventForm : Form
             : "Active members, with the division each gets on the event date. More can be added later, until the roster is submitted.";
         form.picker.Setup(isTest, everyone => isTest
             ? services.PromotionTests.Candidates(null, everyone, UiKit.ToDateOnly(form.dtpDate))
-            : services.Tournaments.Candidates(null, UiKit.ToDateOnly(form.dtpDate)));
+            : services.Tournaments.Candidates(null, UiKit.ToDateOnly(form.dtpDate)),
+            // The rows read above, unless the date field had to change the default date (then they are read here).
+            UiKit.ToDateOnly(form.dtpDate) == data.date ? data.rows : null);
         form.picker.SelectionChanged += form.ShowTotal;
         form.ShowTotal();
         return form.ShowDialog(owner) == DialogResult.OK ? form.SavedId : null;

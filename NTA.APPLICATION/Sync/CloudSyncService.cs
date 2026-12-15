@@ -20,6 +20,30 @@ public sealed class SyncRunReport
 }
 
 /// <summary>
+/// Changes on this PC that the cloud doesn't have yet: how many, and when the oldest of them was made (UTC).
+/// The sidebar's backup line and the reminder at log-out are worded from it.
+/// </summary>
+public sealed record PendingChanges(int Count, DateTime? OldestUtc)
+{
+    /// <summary>A backup is overdue when a change has waited this long.</summary>
+    public static readonly TimeSpan OverdueAfter = TimeSpan.FromDays(1);
+
+    public bool IsOverdue(DateTime nowUtc) => Count > 0 && OldestUtc is { } o && nowUtc - o >= OverdueAfter;
+
+    /// <summary>"1 change" / "1,234 changes".</summary>
+    public string Changes => Count == 1 ? "1 change" : $"{Count:#,##0} changes";
+
+    /// <summary>The sidebar line: up to date, waiting since today, or not backed up for N days.</summary>
+    public string Line(DateTime nowUtc)
+    {
+        if (Count <= 0) return "Cloud backup: up to date";
+        if (!IsOverdue(nowUtc)) return $"Cloud backup: {Changes} not backed up";
+        var days = (int)Math.Floor((nowUtc - OldestUtc!.Value).TotalDays);
+        return $"Not backed up for {days} day{(days == 1 ? "" : "s")}: {Changes}";
+    }
+}
+
+/// <summary>
 /// Manual cloud backup ("Sync to cloud"): pushes this branch's local changes through NTA.API
 /// with the branch's own key. Local is the source of truth — the app works fully offline, and
 /// anything not yet pushed stays pending (SyncedAt IS NULL OR UpdatedAt &gt; SyncedAt) until the
@@ -44,6 +68,14 @@ public sealed class CloudSyncService
     }
 
     public bool IsConfigured => _cloud.IsConfigured && _databases.IsActivated;
+
+    /// <summary>The changes waiting for the cloud, with the oldest one's time (read-only, one query per table).</summary>
+    public PendingChanges PendingSummary()
+    {
+        using var db = _databases.Branch();
+        var (count, oldest) = SyncEngine.PendingSummary(db, SyncEngine.PushableTables(db, IsMain));
+        return new PendingChanges(count, oldest);
+    }
 
     public int CountPending()
     {

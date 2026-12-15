@@ -467,7 +467,7 @@ static class ReelCheck
         timer.Tick += (_, _) =>
         {
             if (done) return;
-            var form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f != _main);
+            var form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f != _main && f.Name != "OpeningForm");
             if (form is null)
             {
                 if (started.Elapsed.TotalSeconds > 30) { problem = "never opened"; done = true; timer.Stop(); }
@@ -483,7 +483,7 @@ static class ReelCheck
             catch (Exception ex) { problem = ex.GetBaseException().Message; }
             finally
             {
-                foreach (var left in Application.OpenForms.Cast<Form>().Where(f => f.Modal && f != _main).Reverse().ToList())
+                foreach (var left in Application.OpenForms.Cast<Form>().Where(f => f.Modal && f != _main && f.Name != "OpeningForm").Reverse().ToList())
                 {
                     left.GetType().GetField("_dirty", Any)?.SetValue(left, false);
                     left.DialogResult = DialogResult.Cancel;

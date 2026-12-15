@@ -980,9 +980,15 @@ try
     var allAtt = attB.List(new AttendanceFilter());
     Check(allAtt.Single(r => r.AttendanceId == deniedIn.Value!.AttendanceId).Status == AttendanceDisplayStatuses.AllowedByOverride, "approved override listed as 'Allowed (override)'");
     Check(allAtt.Single(r => r.AttendanceId == denied2.Value!.AttendanceId).Status == AttendanceDisplayStatuses.Denied, "rejected request stays 'Denied'");
-    var pendingAthlete = notActive[2];
+    // An athlete who is still expired and not in today. notActive[2] used to be taken blindly, but the revenue checks above
+    // renew recList's first athlete, which is the same person on some days' demo data (2026-12-15: let in, so nothing to override).
+    var deskPreview = new AttendanceService(demoDb, bDesk);
+    var pendingAthlete = notActive.Skip(2).First(id => id != notActive[3] && deskPreview.Preview(id).Value is { WillBeAllowed: false, CheckedInToday: null });
+    if (pendingAthlete != notActive[2])
+        Console.WriteLine($"      (the third expired athlete was {(deskPreview.Preview(notActive[2]).Value!.WillBeAllowed ? "renewed meanwhile" : "in already today")}; another one is used)");
     var pendingIn = new AttendanceService(demoDb, bDesk).CheckIn(pendingAthlete);
-    Check(pendingIn.Succeeded && new AttendanceService(demoDb, bDesk).RequestOverride(pendingIn.Value!.AttendanceId, "will pay").Succeeded, "a new request is waiting");
+    var pendingAsk = pendingIn.Succeeded ? new AttendanceService(demoDb, bDesk).RequestOverride(pendingIn.Value!.AttendanceId, "will pay") : null;
+    Check(pendingIn.Succeeded && pendingAsk!.Succeeded, "a new request is waiting" + (pendingIn.Succeeded ? pendingAsk!.Succeeded ? "" : ": override refused: " + pendingAsk.ErrorText : ": check-in refused: " + pendingIn.ErrorText));
     Check(attB.List(new AttendanceFilter()).Single(r => r.AttendanceId == pendingIn.Value!.AttendanceId).Status == AttendanceDisplayStatuses.OverridePending, "waiting request listed as 'Override pending'");
     Check(new OperationsService(demoDb, bAdmin).Queue().DeniedCheckIns.Any(r => r.AttendanceId == pendingIn.Value!.AttendanceId), "Operations still lists the waiting request");
     // Within the last 30 days: the list shows at most the newest 1,000 check-ins, and the Standard demo has a year of them.

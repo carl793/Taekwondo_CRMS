@@ -80,6 +80,9 @@ static class Probe
         var domain = Assembly.LoadFrom(Path.Combine(Desk, "NTA.DOMAIN.dll"));
         // Never the PC's real camera (the photo and scan windows show a placeholder), and photos in a folder of the probe's own.
         desk.GetType("NTA_CRMS.UI.Camera.CameraView", true)!.GetProperty("Disabled", Any)!.SetValue(null, true);
+        // Dialogs close without "Close without saving?" (the message-box watcher answers No, which would keep them open);
+        // DeskCheck turns it on to check it.
+        desk.GetType("NTA_CRMS.UI.UnsavedChanges", true)!.GetProperty("Disabled", Any)!.SetValue(null, true);
         var photoRoot = Path.Combine(Path.GetTempPath(), "nta-ui-probe-photos");
         appl.GetType("NTA.APPLICATION.Services.PhotoStore", true)!.GetProperty("Root", Any)!.SetValue(null, photoRoot);
         string[] dbs = ["NTA_T_UiMain", "NTA_T_UiMaster", "NTA_T_UiLab2"];
@@ -273,6 +276,8 @@ static class Probe
                 Console.WriteLine("      " + Lab2Probe.Screens(desk, admin2, form => Console.WriteLine("      dialogs: " + string.Join(" | ", Lab2Probe.Dialogs(desk, admin2, form))))));
             Check("Dark mode switched from the settings menu and back (every screen recoloured, choice saved)", () =>
                 Console.WriteLine("      " + ThemeCheck.Run(desk, admin2)));
+            Check("Desk safety and speed: unsaved changes, background reads for dialogs, keys, backup reminder on closing", () =>
+                Console.WriteLine("      " + DeskCheck.Run(desk, admin2)));
             Check("Sign-in window with two workstations (fits; picker shown)", () =>
             {
                 var two = (System.Collections.IList)Activator.CreateInstance(listType)!;

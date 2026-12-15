@@ -14,6 +14,7 @@ public partial class BranchRequestForm : Form
         _services = services;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSend);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;

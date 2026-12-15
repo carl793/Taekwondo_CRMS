@@ -21,6 +21,7 @@ public partial class EmailReviewForm : Form
         _email = email;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSend);
         UiKit.Secondary(btnClose, btnApprove, btnMarkSent);
         lblWarning.ForeColor = UiKit.Warning;
@@ -99,7 +100,7 @@ public partial class EmailReviewForm : Form
 
     internal static bool Open(IWin32Window owner, AppServices services, Guid emailId)
     {
-        var detail = services.Emails.Get(emailId);
+        if (!Opening.Load(owner, () => services.Emails.Get(emailId), out var detail)) return false;
         if (!UiKit.Check(owner, detail, "Email")) return false;
         using var form = new EmailReviewForm(services, detail.Value!);
         return form.ShowDialog(owner) == DialogResult.OK;

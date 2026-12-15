@@ -16,6 +16,7 @@ public partial class CatalogItemForm : Form
     private readonly CatalogItemModel _model;
     private readonly bool _showSessions;
     private readonly bool _showDivisions;
+    private readonly string? _existing;
     /// <summary>
     /// Fields this list uses. Tracked here because Control.Visible reads false for every control
     /// until the dialog is on screen, so it can't drive the layout in the constructor.
@@ -23,13 +24,19 @@ public partial class CatalogItemForm : Form
     private readonly HashSet<Control> _shown = new();
 
     private CatalogItemForm(AppServices services, CatalogItemModel model)
+        : this(services, model, services.Catalog.ExistingSummary(model.Kind, model.Id)) { }
+
+    /// <param name="existing">The list's other entries (read in the background by <see cref="Open"/>).</param>
+    private CatalogItemForm(AppServices services, CatalogItemModel model, string? existing)
     {
         _services = services;
         _model = model;
+        _existing = existing;
         _showSessions = services.Catalog.ShowsPromotionSessions;
         _showDivisions = services.Catalog.ShowsDivisions;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;
@@ -60,15 +67,14 @@ public partial class CatalogItemForm : Form
     /// <returns>True when saved.</returns>
     internal static bool Open(IWin32Window owner, AppServices services, string kind, Guid? id)
     {
-        CatalogItemModel model;
-        if (id is { } existing)
-        {
-            var result = services.Catalog.Get(kind, existing);
-            if (!UiKit.Check(owner, result, CatalogKinds.Label(kind))) return false;
-            model = result.Value!;
-        }
-        else model = services.Catalog.New(kind);
-        using var form = new CatalogItemForm(services, model);
+        // Read in the background ("Opening..." if the database is slow), then built here.
+        if (!Opening.Load(owner, () =>
+            {
+                var found = id is { } existing ? services.Catalog.Get(kind, existing) : OperationResult<CatalogItemModel>.Ok(services.Catalog.New(kind));
+                return (found, others: found.Succeeded ? services.Catalog.ExistingSummary(kind, found.Value!.Id) : null);
+            }, out var data)) return false;
+        if (!UiKit.Check(owner, data.found, CatalogKinds.Label(kind))) return false;
+        using var form = new CatalogItemForm(services, data.found.Value!, data.others);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 
@@ -175,7 +181,7 @@ public partial class CatalogItemForm : Form
         txtName.ReadOnly = _model.NameLocked;
         if (_model.NameLocked) txtName.BackColor = UiKit.Canvas;
         // Show the other entries so a free order / range is easy to pick.
-        if (_services.Catalog.ExistingSummary(_model.Kind, _model.Id) is { Length: > 0 } existing)
+        if (_existing is { Length: > 0 } existing)
             lblHint.Text = existing + "\r\n" + lblHint.Text;
     }
 

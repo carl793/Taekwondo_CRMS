@@ -84,6 +84,34 @@ public static class SyncEngine
 
     private static int CountTyped<T>(DbContext db) where T : class => Pending(db.Set<T>()).Count();
 
+    /// <summary>
+    /// How many rows wait for the cloud, and when the oldest of them was last changed (UTC; null when none wait).
+    /// One query per table, as <see cref="CountPending"/>.
+    /// </summary>
+    public static (int Count, DateTime? OldestUtc) PendingSummary(DbContext db, IEnumerable<IEntityType> tables)
+    {
+        var count = 0;
+        DateTime? oldest = null;
+        foreach (var table in tables)
+        {
+            var (n, first) = ((int, DateTime?))SummaryMethod.MakeGenericMethod(table.ClrType).Invoke(null, [db])!;
+            count += n;
+            if (first is { } d && (oldest is null || d < oldest)) oldest = d;
+        }
+        return (count, oldest);
+    }
+
+    private static readonly MethodInfo SummaryMethod = typeof(SyncEngine).GetMethod(nameof(SummaryTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static (int, DateTime?) SummaryTyped<T>(DbContext db) where T : class
+    {
+        var row = Pending(db.Set<T>())
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Oldest = g.Min(e => EF.Property<DateTime?>(e, nameof(IAuditable.UpdatedAt))) })
+            .FirstOrDefault();
+        return row is null ? (0, null) : (row.Count, row.Oldest);
+    }
+
     private static IQueryable<T> Pending<T>(DbSet<T> set) where T : class =>
         set.IgnoreQueryFilters().AsNoTracking().Where(e =>
             EF.Property<DateTime?>(e, nameof(ISyncTracked.SyncedAt)) == null ||

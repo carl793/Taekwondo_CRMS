@@ -1,4 +1,5 @@
 using System.Media;
+using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA_CRMS.UI;
 using NTA_CRMS.UI.Camera;
@@ -30,6 +31,10 @@ public partial class CheckInForm : Form
     private static bool _scanOnOpen;
 
     private CheckInForm(AppServices services, Guid? athleteId)
+        : this(services, athleteId, services.Athletes.AthleteOptions()) { }
+
+    /// <param name="athletes">The athlete choices (read in the background by <see cref="Open"/>).</param>
+    private CheckInForm(AppServices services, Guid? athleteId, List<ListOption> athletes)
     {
         _services = services;
         InitializeComponent();
@@ -64,7 +69,7 @@ public partial class CheckInForm : Form
         // be undone afterwards (that left "Check in" disabled when opened from an athlete card).
         ResetButtons();
         SetCallout(null);
-        UiKit.Bind(cboAthlete, services.Athletes.AthleteOptions(), athleteId);
+        UiKit.Bind(cboAthlete, athletes, athleteId);
         if (athleteId is not null && _previewFor != athleteId) cboAthlete_SelectedIndexChanged(this, EventArgs.Empty);
     }
 
@@ -99,7 +104,9 @@ public partial class CheckInForm : Form
     /// <summary>True if at least one check-in was recorded. Optionally opens with an athlete preselected (Cards view).</summary>
     internal static bool Open(IWin32Window owner, AppServices services, Guid? athleteId = null)
     {
-        using var form = new CheckInForm(services, athleteId);
+        // The athlete list is read in the background ("Opening..." if the database is slow).
+        if (!Opening.Load(owner, services.Athletes.AthleteOptions, out var athletes)) return false;
+        using var form = new CheckInForm(services, athleteId, athletes);
         form.ShowDialog(owner);
         return form.Recorded;
     }

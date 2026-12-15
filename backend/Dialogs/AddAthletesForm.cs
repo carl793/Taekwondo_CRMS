@@ -26,19 +26,22 @@ public partial class AddAthletesForm : Form
 
     internal static bool ToTest(IWin32Window owner, AppServices services, Guid testId, PromotionTestFormModel test)
     {
+        // The list is read in the background ("Opening..." if the database is slow).
+        if (!Opening.Load(owner, () => services.PromotionTests.Candidates(testId, AthletePicker.FirstEveryone(true)), out var rows)) return false;
         using var form = new AddAthletesForm($"Add athletes to {test.Name}",
             "Athletes with enough sessions are listed. Tick \"Show everyone\" to add others with a reason." + Fee(test.FeeAmount),
             p => services.PromotionTests.AddParticipants(testId, p.TestPicks()));
-        form.picker.Setup(true, everyone => services.PromotionTests.Candidates(testId, everyone));
+        form.picker.Setup(true, everyone => services.PromotionTests.Candidates(testId, everyone), rows);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 
     internal static bool ToTournament(IWin32Window owner, AppServices services, Guid tournamentId, TournamentFormModel tournament)
     {
+        if (!Opening.Load(owner, () => services.Tournaments.Candidates(tournamentId, tournament.EventDate), out var rows)) return false;
         using var form = new AddAthletesForm($"Add athletes to {tournament.Name}",
             "Active members, with the division each gets on the event date." + Fee(tournament.FeeAmount),
             p => services.Tournaments.AddEntries(tournamentId, p.RosterPicks()));
-        form.picker.Setup(false, _ => services.Tournaments.Candidates(tournamentId, tournament.EventDate));
+        form.picker.Setup(false, _ => services.Tournaments.Candidates(tournamentId, tournament.EventDate), rows);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 

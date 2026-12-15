@@ -26,20 +26,16 @@ internal sealed class SyncCoordinator
 
     public event Action? Started;
     public event Action<SyncRunReport>? Completed;
-    public event Action<int>? PendingCounted;
+    /// <summary>The changes not yet backed up; null when they couldn't be counted (the button still works).</summary>
+    public event Action<PendingChanges?>? PendingCounted;
 
-    /// <summary>One cheap, read-only count of local changes not yet backed up (e.g. at startup).</summary>
+    /// <summary>One cheap, read-only count of local changes not yet backed up, with the oldest one's time (e.g. at startup).</summary>
     public async void CountPending()
     {
-        try
-        {
-            var pending = await Task.Run(_sync.CountPending);
-            PendingCounted?.Invoke(pending);
-        }
-        catch
-        {
-            PendingCounted?.Invoke(-1);   // unknown; the button still works
-        }
+        PendingChanges? pending;
+        try { pending = await Task.Run(_sync.PendingSummary); }
+        catch { pending = null; }
+        PendingCounted?.Invoke(pending);
     }
 
     public async void RunNow()

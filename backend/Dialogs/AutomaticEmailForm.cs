@@ -28,6 +28,7 @@ public partial class AutomaticEmailForm : Form
         _kinds = model.TemplateType is null ? services.Configuration.CreatableKinds() : services.Configuration.AvailableKinds();
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel, btnReset);
         lblError.ForeColor = UiKit.Danger;
@@ -55,15 +56,12 @@ public partial class AutomaticEmailForm : Form
     /// <returns>True when saved.</returns>
     internal static bool Open(IWin32Window owner, AppServices services, string? templateType)
     {
-        AutomaticEmailFormModel model;
-        if (templateType is not null)
-        {
-            var result = services.Configuration.Get(templateType);
-            if (!UiKit.Check(owner, result, "Automatic email")) return false;
-            model = result.Value!;
-        }
-        else model = services.Configuration.New();
-        using var form = new AutomaticEmailForm(services, model);
+        // Read in the background ("Opening..." if the database is slow), then built here.
+        if (!Opening.Load(owner, () => templateType is not null
+                ? services.Configuration.Get(templateType)
+                : OperationResult<AutomaticEmailFormModel>.Ok(services.Configuration.New()), out var result)) return false;
+        if (!UiKit.Check(owner, result, "Automatic email")) return false;
+        using var form = new AutomaticEmailForm(services, result.Value!);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 

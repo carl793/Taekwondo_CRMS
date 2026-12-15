@@ -32,7 +32,7 @@ static class Lab2Probe
         using var timer = new System.Windows.Forms.Timer { Interval = 400 };
         timer.Tick += (_, _) =>
         {
-            var form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal);
+            var form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f.Name != "OpeningForm");
             if (form is null)
             {
                 if (started.Elapsed.TotalSeconds > 20) problem = "never opened";
@@ -313,7 +313,7 @@ static class Lab2Probe
         using var timer = new System.Windows.Forms.Timer { Interval = 300 };
         timer.Tick += (_, _) =>
         {
-            if (answered || Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal) is not { Visible: true } form) return;
+            if (answered || Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f.Name != "OpeningForm") is not { Visible: true } form) return;
             answered = true;
             timer.Stop();
             fill(form);

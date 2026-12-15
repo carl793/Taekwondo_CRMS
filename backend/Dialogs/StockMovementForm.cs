@@ -19,6 +19,7 @@ public partial class StockMovementForm : Form
         _item = item;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;

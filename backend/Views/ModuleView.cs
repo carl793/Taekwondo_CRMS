@@ -91,6 +91,7 @@ public partial class ModuleView : UserControl
     {
         var page = CurrentTab?.HelpText;
         var note = CurrentTab?.HelpNote;
+        if (CurrentTab is { } tab) note = string.IsNullOrWhiteSpace(note) ? tab.ShortcutText : note + Environment.NewLine + tab.ShortcutText;
         lblHelp.Text = string.IsNullOrWhiteSpace(page) ? _description : page;
         lblHelpNote.Text = note ?? "";
         lblHelpNote.Visible = !string.IsNullOrWhiteSpace(note);
@@ -134,6 +135,9 @@ public partial class ModuleView : UserControl
     /// <summary>Starts the main task of the tab for <paramref name="feature"/> (it must be the open tab).</summary>
     public bool StartMainAction(string feature) =>
         Equals(tabModule.SelectedTab?.Tag, feature) && CurrentTab is { } tab && tab.StartMainAction();
+
+    /// <summary>A shortcut key for the open tab (F5, Ctrl+F, Ctrl+N, Esc). True when the tab used it.</summary>
+    public bool HandleShortcut(Keys keys) => CurrentTab?.HandleShortcut(keys) == true;
 
     public void ActivateCurrentTab()
     {

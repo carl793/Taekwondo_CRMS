@@ -22,6 +22,7 @@ public partial class CollectFeesForm : Form
         _services = services;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         Text = $"Collect fees: {eventName}";
         lblIntro.Text = "Untick anyone who is not paying now. Each fee is paid in full; one payment is recorded per athlete.";
         lblError.ForeColor = UiKit.Danger;
@@ -38,7 +39,7 @@ public partial class CollectFeesForm : Form
 
     internal static bool Open(IWin32Window owner, AppServices services, string eventName, IReadOnlyList<Guid> chargeIds)
     {
-        var rows = services.Payments.FeesToCollect(chargeIds);
+        if (!Opening.Load(owner, () => services.Payments.FeesToCollect(chargeIds), out var rows)) return false;
         if (rows.Count == 0)
         {
             UiKit.ShowInfo(owner, "Nobody owes a fee for this event.", "Collect fees");

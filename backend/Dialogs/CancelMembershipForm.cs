@@ -22,6 +22,7 @@ public partial class CancelMembershipForm : Form
         _preview = preview;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         Text = $"Cancel membership: {preview.Athlete}";
         lblIntro.Text = $"{preview.Athlete}, {preview.Plan} plan, currently until {preview.Expires}. Payments stay on record; refunds are recorded separately, today.";
         lblError.ForeColor = UiKit.Danger;
@@ -44,7 +45,7 @@ public partial class CancelMembershipForm : Form
 
     internal static bool Open(IWin32Window owner, AppServices services, Guid athleteId)
     {
-        var preview = services.Refunds.PreviewMembership(athleteId);
+        if (!Opening.Load(owner, () => services.Refunds.PreviewMembership(athleteId), out var preview)) return false;
         if (!UiKit.Check(owner, preview, "Cancel membership")) return false;
         using var form = new CancelMembershipForm(services, preview.Value!);
         return form.ShowDialog(owner) == DialogResult.OK;

@@ -1,4 +1,4 @@
-﻿using NTA.APPLICATION.Common;
+using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA_CRMS.UI;
@@ -16,12 +16,14 @@ public partial class CampaignForm : Form
     private readonly AppServices _services;
     private readonly OpportunityItem _opportunity;
 
-    private CampaignForm(AppServices services, OpportunityItem opportunity)
+    /// <param name="promos">The offer choices (read in the background by <see cref="Create"/>); null reads them here.</param>
+    private CampaignForm(AppServices services, OpportunityItem opportunity, List<ListOption>? promos = null)
     {
         _services = services;
         _opportunity = opportunity;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;
@@ -29,7 +31,7 @@ public partial class CampaignForm : Form
         if (!Skin.On) txtBasis.BackColor = UiKit.Canvas;
 
         UiKit.Bind(cboGoal, ListOption.FromCodes(CampaignGoals.All, Labels.CampaignGoal), opportunity.Goal);
-        UiKit.Bind(cboPromo, services.Campaigns.PromoOptions());
+        UiKit.Bind(cboPromo, promos ?? services.Campaigns.PromoOptions());
         txtName.Text = opportunity.SuggestedName;
         txtBasis.Text = opportunity.Basis;
         var today = AppClock.Today;
@@ -48,7 +50,8 @@ public partial class CampaignForm : Form
     /// <summary>Opens the form; returns the new campaign's id, or null when cancelled.</summary>
     internal static Guid? Create(IWin32Window owner, AppServices services, OpportunityItem opportunity)
     {
-        using var form = new CampaignForm(services, opportunity);
+        if (!Opening.Load(owner, services.Campaigns.PromoOptions, out var promos)) return null;
+        using var form = new CampaignForm(services, opportunity, promos);
         return form.ShowDialog(owner) == DialogResult.OK ? form.SavedId : null;
     }
 

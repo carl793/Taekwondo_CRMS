@@ -205,7 +205,7 @@ static class MotionCheck
             var queue = new Queue<int>(marks);
             timer.Tick += (_, _) =>
             {
-                var dialog = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal);
+                var dialog = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f.Name != "OpeningForm");
                 if (dialog is null || !dialog.Visible) return;
                 seen ??= Stopwatch.StartNew();
                 if (queue.Count > 0 && seen.Elapsed.TotalMilliseconds >= queue.Peek())
@@ -248,7 +248,7 @@ static class MotionCheck
             var answer = new System.Windows.Forms.Timer { Interval = 400 };
             answer.Tick += (_, _) =>
             {
-                if (Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal) is not { Visible: true } prompt) return;
+                if (Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f.Name != "OpeningForm") is not { Visible: true } prompt) return;
                 answer.Stop();
                 ((TextBox)Field(prompt, "txtReason")).Text = "Called the parent (probe)";
                 var ok = (Button)Field(prompt, "btnOk");
@@ -277,7 +277,7 @@ static class MotionCheck
                 var answer2 = new System.Windows.Forms.Timer { Interval = 400 };
                 answer2.Tick += (_, _) =>
                 {
-                    if (Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal) is not { Visible: true } prompt) return;
+                    if (Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Modal && f.Name != "OpeningForm") is not { Visible: true } prompt) return;
                     answer2.Stop();
                     ((TextBox)Field(prompt, "txtReason")).Text = "Double-clicked (probe)";
                     ((Button)Field(prompt, "btnOk")).PerformClick();

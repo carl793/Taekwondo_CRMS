@@ -24,6 +24,7 @@ public partial class RecordResultsForm : Form
         _rows = detail.Participants.Where(p => p.IsActive).ToList();
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         Text = $"Results: {detail.Form.Name}";
         lblIntro.Text = "Passed: the athlete moves to the belt shown and the session count restarts. Failed and Absent change nothing; sessions are kept. " +
                         "Saving completes the test. An unpaid athlete needs a reason to pass or fail.";

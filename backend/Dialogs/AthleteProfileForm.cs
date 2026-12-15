@@ -216,8 +216,11 @@ public partial class AthleteProfileForm : Form
     /// <returns>True if the athlete was edited (the caller refreshes its list).</returns>
     internal static bool Open(IWin32Window owner, AppServices services, Guid athleteId)
     {
+        // Read in the background ("Opening..." if the database is slow); later refreshes (after an edit) use Reload.
+        if (!Opening.Load(owner, () => services.AthleteRecords.Profile(athleteId), out var profile)) return false;
+        if (!UiKit.Check(owner, profile, "Athlete profile")) return false;
         using var form = new AthleteProfileForm(services, athleteId);
-        if (!form.Reload()) return false;
+        form.Display(profile.Value!);
         form.ShowDialog(owner);
         return form._changed;
     }

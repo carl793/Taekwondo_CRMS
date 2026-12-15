@@ -1483,6 +1483,36 @@ try
     Check(!redirected.Contains("image/png"), "other emails carry no image");
     try { Directory.Delete(photoRoot, true); } catch { }
 
+    // ------------------------------------------------------------------ NFR round 2 (2026-12-11)
+    Section("31. Backup reminder: what waits for the cloud, and for how long");
+    var now31 = DateTime.UtcNow;
+    Check(new PendingChanges(0, null).Line(now31) == "Cloud backup: up to date"
+          && new PendingChanges(1234, now31.AddHours(-2)).Line(now31) == "Cloud backup: 1,234 changes not backed up"
+          && new PendingChanges(1, now31.AddHours(-25)).Line(now31) == "Not backed up for 1 day: 1 change"
+          && new PendingChanges(5, now31.AddDays(-3).AddMinutes(-1)).Line(now31) == "Not backed up for 3 days: 5 changes",
+          "the sidebar line: up to date / N changes not backed up / not backed up for N days after a day");
+    Check(!new PendingChanges(3, now31.AddHours(-23)).IsOverdue(now31) && new PendingChanges(3, now31.AddHours(-24)).IsOverdue(now31) && !new PendingChanges(0, null).IsOverdue(now31),
+          "overdue (the warning colour) from the day a change has waited, never when nothing waits");
+    var sync31 = new CloudSyncService(bdb, cloud, lic);
+    var push31 = await sync31.PushAsync();
+    var clean31 = sync31.PendingSummary();
+    Check(push31.State == SyncState.Synced && clean31.Count == 0 && clean31.OldestUtc is null, $"after a backup nothing waits ({clean31.Count}) " + push31.Message);
+    new InventoryService(bdb, bAdmin).Save(new InventoryItemModel { Name = "Reminder pads", OpeningStock = 2 });
+    var fresh31 = sync31.PendingSummary();
+    Check(fresh31.Count > 0 && fresh31.Count == sync31.CountPending() && fresh31.OldestUtc is { } o31 && Math.Abs((DateTime.UtcNow - o31).TotalMinutes) < 5
+          && !fresh31.IsOverdue(DateTime.UtcNow) && fresh31.Line(DateTime.UtcNow).StartsWith("Cloud backup: "),
+          $"a new change waits: counted as Sync counts ({fresh31.Count}), oldest a moment ago, not overdue yet");
+    using (var c = new SqlConnection(Cs("NTA_T_L2_Branch")))
+    {
+        c.Open();
+        new SqlCommand("UPDATE EquipmentItems SET UpdatedAt = DATEADD(hour, -73, SYSUTCDATETIME()) WHERE ItemName = 'Reminder pads'", c).ExecuteNonQuery();
+    }
+    var old31 = sync31.PendingSummary();
+    Check(old31.Count == fresh31.Count && old31.IsOverdue(DateTime.UtcNow) && old31.Line(DateTime.UtcNow) == $"Not backed up for 3 days: {old31.Changes}",
+          "a change made three days ago and never backed up: " + old31.Line(DateTime.UtcNow));
+    var push31b = await sync31.PushAsync();
+    Check(push31b.State == SyncState.Synced && sync31.PendingSummary() is { Count: 0, OldestUtc: null }, "the next backup clears it");
+
     string CloudinarySign(List<KeyValuePair<string, string>> parameters, string secret)
     {
         var apiAssembly = System.Reflection.Assembly.LoadFrom(@"C:\Users\63960\source\repos\NTA.API\bin\Debug\net10.0\NTA.API.dll");

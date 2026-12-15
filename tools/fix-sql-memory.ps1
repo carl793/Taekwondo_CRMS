@@ -4,12 +4,23 @@
 # small NTA databases each instance stays well below it. Then it stops Tenant B and C to save
 # memory; Lab 1 needs only NTA_MASTER and NTA_TENANTA.
 # Needs administrator rights (restarting services); it asks for them itself.
+#
+# A club PC (one branch database, one instance): pass the instance and a cap, for example
+#   fix-sql-memory.cmd -Instance NTA_CLUB -CapMb 1024
+# Then only that instance is restarted and capped, and nothing is stopped.
+
+param(
+    [string]$Instance = '',
+    [ValidateRange(512, 65536)][int]$CapMb = 512
+)
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     try {
-        Start-Process powershell.exe -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"") -ErrorAction Stop
+        $relaunch = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-CapMb', $CapMb)
+        if ($Instance) { $relaunch += @('-Instance', $Instance) }
+        Start-Process powershell.exe -Verb RunAs -ArgumentList $relaunch -ErrorAction Stop
     }
     catch {
         Write-Host 'Administrator permission was not given, so nothing was changed.' -ForegroundColor Red
@@ -21,7 +32,8 @@ if (-not $isAdmin) {
 $sqlcmd = (Get-Command sqlcmd.exe -ErrorAction SilentlyContinue).Source
 if (-not $sqlcmd) { $sqlcmd = 'C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE' }
 
-$capMb = 512
+$capMb = $CapMb
+$instances = if ($Instance) { @($Instance) } else { @('NTA_MASTER', 'NTA_TENANTA', 'NTA_TENANTB', 'NTA_TENANTC') }
 $query = "SET NOCOUNT ON; EXEC sp_configure 'show advanced options', 1; RECONFIGURE; " +
          "EXEC sp_configure 'max server memory (MB)', $capMb; RECONFIGURE; " +
          "EXEC sp_configure 'show advanced options', 0; RECONFIGURE; " +
@@ -30,7 +42,7 @@ $query = "SET NOCOUNT ON; EXEC sp_configure 'show advanced options', 1; RECONFIG
 Write-Host ''
 Write-Host "NTA CRMS - set the local SQL Server memory cap to $capMb MB" -ForegroundColor Cyan
 $failed = 0
-foreach ($i in 'NTA_MASTER', 'NTA_TENANTA', 'NTA_TENANTB', 'NTA_TENANTC') {
+foreach ($i in $instances) {
     $service = "MSSQL`$$i"
     Write-Host ''
     Write-Host "== $i" -ForegroundColor Yellow
@@ -65,7 +77,8 @@ foreach ($i in 'NTA_MASTER', 'NTA_TENANTA', 'NTA_TENANTB', 'NTA_TENANTC') {
 }
 
 Write-Host ''
-foreach ($i in 'NTA_TENANTB', 'NTA_TENANTC') {
+# The demo laptop only: Tenant B and C are stopped to save memory. A club PC keeps its one instance running.
+foreach ($i in $(if ($Instance) { @() } else { @('NTA_TENANTB', 'NTA_TENANTC') })) {
     try {
         Stop-Service -Name "MSSQL`$$i" -Force -ErrorAction Stop
         Write-Host "$i stopped. Start it again when you set up that tenant (guide step 7.8)."
@@ -74,6 +87,9 @@ foreach ($i in 'NTA_TENANTB', 'NTA_TENANTC') {
 }
 
 Write-Host ''
-if ($failed -eq 0) { Write-Host 'Done. NTA_MASTER and NTA_TENANTA are running.' -ForegroundColor Green }
+if ($failed -eq 0) {
+    if ($Instance) { Write-Host "Done. $Instance is running with a $capMb MB cap." -ForegroundColor Green }
+    else { Write-Host 'Done. NTA_MASTER and NTA_TENANTA are running.' -ForegroundColor Green }
+}
 else { Write-Host "$failed instance(s) failed - send Claude the red lines above." -ForegroundColor Red }
 Read-Host 'Press Enter to close'

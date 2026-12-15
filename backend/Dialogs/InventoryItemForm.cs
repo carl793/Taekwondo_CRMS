@@ -12,17 +12,22 @@ public partial class InventoryItemForm : Form
     private readonly InventoryItemModel _model;
 
     private InventoryItemForm(AppServices services, InventoryItemModel model)
+        : this(services, model, services.Inventory.Categories()) { }
+
+    /// <param name="categories">The category choices (read in the background by <see cref="Open"/>).</param>
+    private InventoryItemForm(AppServices services, InventoryItemModel model, IEnumerable<ListOption> categories)
     {
         _services = services;
         _model = model;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
         lblError.ForeColor = UiKit.Danger;
         Text = model.ItemId is null ? "Add item" : "Edit item";
         cboCategory.DropDownStyle = ComboBoxStyle.DropDown;
-        foreach (var c in services.Inventory.Categories()) cboCategory.Items.Add(c.Label);
+        foreach (var c in categories) cboCategory.Items.Add(c.Label);
         txtName.Text = model.Name;
         cboCategory.Text = model.Category ?? "";
         numThreshold.Value = model.ReorderThreshold;
@@ -31,14 +36,12 @@ public partial class InventoryItemForm : Form
 
     internal static bool Open(IWin32Window owner, AppServices services, Guid? itemId)
     {
-        var model = new InventoryItemModel();
-        if (itemId is { } id)
-        {
-            var found = services.Inventory.Get(id);
-            if (!UiKit.Check(owner, found, "Inventory")) return false;
-            model = found.Value!;
-        }
-        using var form = new InventoryItemForm(services, model);
+        // Read in the background ("Opening..." if the database is slow), then built here.
+        if (!Opening.Load(owner, () => (
+                found: itemId is { } id ? services.Inventory.Get(id) : OperationResult<InventoryItemModel>.Ok(new InventoryItemModel()),
+                categories: services.Inventory.Categories()), out var data)) return false;
+        if (!UiKit.Check(owner, data.found, "Inventory")) return false;
+        using var form = new InventoryItemForm(services, data.found.Value!, data.categories);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 

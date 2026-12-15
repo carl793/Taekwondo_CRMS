@@ -19,11 +19,13 @@ public partial class LeadEditForm : Form
     private LeadFormModel _model;
     private bool _canBook;
 
-    private LeadEditForm(AppServices services, Guid? leadId, bool bookTrial = false)
+    /// <param name="lookups">The club's lists and <paramref name="model"/> the lead (or a new one), read in the background by <see cref="OpenForSavedId"/>.</param>
+    private LeadEditForm(AppServices services, TenantLookups lookups, LeadFormModel model, bool bookTrial = false)
     {
         _services = services;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         PageHelp.Attach(btnTrialHelp, "Mark Attended, Mark No-Show, Reschedule and Cancel Trial save at once, without the Save button. " +
             "Reschedule keeps the old booking in the trial history below." + Environment.NewLine +
             "Mark No-Show drafts a follow-up email for review in Leads & Inquiries → Emails when that automatic email is switched on; " +
@@ -34,17 +36,8 @@ public partial class LeadEditForm : Form
         UiKit.StyleGrid(gridHistory);
         lblActiveTrial.ForeColor = UiKit.Info;
 
-        _lookups = services.Leads.LoadLookups();
-        if (leadId is { } id)
-        {
-            var result = services.Leads.Get(id);
-            if (!result.Succeeded) throw new InvalidOperationException(result.ErrorText);
-            _model = result.Value!;
-        }
-        else
-        {
-            _model = services.Leads.NewLead();
-        }
+        _lookups = lookups;
+        _model = model;
 
         UiKit.Prompt(cboSource, "How did they reach out?");
         UiKit.Prompt(cboReason, "Why are they asking?");
@@ -85,7 +78,16 @@ public partial class LeadEditForm : Form
     /// <summary>Opens the form; returns the saved lead's id (a new lead gets one on first save), or null if nothing was saved.</summary>
     internal static Guid? OpenForSavedId(IWin32Window owner, AppServices services, Guid? leadId, bool bookTrial = false)
     {
-        using var form = new LeadEditForm(services, leadId, bookTrial);
+        // Read in the background ("Opening..." if the database is slow), then built here.
+        if (!Opening.Load(owner, () =>
+            {
+                var lookups = services.Leads.LoadLookups();
+                if (leadId is not { } id) return (lookups, model: services.Leads.NewLead());
+                var result = services.Leads.Get(id);
+                if (!result.Succeeded) throw new InvalidOperationException(result.ErrorText);
+                return (lookups, model: result.Value!);
+            }, out var data)) return null;
+        using var form = new LeadEditForm(services, data.lookups, data.model, bookTrial);
         form.ShowDialog(owner);
         return form.Changed ? form._model.LeadId : null;
     }

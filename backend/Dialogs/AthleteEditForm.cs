@@ -174,29 +174,41 @@ public partial class AthleteEditForm : Form
     /// <summary>Direct walk-in enrollment (athlete + first membership payment). Returns the new athlete id, or null.</summary>
     internal static Guid? Register(IWin32Window owner, AppServices services)
     {
-        var lookups = services.Athletes.LoadLookups();
-        using var form = new AthleteEditForm(services, lookups, services.Athletes.NewAthlete(lookups), Mode.Register);
+        // Read in the background ("Opening..." if the database is slow), then built here (also for Open and ConvertLead).
+        if (!Opening.Load(owner, () =>
+            {
+                var lookups = services.Athletes.LoadLookups();
+                return (lookups, model: services.Athletes.NewAthlete(lookups));
+            }, out var data)) return null;
+        using var form = new AthleteEditForm(services, data.lookups, data.model, Mode.Register);
         return form.ShowDialog(owner) == DialogResult.OK ? form.SavedAthleteId : null;
     }
 
     /// <summary>Edit (Manager+) or view (Desk Staff). Returns true if saved.</summary>
     internal static bool Open(IWin32Window owner, AppServices services, Guid athleteId)
     {
-        var result = services.Athletes.Get(athleteId);
-        if (!UiKit.Check(owner, result, "Athlete")) return false;
+        if (!Opening.Load(owner, () =>
+            {
+                var found = services.Athletes.Get(athleteId);
+                return (found, lookups: found.Succeeded ? services.Athletes.LoadLookups() : null);
+            }, out var data)) return false;
+        if (!UiKit.Check(owner, data.found, "Athlete")) return false;
         var mode = services.Session.HasAtLeast(UserRoles.Manager) ? Mode.Edit : Mode.View;
-        using var form = new AthleteEditForm(services, services.Athletes.LoadLookups(), result.Value!, mode);
+        using var form = new AthleteEditForm(services, data.lookups!, data.found.Value!, mode);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 
     /// <summary>Lead → Athlete conversion (with first membership payment). True if converted.</summary>
     internal static bool ConvertLead(IWin32Window owner, AppServices services, Guid leadId)
     {
-        var lookups = services.Leads.LoadLookups();
-        var draft = services.Leads.GetConversionDraft(leadId, lookups);
-        if (!UiKit.Check(owner, draft, "Convert to Athlete")) return false;
-        var model = draft.Value!;
-        using var form = new AthleteEditForm(services, lookups, model, Mode.Convert, $"{model.FirstName} {model.LastName}");
+        if (!Opening.Load(owner, () =>
+            {
+                var lookups = services.Leads.LoadLookups();
+                return (lookups, draft: services.Leads.GetConversionDraft(leadId, lookups));
+            }, out var data)) return false;
+        if (!UiKit.Check(owner, data.draft, "Convert to Athlete")) return false;
+        var model = data.draft.Value!;
+        using var form = new AthleteEditForm(services, data.lookups, model, Mode.Convert, $"{model.FirstName} {model.LastName}");
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 

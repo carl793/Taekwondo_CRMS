@@ -15,20 +15,25 @@ public partial class LogFeedbackForm : Form
     private readonly AppServices _services;
 
     private LogFeedbackForm(AppServices services)
+        : this(services, services.Feedback.SubjectStaffOptions(), services.Athletes.AthleteOptions()) { }
+
+    /// <param name="staff">Who an entry can be about; <paramref name="athletes"/> the athlete choices (both read in the background by <see cref="Open"/>).</param>
+    private LogFeedbackForm(AppServices services, IEnumerable<ListOption> staff, IEnumerable<ListOption> athletes)
     {
         _services = services;
         InitializeComponent();
         Skin.Attach(this);
+        UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);
         UiKit.Secondary(btnCancel);
 
         UiKit.Bind(cboType, ListOption.FromCodes(FeedbackTypes.All, t => t), FeedbackTypes.Complaint);
         UiKit.Prompt(cboSubject, "Select the staff member it is about");
-        UiKit.Bind(cboSubject, services.Feedback.SubjectStaffOptions());
+        UiKit.Bind(cboSubject, staff);
         UiKit.MakeSearchable(cboAthlete);
-        var athletes = new List<ListOption> { new(null, "Anonymous / no athlete") };
-        athletes.AddRange(services.Athletes.AthleteOptions());
-        UiKit.Bind(cboAthlete, athletes, null);
+        var choices = new List<ListOption> { new(null, "Anonymous / no athlete") };
+        choices.AddRange(athletes);
+        UiKit.Bind(cboAthlete, choices, null);
         cboAthlete.SelectedIndex = 0;
 
         lblNote.Text = $"Recorded by {services.Session.FullName}";
@@ -40,7 +45,9 @@ public partial class LogFeedbackForm : Form
 
     internal static bool Open(IWin32Window owner, AppServices services)
     {
-        using var form = new LogFeedbackForm(services);
+        // Read in the background ("Opening..." if the database is slow), then built here.
+        if (!Opening.Load(owner, () => (staff: services.Feedback.SubjectStaffOptions(), athletes: services.Athletes.AthleteOptions()), out var data)) return false;
+        using var form = new LogFeedbackForm(services, data.staff, data.athletes);
         return form.ShowDialog(owner) == DialogResult.OK;
     }
 
