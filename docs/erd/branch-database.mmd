@@ -1,0 +1,605 @@
+---
+title: NTA CRMS - branch database (every branch's local DB and each club's cloud DB), 35 tables
+---
+erDiagram
+    User {
+        guid UserId PK
+        guid BranchId FK "optional"
+        nvarchar_200 FullName
+        nvarchar_200 Email UK
+        nvarchar_500 PasswordHash
+        nvarchar_30 Role
+        bool IsActive
+        datetime LastLoginAt "optional"
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Branch {
+        guid BranchId PK
+        nvarchar_200 BranchName UK
+        nvarchar_500 Address "optional"
+        bool IsMainBranch
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    MembershipPlan {
+        guid PlanId PK
+        nvarchar_100 Name UK
+        decimal Price "optional"
+        int DurationMonths
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Promo {
+        guid PromoId PK
+        nvarchar_100 Name UK
+        nvarchar_30 DiscountType
+        decimal DiscountValue
+        date ValidFrom "optional"
+        date ValidTo "optional"
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    ChargeFee {
+        guid ChargeFeeId PK
+        nvarchar_50 ChargeType UK
+        decimal Amount
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    BeltRank {
+        guid BeltRankId PK
+        nvarchar_100 Name UK
+        int SortOrder UK
+        int RequiredSessions "optional"
+        nvarchar_30 CompetitionLevel "optional"
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    AgeCategory {
+        guid AgeCategoryId PK
+        nvarchar_100 Name UK
+        int MinAge
+        int MaxAge
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    WeightCategory {
+        guid WeightCategoryId PK
+        nvarchar_100 Name
+        decimal MinWeight
+        decimal MaxWeight
+        nvarchar_10 Gender "optional"
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    InquiryReasonType {
+        guid InquiryReasonId PK
+        nvarchar_100 Name UK
+        int SortOrder
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    RiskRuleConfig {
+        guid RuleId PK
+        nvarchar_100 RuleType
+        decimal ThresholdValue
+        nvarchar_100 Name "optional"
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    EmailTemplateConfig {
+        guid TemplateId PK
+        nvarchar_50 TemplateType UK
+        nvarchar_100 Name "optional"
+        bool IsActive
+        guid TriggerRuleId FK "optional"
+        nvarchar_200 Subject "optional"
+        nvarchar_max Body "optional"
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TenantAuditLog {
+        guid AuditId PK
+        guid UserId FK
+        nvarchar_50 ActionType
+        nvarchar_100 EntityAffected
+        guid EntityId
+        nvarchar_1000 Details "optional"
+        datetime Timestamp
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Lead {
+        guid LeadId PK
+        nvarchar_100 FirstName
+        nvarchar_100 LastName
+        nvarchar_200 GuardianName "optional"
+        nvarchar_30 ContactNumber "optional"
+        nvarchar_200 Email "optional"
+        nvarchar_20 Source
+        guid InquiryReasonId
+        nvarchar_1000 InterestNotes "optional"
+        nvarchar_20 Status
+        guid AssignedTo
+        guid ConvertedAthleteId FK "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TrialSession {
+        guid TrialId PK
+        guid LeadId FK
+        datetime ScheduledAt
+        nvarchar_20 Status
+        nvarchar_1000 Notes "optional"
+        guid BookedBy
+        guid RescheduledFromId FK "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Athlete {
+        guid AthleteId PK
+        nvarchar_100 FirstName
+        nvarchar_100 LastName
+        date Birthdate
+        nvarchar_10 Gender
+        decimal WeightKg
+        nvarchar_20 Specialization
+        nvarchar_30 ContactNumber "optional"
+        nvarchar_200 Email "optional"
+        nvarchar_500 Address "optional"
+        nvarchar_200 EmergencyContact "optional"
+        nvarchar_200 GuardianName "optional"
+        nvarchar_30 GuardianContactNumber "optional"
+        bool EmailOptIn
+        guid BeltRankId
+        guid WeightCategoryId "optional"
+        guid AgeCategoryId "optional"
+        guid MembershipPlanId "optional"
+        date EnrollmentDate
+        date MembershipStartDate "optional"
+        date MembershipExpiryDate "optional"
+        nvarchar_30 MembershipStatus
+        date LastPromotionDate "optional"
+        nvarchar_500 PhotoUrl "optional"
+        nvarchar_300 PhotoPublicId "optional"
+        bool PhotoConsent
+        nvarchar_40 QrToken "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    AttendanceRecord {
+        guid AttendanceId PK
+        guid AthleteId FK
+        datetime CheckInDateTime
+        nvarchar_20 Status
+        nvarchar_500 DenialReason "optional"
+        guid RecordedBy
+        guid OverrideBy "optional"
+        nvarchar_500 OverrideReason "optional"
+        nvarchar_20 OverrideStatus "optional"
+        guid OverrideRequestedBy "optional"
+        nvarchar_250 OverrideRequestNote "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    EmailLog {
+        guid EmailId PK
+        nvarchar_10 RecipientType
+        guid RecipientId
+        nvarchar_50 TemplateType
+        nvarchar_30 Status
+        nvarchar_300 Subject "optional"
+        nvarchar_4000 Body "optional"
+        guid ReviewedBy "optional"
+        datetime SentAt "optional"
+        nvarchar_200 ToAddress "optional"
+        nvarchar_150 SourceKey "optional"
+        datetime ApprovedAt "optional"
+        guid SentBy "optional"
+        int SendAttempts
+        nvarchar_500 LastError "optional"
+        nvarchar_200 ProviderMessageId "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    FeedbackComplaint {
+        guid FeedbackId PK
+        guid AthleteId FK "optional"
+        guid SubjectStaffId
+        nvarchar_20 Type
+        nvarchar_2000 Description
+        nvarchar_20 Status
+        guid RecordedBy
+        guid ResolvedBy "optional"
+        nvarchar_2000 ResolutionNotes "optional"
+        datetime ResolvedAt "optional"
+        guid ReviewStartedBy "optional"
+        datetime ReviewStartedAt "optional"
+        nvarchar_1000 ReviewNotes "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    AuditLog {
+        guid AuditId PK
+        guid UserId
+        nvarchar_50 ActionType
+        nvarchar_100 EntityAffected
+        guid EntityId
+        nvarchar_1000 Details "optional"
+        datetime Timestamp
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Charge {
+        guid ChargeId PK
+        guid AthleteId FK
+        nvarchar_50 ChargeType
+        decimal Amount
+        nvarchar_20 Status
+        date DueDate "optional"
+        guid PromoId "optional"
+        decimal DiscountAmount
+        guid MembershipPlanId "optional"
+        decimal StandardPrice "optional"
+        nvarchar_200 Description "optional"
+        date CancelledOn "optional"
+        guid CancelledBy "optional"
+        nvarchar_500 CancelReason "optional"
+        date PeriodStart "optional"
+        date PeriodEnd "optional"
+        guid PromotionTestId FK "optional"
+        guid TournamentId FK "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Payment {
+        guid PaymentId PK
+        guid ChargeId FK
+        decimal AmountDue
+        decimal AmountTendered
+        decimal ChangeGiven
+        nvarchar_20 PaymentMethod
+        date PaymentDate
+        guid RecordedBy
+        bool IsVoided
+        nvarchar_500 VoidReason "optional"
+        guid VoidedBy "optional"
+        guid BatchId "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Refund {
+        guid RefundId PK
+        guid PaymentId FK
+        nvarchar_30 Kind
+        decimal Amount
+        nvarchar_20 RefundMethod
+        date RefundDate
+        nvarchar_500 Reason
+        guid RecordedBy
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    PromotionTestEvent {
+        guid PromotionTestId PK
+        nvarchar_150 Name
+        date EventDate
+        time StartTime "optional"
+        nvarchar_200 Venue "optional"
+        decimal FeeAmount
+        date PaymentDueDate "optional"
+        nvarchar_20 Status
+        nvarchar_1000 Notes "optional"
+        guid CreatedBy
+        guid CompletedBy "optional"
+        datetime CompletedAt "optional"
+        guid CancelledBy "optional"
+        nvarchar_500 CancelReason "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    PromotionTestParticipant {
+        guid ParticipantId PK
+        guid PromotionTestId FK
+        guid AthleteId FK
+        guid FromBeltRankId
+        guid TargetBeltRankId
+        int SessionsAtEnlist
+        int RequiredAtEnlist "optional"
+        nvarchar_500 ExceptionReason "optional"
+        guid FeeChargeId FK "optional"
+        guid UnpaidAllowedBy "optional"
+        nvarchar_500 UnpaidReason "optional"
+        nvarchar_20 Result
+        nvarchar_500 ResultNotes "optional"
+        guid ResultBy "optional"
+        datetime ResultAt "optional"
+        guid PromotionId FK "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    BeltPromotionRecord {
+        guid PromotionId PK
+        guid AthleteId FK
+        guid FromBeltRankId
+        guid ToBeltRankId
+        date PromotionDate
+        guid RecordedBy
+        guid PromotionTestId FK "optional"
+        int SessionsCompleted "optional"
+        bool IsReversed
+        guid ReversedBy "optional"
+        nvarchar_500 ReverseReason "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TournamentEvent {
+        guid TournamentId PK
+        nvarchar_200 Name
+        date EventDate
+        time StartTime "optional"
+        nvarchar_200 Venue "optional"
+        nvarchar_200 Organizer "optional"
+        date RegistrationDeadline "optional"
+        decimal FeeAmount
+        nvarchar_20 Status
+        nvarchar_1000 Notes "optional"
+        guid CreatedBy
+        guid SubmittedBy "optional"
+        datetime SubmittedAt "optional"
+        guid CancelledBy "optional"
+        nvarchar_500 CancelReason "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TournamentRoster {
+        guid RosterId PK
+        guid TournamentId FK
+        guid AthleteId FK
+        guid FeeChargeId FK "optional"
+        nvarchar_20 Discipline
+        nvarchar_20 Status
+        guid UnpaidAllowedBy "optional"
+        nvarchar_500 UnpaidReason "optional"
+        int AgeAtEvent "optional"
+        decimal WeightKg "optional"
+        nvarchar_10 Gender "optional"
+        nvarchar_100 AgeCategoryName "optional"
+        nvarchar_100 WeightCategoryName "optional"
+        nvarchar_100 BeltRankName "optional"
+        nvarchar_30 CompetitionLevel "optional"
+        nvarchar_200 DivisionText "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    RetentionFlag {
+        guid FlagId PK
+        guid AthleteId FK
+        nvarchar_500 FlagReason
+        nvarchar_20 Status
+        guid ActionBy "optional"
+        nvarchar_2000 ActionNotes "optional"
+        datetime ActionAt "optional"
+        nvarchar_200 ReasonCode
+        date OpenedOn
+        nvarchar_300 EpisodeKey
+        datetime ResolvedAt "optional"
+        guid ResolvedBy "optional"
+        nvarchar_30 Outcome "optional"
+        nvarchar_2000 ResolutionNotes "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    RetentionAction {
+        guid ActionId PK
+        guid FlagId FK
+        guid AthleteId
+        nvarchar_20 ActionType
+        nvarchar_1000 Notes
+        datetime ActionAt
+        guid ActionBy
+        guid CampaignId "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Campaign {
+        guid CampaignId PK
+        nvarchar_150 Name
+        nvarchar_20 Goal
+        nvarchar_2000 Basis
+        nvarchar_30 OpportunityCode "optional"
+        nvarchar_10 Audience
+        guid PromoId "optional"
+        nvarchar_300 Subject "optional"
+        nvarchar_4000 Body "optional"
+        date StartDate
+        date EndDate
+        int MeasureDays
+        bool HoldOut
+        decimal BaselineRate "optional"
+        nvarchar_500 BaselineText "optional"
+        nvarchar_20 Status
+        guid CreatedBy
+        datetime StartedAt "optional"
+        guid StartedBy "optional"
+        datetime EndedAt "optional"
+        nvarchar_500 CancelReason "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    CampaignTarget {
+        guid TargetId PK
+        guid CampaignId FK
+        nvarchar_10 RecipientType
+        guid RecipientId
+        bool InHoldOut
+        nvarchar_20 Outcome "optional"
+        date OutcomeOn "optional"
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    EquipmentItem {
+        guid ItemId PK
+        nvarchar_200 ItemName
+        nvarchar_100 Category "optional"
+        int ReorderThreshold
+        bool IsActive
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    EquipmentMovement {
+        guid MovementId PK
+        guid ItemId FK
+        nvarchar_20 MovementType
+        int Quantity
+        nvarchar_500 Reason "optional"
+        date MovementDate
+        guid RecordedBy
+        guid BranchId
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    BranchLicense {
+        guid BranchLicenseId PK
+        guid CompanyId
+        nvarchar_50 CompanyCode
+        nvarchar_200 CompanyName
+        guid BranchId UK
+        nvarchar_200 BranchName
+        bool IsMainBranch
+        nvarchar_20 Tier
+        date SubscriptionEndDate "optional"
+        bool IsSuspended
+        nvarchar_2000 GrantedFeatures
+        nvarchar_2000 BasicFeatures
+        int MaxBranches "optional"
+        nvarchar_2000 ProtectedSyncKey
+        datetime ActivatedAt
+        datetime RefreshedAt
+        datetime CreatedAt
+        datetime UpdatedAt
+    }
+    SyncCursor {
+        nvarchar_100 Entity PK
+        datetime SinceUtc
+        datetime UpdatedAt
+    }
+    Branch |o--o{ User : "BranchId"
+    RiskRuleConfig |o--o{ EmailTemplateConfig : "TriggerRuleId"
+    User ||--o{ TenantAuditLog : "UserId"
+    Athlete |o--o{ Lead : "ConvertedAthleteId"
+    Lead ||--o{ TrialSession : "LeadId"
+    TrialSession |o--o{ TrialSession : "RescheduledFromId"
+    Athlete ||--o{ AttendanceRecord : "AthleteId"
+    Athlete |o--o{ FeedbackComplaint : "AthleteId"
+    Athlete ||--o{ Charge : "AthleteId"
+    PromotionTestEvent |o--o{ Charge : "PromotionTestId"
+    TournamentEvent |o--o{ Charge : "TournamentId"
+    Charge ||--o{ Payment : "ChargeId"
+    Payment ||--o{ Refund : "PaymentId"
+    Athlete ||--o{ PromotionTestParticipant : "AthleteId"
+    Charge |o--o{ PromotionTestParticipant : "FeeChargeId"
+    BeltPromotionRecord |o--o{ PromotionTestParticipant : "PromotionId"
+    PromotionTestEvent ||--o{ PromotionTestParticipant : "PromotionTestId"
+    Athlete ||--o{ BeltPromotionRecord : "AthleteId"
+    PromotionTestEvent |o--o{ BeltPromotionRecord : "PromotionTestId"
+    Athlete ||--o{ TournamentRoster : "AthleteId"
+    Charge |o--o{ TournamentRoster : "FeeChargeId"
+    TournamentEvent ||--o{ TournamentRoster : "TournamentId"
+    Athlete ||--o{ RetentionFlag : "AthleteId"
+    RetentionFlag ||--o{ RetentionAction : "FlagId"
+    Campaign ||--o{ CampaignTarget : "CampaignId"
+    EquipmentItem ||--o{ EquipmentMovement : "ItemId"

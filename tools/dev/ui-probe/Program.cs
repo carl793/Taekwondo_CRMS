@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Microsoft.Data.SqlClient;
 
 // Off-screen UI probe: constructs every new form/view against THROWAWAY databases (NTA_T_Ui*),
@@ -85,7 +85,15 @@ static class Probe
         desk.GetType("NTA_CRMS.UI.UnsavedChanges", true)!.GetProperty("Disabled", Any)!.SetValue(null, true);
         var photoRoot = Path.Combine(Path.GetTempPath(), "nta-ui-probe-photos");
         appl.GetType("NTA.APPLICATION.Services.PhotoStore", true)!.GetProperty("Root", Any)!.SetValue(null, photoRoot);
-        string[] dbs = ["NTA_T_UiMain", "NTA_T_UiMaster", "NTA_T_UiLab2"];
+        // NTA_UI_BRANCHFLOW=<folder>: documentation pictures of adding a branch, start to finish (BranchFlowShots), then stop.
+        if (Environment.GetEnvironmentVariable("NTA_UI_BRANCHFLOW") is { Length: > 0 } flowFolder)
+        {
+            Check("Adding a branch, start to finish (documentation pictures)", () =>
+                Console.WriteLine("      " + BranchFlowShots.Run(desk, prov, appl, infra, Cs, flowFolder)));
+            Console.WriteLine($"{pass} passed, {fail} failed");
+            return;
+        }
+        string[] dbs = ["NTA_T_UiMain", "NTA_T_UiMaster", "NTA_T_UiLab2", "NTA_T_UiToril"];
         // NTA_UI_ONLY=lab2: a quicker run for checking screens while working on them. It skips the
         // Provider Console and the Basic/Standard/Premium passes; every Lab 2 screen, dialog and picture still runs.
         var quick = Environment.GetEnvironmentVariable("NTA_UI_ONLY") == "lab2";
@@ -303,6 +311,8 @@ static class Probe
                     if (!club.Text.Contains("Standard plan")) throw new Exception("club line: " + club.Text);
                 });
             });
+            Check("New branch (9.37): picked, its database waits for the key; Set up; the set-up window's two pages fit", () =>
+                Console.WriteLine("      " + BranchSetupCheck.Run(desk, appl, profileType, Cs("NTA_T_UiToril"), cloud, protector)));
             Check("Sign-in: slow start says why; a failed database offers Try again, which opens it afresh", () =>
             {
                 // 2026-11-30: SQL Server short of memory left the screen on "Opening the branch database..." with no way
@@ -400,7 +410,7 @@ static class Probe
     static TResult Same<T, TResult>(TResult target, T _) => target;
 
     /// <summary>A Func&lt;TProfile, TWorkstation&gt; of the app's own types (known only at run time) around a plain function.</summary>
-    static Delegate Typed(Type argType, Type resultType, Func<object, object> f)
+    internal static Delegate Typed(Type argType, Type resultType, Func<object, object> f)
     {
         var p = System.Linq.Expressions.Expression.Parameter(argType);
         var call = System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(f), System.Linq.Expressions.Expression.Convert(p, typeof(object)));

@@ -1,4 +1,5 @@
 using NTA.APPLICATION.Cloud;
+using NTA.APPLICATION.Licensing;
 using NTA.INFRASTRUCTURE.data;
 using NTA_CRMS.Infrastructure;
 using NTA_CRMS.UI;
@@ -36,8 +37,8 @@ internal static class Program
             e.SetObserved();
         };
 
-        var profiles = AppConfig.Workstations;
-        if (profiles.Count == 0)
+        var configured = AppConfig.Workstations;
+        if (configured.Count == 0)
         {
             MessageBox.Show(
                 "No workstation is configured on this PC.\n\nAdd at least one branch database under " +
@@ -52,15 +53,32 @@ internal static class Program
         // One Workstation per profile, created on first selection and kept for the whole run,
         // so switching back and forth on the demo laptop doesn't redo start-up. One whose start-up failed
         // (SQL Server stopped, or too slow to answer) starts afresh when picked again or on Try again,
-        // so it never needs an app restart.
-        var workstations = new Dictionary<string, Workstation>();
+        // so it never needs an app restart. Keyed by the whole profile: a branch removed and approved again
+        // under the same name is a different workstation.
+        var workstations = new Dictionary<WorkstationProfile, Workstation>();
         Workstation Open(WorkstationProfile p) =>
-            workstations.TryGetValue(p.Name, out var w) && !w.Startup.IsFaulted ? w : workstations[p.Name] = new Workstation(p, cloud, protector);
+            workstations.TryGetValue(p, out var w) && !w.Startup.IsFaulted ? w : workstations[p] = new Workstation(p, cloud, protector);
+
+        // Lab 3, demo laptop: every branch the provider approves gets a workstation in the list (BranchWorkstations).
+        var asConfigured = configured.Select(p => new ConfiguredWorkstation(p.Name, p.ConnectionString)).ToList();
+        var branchList = AppConfig.AddApprovedBranches(configured.Count)
+            ? new BranchWorkstations(BranchWorkstations.DefaultFilePath, cloud, protector)
+            : null;
+        List<WorkstationProfile> With(IEnumerable<AddedWorkstation> added) =>
+            configured.Concat(added.Select(a => new WorkstationProfile(a.Name, a.ConnectionString) { BranchId = a.BranchId, BranchName = a.BranchName })).ToList();
+        Func<CancellationToken, Task<BranchListUpdate>>? findBranches = branchList is null
+            ? null
+            : async ct =>
+            {
+                var scan = await branchList.FindAsync(asConfigured, ct);
+                return new BranchListUpdate(With(scan.All), scan.Added);
+            };
 
         string? lastProfile = null;
         while (true)
         {
-            using var login = new LoginForm(profiles, Open, lastProfile);
+            var profiles = With(branchList?.Saved(asConfigured) ?? []);
+            using var login = new LoginForm(profiles, Open, lastProfile, findBranches);
             if (login.ShowDialog() != DialogResult.OK || login.Session is null || login.Workstation is null) return;
             lastProfile = login.Workstation.Profile.Name;
 

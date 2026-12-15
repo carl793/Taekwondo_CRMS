@@ -11,6 +11,20 @@ namespace NTA.APPLICATION.Licensing;
 public sealed record LicenceRefresh(bool Refreshed, string Message);
 
 /// <summary>
+/// Lab 3, how a workstation added for a new branch is activated (demo laptop, see BranchWorkstations).
+/// </summary>
+public sealed record ActivationOptions
+{
+    /// <summary>The branch this workstation was added for: a key for any other branch is refused before anything is created.</summary>
+    public Guid? ExpectedBranchId { get; init; }
+    public string? ExpectedBranchName { get; init; }
+    /// <summary>The branch database doesn't exist yet: it is created, with every table, only once the provider accepts the key.</summary>
+    public bool CreateDatabase { get; init; }
+    /// <summary>Each step as it starts, for the activation window.</summary>
+    public IProgress<string>? Progress { get; init; }
+}
+
+/// <summary>
 /// This workstation's identity and licence (lock #1). Every club installs the SAME app:
 ///   Activation (once): the branch key issued in the Provider Console is checked with Master
 ///     through NTA.API, the answer is saved locally (BranchLicense) with the key protected for
@@ -61,14 +75,20 @@ public sealed class LicenceService
         return string.IsNullOrEmpty(protectedKey) ? null : _protector.Unprotect(protectedKey);
     }
 
-    public async Task<OperationResult<BranchLicense>> ActivateAsync(string key, string? devUserPassword, CancellationToken ct = default)
+    public Task<OperationResult<BranchLicense>> ActivateAsync(string key, string? devUserPassword, CancellationToken ct = default) =>
+        ActivateAsync(key, devUserPassword, null, ct);
+
+    public async Task<OperationResult<BranchLicense>> ActivateAsync(string key, string? devUserPassword, ActivationOptions? options, CancellationToken ct = default)
     {
+        options ??= new ActivationOptions();
+        void Step(string text) => options.Progress?.Report(text);
         key = key?.Trim() ?? "";
         if (key.Length == 0) return OperationResult<BranchLicense>.Fail("Enter the branch key issued by the provider.");
         if (!_cloud.IsConfigured) return OperationResult<BranchLicense>.Fail("The cloud address (Sync:ApiBaseUrl) is not configured on this PC.");
-        if (LoadLocal() is { } existing)
+        if (!options.CreateDatabase && LoadLocal() is { } existing)
             return OperationResult<BranchLicense>.Fail($"This database is already activated for {existing.CompanyName} — {existing.BranchName}.");
 
+        Step("Checking the key with the provider...");
         LicenceResponse answer;
         try
         {
@@ -83,10 +103,33 @@ public sealed class LicenceService
             return OperationResult<BranchLicense>.Fail("Activation needs an internet connection to reach the provider. " + ex.Message);
         }
 
-        // Lab 3: an additional branch first downloads the club's staff, branch list, catalogs and configuration that
-        // Main backed up; nobody could sign in without them. Nothing is activated if that fails.
+        if (options.ExpectedBranchId is { } expected && answer.BranchId != expected)
+            return OperationResult<BranchLicense>.Fail(
+                $"This key is for {answer.CompanyName} — {answer.BranchName}, not {options.ExpectedBranchName ?? "this workstation's branch"}. " +
+                $"Paste the key the provider issued for {options.ExpectedBranchName ?? "this branch"}. Nothing was created.");
+
+        // Lab 3, a workstation added for a new branch: its database is created only now that the key is accepted,
+        // with exactly the schema every branch has (the same migrations as Main).
+        if (options.CreateDatabase)
+        {
+            Step("Creating the branch database and its tables...");
+            try
+            {
+                await Task.Run(_databases.Migrate, ct);
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+            {
+                return OperationResult<BranchLicense>.Fail("The branch database couldn't be created: " + ex.GetBaseException().Message);
+            }
+            if (LoadLocal() is { } already)
+                return OperationResult<BranchLicense>.Fail($"This database is already activated for {already.CompanyName} — {already.BranchName}.");
+        }
+
+        // Lab 3: an additional branch first downloads the club's set-up that Main backed up: its catalogs and settings
+        // (the look-up lists every screen needs), the branch list and the staff accounts. Nothing is activated if that fails.
         if (!answer.IsMainBranch)
         {
+            Step("Downloading the club's set-up from Main (catalogs, settings, branches, staff)...");
             try
             {
                 await new Sync.BranchDownload(_databases, _cloud).PullAsync(key, isMain: false, consolidation: false, ct);
@@ -99,12 +142,16 @@ public sealed class LicenceService
             {
                 return OperationResult<BranchLicense>.Fail("The club's data couldn't be downloaded (connection lost). Nothing was activated; try again.");
             }
+            // The branch's own Admin account is created afterwards, at its set-up (BranchOnboardingService), so staff
+            // accounts aren't required here; the club's set-up is: without it no screen could be used.
             using var check = _databases.BranchForSync();
-            if (!check.Users.Any(u => u.IsActive))
+            if (!check.Branches.Any(b => b.IsMainBranch) || !check.MembershipPlans.Any() || !check.BeltRanks.Any())
                 return OperationResult<BranchLicense>.Fail(
-                    $"This key belongs to {answer.CompanyName} — {answer.BranchName}. The Main branch hasn't backed up the club's staff accounts yet, " +
-                    "so nobody could sign in here. Ask Main to click Sync to cloud, then activate again.");
+                    $"This key belongs to {answer.CompanyName} — {answer.BranchName}. The Main branch hasn't backed up the club's set-up yet " +
+                    "(its catalogs and settings), so this branch would have nothing to work with. Ask Main to click Sync to cloud, then activate again.");
         }
+
+        Step("Saving the licence...");
 
         var now = AppClock.UtcNow;
         var licence = new BranchLicense

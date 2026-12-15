@@ -117,6 +117,28 @@ public sealed class BranchRequestCreate
     public string RequestedBy { get; set; } = "";
 }
 
+/// <summary>
+/// POST api/onboarding/admin (Lab 3, branch set-up): a NEW branch creates its own first Admin account. The branch comes
+/// from the key, never from the body; the role is always Admin and the home branch always the caller's. The password
+/// travels only as its hash (made on the branch PC), the same form a backup sends.
+/// </summary>
+public sealed class BranchAdminCreate
+{
+    /// <summary>Chosen by the branch PC once per set-up, so a retry after a lost answer never makes a second account.</summary>
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+}
+
+public sealed class BranchAdminCreated
+{
+    public Guid UserId { get; set; }
+    public string Email { get; set; } = "";
+    /// <summary>The account already existed from an earlier attempt with the same UserId: nothing new was made.</summary>
+    public bool AlreadyCreated { get; set; }
+}
+
 public static class BranchRequestStatuses
 {
     public const string Pending = "Pending";

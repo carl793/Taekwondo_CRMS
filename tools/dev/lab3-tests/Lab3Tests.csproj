@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="C:\Users\63960\source\repos\NTA.APPLICATION\NTA.APPLICATION.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 9.37: the rehearsal reset tool's core is tested here too. -->
+    <Compile Include="..\remove-demo-branch\DemoBranchRemover.cs" Link="DemoBranchRemover.cs" />
+  </ItemGroup>
 </Project>

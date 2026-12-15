@@ -5,6 +5,14 @@ namespace NTA_CRMS.Infrastructure;
 /// <summary>One branch database this PC can open (normally exactly one; several on the demo laptop).</summary>
 public sealed record WorkstationProfile(string Name, string ConnectionString)
 {
+    /// <summary>
+    /// Lab 3, demo laptop: the branch this workstation was added for, after the provider approved it (BranchWorkstations).
+    /// Null for a configured workstation. Its database is created only when the branch's key is pasted.
+    /// </summary>
+    public Guid? BranchId { get; init; }
+    public string? BranchName { get; init; }
+    public bool IsAdded => BranchId is not null;
+
     public override string ToString() => Name;
 }
 
@@ -37,6 +45,16 @@ public static class AppConfig
     /// database); the demo laptop has several, one per simulated branch PC. The sync key is NOT
     /// configured here — it is entered once at activation and stored protected in the database.
     /// </summary>
+    /// <summary>
+    /// Lab 3, demo laptop: add a workstation to the sign-in list for every branch the provider approves
+    /// (Demo:AddApprovedBranches). On by default only where several workstations are configured, i.e. the demo laptop;
+    /// a club PC has one and never looks.
+    /// </summary>
+    public static bool AddApprovedBranches(int configuredWorkstations) =>
+        Configuration["Demo:AddApprovedBranches"] is { Length: > 0 } setting
+            ? string.Equals(setting, "true", StringComparison.OrdinalIgnoreCase)
+            : configuredWorkstations > 1;
+
     public static IReadOnlyList<WorkstationProfile> Workstations =>
         Configuration.GetSection("Workstations").GetChildren()
             .Select(c => new WorkstationProfile(c["Name"] ?? c.Key, c["ConnectionString"] ?? ""))

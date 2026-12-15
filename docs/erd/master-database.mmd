@@ -1,0 +1,142 @@
+---
+title: NTA CRMS - Master database (provider, local and cloud), 10 tables
+---
+erDiagram
+    BranchDirectory {
+        guid BranchId PK
+        guid CompanyId FK
+        guid CompanyDatabaseId FK
+        nvarchar_200 BranchName
+        nvarchar_500 Address "optional"
+        bool IsMainBranch
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    BranchRequest {
+        guid RequestId PK
+        guid CompanyId FK
+        guid RequestedByBranchId
+        nvarchar_150 RequestedBy
+        datetime RequestedAt
+        nvarchar_150 BranchName
+        nvarchar_300 Address "optional"
+        nvarchar_50 ContactNumber "optional"
+        nvarchar_1000 Reason
+        nvarchar_20 Status
+        datetime DecidedAt "optional"
+        nvarchar_200 DecidedBy "optional"
+        nvarchar_1000 DecisionNote "optional"
+        guid CreatedBranchId "optional"
+    }
+    Company {
+        guid CompanyId PK
+        nvarchar_50 CompanyCode UK
+        nvarchar_200 CompanyName
+        nvarchar_200 ContactEmail
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    CompanyDatabase {
+        guid CompanyDatabaseId PK
+        guid CompanyId FK
+        nvarchar_200 ServerName
+        nvarchar_200 DatabaseName
+        nvarchar_100 CredentialKey
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    CompanySubscription {
+        guid SubscriptionId PK
+        guid CompanyId FK
+        nvarchar_20 Tier
+        decimal MonthlyPrice
+        date StartDate
+        date EndDate "optional"
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    CompanySyncCredential {
+        guid CredentialId PK
+        guid CompanyId FK
+        guid BranchId FK
+        nvarchar_128 ApiKeyHash UK
+        nvarchar_10 KeyHint
+        datetime IssuedAt
+        datetime RevokedAt "optional"
+        bool IsActive
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    Feature {
+        guid FeatureId PK
+        nvarchar_50 Code UK
+        nvarchar_100 Module
+        nvarchar_100 Name
+        nvarchar_500 Description "optional"
+        bool MainOnly
+        int SortOrder
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    SystemLog {
+        guid LogId PK
+        guid CompanyId FK "optional"
+        guid BranchId "optional"
+        nvarchar_100 LogType
+        nvarchar_50 Status
+        nvarchar_1000 Details "optional"
+        datetime Timestamp
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TierDefinition {
+        guid TierDefinitionId PK
+        nvarchar_20 Tier UK
+        nvarchar_100 DisplayName
+        decimal MonthlyPrice
+        int MaxBranches "optional"
+        nvarchar_1000 Description "optional"
+        int SortOrder
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    TierFeature {
+        guid TierFeatureId PK
+        guid TierDefinitionId FK
+        guid FeatureId FK
+        bool IsEnabled
+        datetime CreatedAt
+        datetime UpdatedAt
+        bool IsDeleted
+        datetime SyncedAt "optional"
+    }
+    CompanyDatabase ||--o{ BranchDirectory : "CompanyDatabaseId"
+    Company ||--o{ BranchDirectory : "CompanyId"
+    Company ||--o{ BranchRequest : "CompanyId"
+    Company ||--o{ CompanyDatabase : "CompanyId"
+    Company ||--o{ CompanySubscription : "CompanyId"
+    BranchDirectory ||--o{ CompanySyncCredential : "BranchId"
+    Company ||--o{ CompanySyncCredential : "CompanyId"
+    Company |o--o{ SystemLog : "CompanyId"
+    Feature ||--o{ TierFeature : "FeatureId"
+    TierDefinition ||--o{ TierFeature : "TierDefinitionId"

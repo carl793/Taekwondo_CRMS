@@ -14,15 +14,29 @@ namespace NTA_CRMS;
 /// then checks the staff account against this branch's own copy of the club's users.
 /// The workstation dropdown appears only when this PC has more than one branch database (demo laptop);
 /// with one, the card closes up the space it took.
+/// Lab 3, demo laptop: the list also follows the club's branches. When the screen opens, and when the list is opened,
+/// the cloud is asked for branches the provider approved since; each one appears as its own workstation (e.g.
+/// "Tenant C - Toril"), is set up with its key (Set up), then with its Admin account (Set up branch), and only then
+/// can anyone sign in there.
 /// </summary>
 public partial class LoginForm : Form
 {
     private readonly Func<WorkstationProfile, Workstation> _open;
+    private readonly Func<CancellationToken, Task<BranchListUpdate>>? _findBranches;
     private Workstation? _workstation;
+    private bool _finding;
+    private DateTime _lastFind = DateTime.MinValue;
 
     internal LoginForm(IReadOnlyList<WorkstationProfile> profiles, Func<WorkstationProfile, Workstation> open, string? lastProfile)
+        : this(profiles, open, lastProfile, null)
+    {
+    }
+
+    internal LoginForm(IReadOnlyList<WorkstationProfile> profiles, Func<WorkstationProfile, Workstation> open, string? lastProfile,
+                       Func<CancellationToken, Task<BranchListUpdate>>? findBranches)
     {
         _open = open;
+        _findBranches = findBranches;
         InitializeComponent();
         Skin.Attach(this);
         if (Skin.On)
@@ -50,6 +64,44 @@ public partial class LoginForm : Form
         cboWorkstation.Items.AddRange(profiles.Cast<object>().ToArray());
         var start = profiles.FirstOrDefault(p => p.Name == lastProfile) ?? profiles[0];
         cboWorkstation.SelectedItem = start;   // raises SelectedIndexChanged → opens it (hidden or not)
+        if (_findBranches is not null && multiple)
+        {
+            Shown += (_, _) => FindBranches();
+            cboWorkstation.DropDown += (_, _) => FindBranches();
+        }
+    }
+
+    /// <summary>
+    /// Lab 3: asks the cloud (in the background) for branches approved since the list was made, and adds a workstation for
+    /// each. At most every 5 seconds; a failure leaves the list as it is (written to errors.log).
+    /// </summary>
+    private async void FindBranches()
+    {
+        if (_findBranches is null || _finding || DateTime.UtcNow - _lastFind < TimeSpan.FromSeconds(5)) return;
+        _finding = true;
+        _lastFind = DateTime.UtcNow;
+        try
+        {
+            var update = await _findBranches(CancellationToken.None);
+            if (IsDisposed) return;
+            var shown = cboWorkstation.Items.Cast<WorkstationProfile>().ToList();
+            foreach (var profile in update.Profiles.Where(p => !shown.Contains(p)))
+                cboWorkstation.Items.Add(profile);
+            // A branch removed from the club (rehearsal reset) leaves the list, unless it is the one picked now.
+            foreach (var gone in shown.Where(p => p.IsAdded && !update.Profiles.Contains(p) && !Equals(p, cboWorkstation.SelectedItem)))
+                cboWorkstation.Items.Remove(gone);
+            if (update.Added.Count > 0)
+                lblHint.Text = (update.Added.Count == 1 ? $"New branch: {update.Added[0]} was added to the list." : $"New branches: {string.Join(", ", update.Added)}.") +
+                               " Pick it under Workstation to set it up.";
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+        }
+        finally
+        {
+            _finding = false;
+        }
     }
 
     /// <summary>One workstation: no picker, so everything under it moves up and the window gets shorter.</summary>
@@ -93,6 +145,7 @@ public partial class LoginForm : Form
         btnSignIn.Enabled = false;
         btnSignIn.Text = "Sign in";
         btnActivate.Visible = false;
+        btnActivate.Text = "Activate";
         lblClub.Text = "Opening the branch database...";
         lblHint.Text = "";
         try
@@ -118,6 +171,16 @@ public partial class LoginForm : Form
         if (ws != _workstation) return false;   // the user picked another workstation meanwhile
         lblHint.Text = "";
 
+        if (ws.Pending)
+        {
+            lblClub.Text = $"{ws.Profile.BranchName} is a new branch: not set up on this PC yet.";
+            btnActivate.Text = "Set up";
+            btnActivate.Visible = true;
+            lblHint.Text = $"Click Set up and paste the branch key the provider issued for {ws.Profile.BranchName}. " +
+                           "Its database is created once the key is accepted.";
+            return true;
+        }
+
         if (ws.Licence is not { } licence)
         {
             lblClub.Text = "Not activated yet — this workstation needs its branch key.";
@@ -128,6 +191,14 @@ public partial class LoginForm : Form
 
         lblClub.Text = $"{licence.CompanyName} — {licence.BranchName}{(licence.IsMainBranch ? " (Main)" : "")}\n" +
                        $"{licence.Tier} plan · {Labels.LicenceStatus(Entitlements.Status(licence.ToSnapshot(), AppClock.Today))}";
+        if (ws.NeedsOnboarding)
+        {
+            btnActivate.Text = "Set up branch";
+            btnActivate.Visible = true;
+            lblHint.Text = "This branch is new: create its Admin account before anyone signs in. " +
+                           "The club's catalogs and settings have already arrived from Main.";
+            return true;
+        }
         btnSignIn.Enabled = true;
         if (ws.DemoNotice is { } demo) lblHint.Text = demo;
         var anyUsers = await Task.Run(ws.Auth.AnyUsers);
@@ -140,8 +211,27 @@ public partial class LoginForm : Form
     private async void btnActivate_Click(object? sender, EventArgs e)
     {
         if (_workstation is not { } ws) return;
-        using var dialog = new ActivationForm(ws);
-        if (dialog.ShowDialog(this) == DialogResult.OK) await ShowStateAsync(ws);
+        if (ws.Licence is null)
+        {
+            using var dialog = new ActivationForm(ws);
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            await ShowStateAsync(ws);
+        }
+        // Straight on to the set-up of a new branch: nobody can sign in there before it has its Admin.
+        if (ws == _workstation && ws.NeedsOnboarding) await SetUpBranchAsync(ws);
+    }
+
+    /// <summary>Lab 3: the new branch's set-up (its Admin account), then the sign-in with that account.</summary>
+    private async Task SetUpBranchAsync(Workstation ws)
+    {
+        if (!Opening.Load(this, ws.Onboarding.Summary, out var summary, "Reading what arrived from Main...")) return;
+        using var setup = new OnboardingForm(ws, summary);
+        if (setup.ShowDialog(this) != DialogResult.OK) return;
+        await ws.RefreshOnboardingAsync();
+        if (ws != _workstation || !await ShowStateAsync(ws)) return;
+        txtEmail.Text = setup.AdminEmail ?? "";
+        txtPassword.Clear();
+        txtPassword.Focus();
     }
 
     private async void btnSignIn_Click(object sender, EventArgs e)
@@ -157,7 +247,7 @@ public partial class LoginForm : Form
         UseWaitCursor = true;
         try
         {
-            if (!await ShowStateAsync(ws) || ws.Licence is null) return;
+            if (!await ShowStateAsync(ws) || ws.Licence is null || ws.NeedsOnboarding) return;
 
             lblError.ForeColor = UiKit.Muted;
             lblError.Text = "Checking the licence with the provider...";
@@ -182,7 +272,7 @@ public partial class LoginForm : Form
         {
             if (!IsDisposed)
             {
-                btnSignIn.Enabled = _workstation?.Licence is not null;
+                btnSignIn.Enabled = _workstation is { Licence: not null, NeedsOnboarding: false };
                 UseWaitCursor = false;
             }
         }
@@ -191,3 +281,6 @@ public partial class LoginForm : Form
     /// <summary>Set when the licence could not be confirmed online (the saved licence is in use).</summary>
     internal string? LicenceNotice { get; private set; }
 }
+
+/// <summary>Lab 3: the workstation list after a look for new branches, and the names just added.</summary>
+internal sealed record BranchListUpdate(IReadOnlyList<WorkstationProfile> Profiles, IReadOnlyList<string> Added);

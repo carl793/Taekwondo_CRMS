@@ -3,6 +3,8 @@
 //   Phase 1: data between branches (download route, non-Main activation, branch scope at Main)
 //   Phase 2: branch requests (club → API → cloud Master → Provider approve/decline)
 //   Phase 3: consolidated reports and revenue at Main
+//   Phase 4 (9.37): adding branches the standard way, again and again: request → approve → the workstation appears →
+//            key (database created only then) → set-up with the branch's own Admin → Main takes it in; rehearsal reset
 using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,7 @@ using NTA.DOMAIN.Entities.Branch;
 using NTA.DOMAIN.Licensing;
 using NTA.INFRASTRUCTURE.data;
 using NTA.INFRASTRUCTURE.sync;
+using NTA.Tools.RemoveDemoBranch;
 
 var Server = Environment.GetEnvironmentVariable("NTA_TEST_SERVER") is { Length: > 0 } testServer ? testServer : @"(localdb)\MSSQLLocalDB";
 string Cs(string db) => $"Server={Server};Database={db};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=90;Command Timeout=300";
@@ -36,9 +39,15 @@ void Drop()
 {
     using var c = new SqlConnection(Cs("master"));
     c.Open();
-    foreach (var d in names)
+    // The fixed ones, plus every branch database phase 4 creates (NTA_T_L3_<branch>).
+    var all = names.ToList();
+    using (var r = new SqlCommand("SELECT name FROM sys.databases WHERE name LIKE 'NTA[_]T[_]L3[_]%'", c).ExecuteReader())
+        while (r.Read()) all.Add(r.GetString(0));
+    foreach (var d in all.Distinct())
         new SqlCommand($"IF DB_ID('{d}') IS NOT NULL BEGIN ALTER DATABASE [{d}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{d}]; END", c).ExecuteNonQuery();
 }
+var listFile = Path.Combine(Path.GetTempPath(), "nta-l3-branch-workstations.json");
+if (File.Exists(listFile)) File.Delete(listFile);
 
 Drop();
 Process? api = null;
@@ -153,6 +162,13 @@ try
         Check(db.SyncCursors.Count() >= 5, "download cursors kept per table");
     }
     var b2Auth = new AuthService(b2Db);
+    // 9.37: a new branch is set up (its own Admin) before anyone signs in, even the club's Admin.
+    var notYet = b2Auth.Login("admin@nta.local", Pw, b2Lic.LoadLocal()!);
+    Check(!notYet.Succeeded && notYet.ErrorText.Contains("not set up yet") && BranchOnboardingService.IsRequired(b2Db, b2Lic.LoadLocal()),
+          "a new branch: nobody signs in before its set-up: " + notYet.ErrorText);
+    var b2Setup = await new BranchOnboardingService(b2Db, cloud, b2Lic).CreateAdminAsync(
+        new BranchAdminModel { FullName = "Bea Admin", Email = "bea.admin@test.ph", Password = Pw, ConfirmPassword = Pw });
+    Check(b2Setup.Succeeded && !BranchOnboardingService.IsRequired(b2Db, b2Lic.LoadLocal()), "Branch 2's set-up creates its own Admin " + b2Setup.ErrorText);
     var b2Admin = b2Auth.Login("admin@nta.local", Pw, b2Lic.LoadLocal()!);
     Check(b2Admin.Succeeded, "the club Admin (any branch) signs in at Branch 2");
     Check(!b2Auth.Login("desk@nta.local", Pw, b2Lic.LoadLocal()!).Succeeded, "Main's desk staff can't sign in at Branch 2 (their home branch)");
@@ -338,6 +354,158 @@ try
     Check(b2Reports.ConsolidationOptions().Count == 0 && !b2Reports.Compare(period).Succeeded, "Branch 2: no branch selector, no consolidation");
     Check(b2Reports.Get(new ReportFilter { From = period.From, To = period.To, Branches = [mainId, b2Id] }).Value!.Kpis.Single(k => k.Name == "Active members today").Number == 1,
           "Branch 2 asking for Main's figures still gets only its own");
+
+    // ------------------------------------------------------------------ Phase 4 (9.37)
+    Section("12. A new branch's workstation is named after Main's");
+    Check(BranchWorkstations.ProfileName("Tenant C - Main", "Toril") == "Tenant C - Toril" && BranchWorkstations.ProfileName("Club Main Branch", "Toril") == "Club - Toril",
+          "workstation names: Tenant C - Main → Tenant C - Toril");
+    var someId = Guid.NewGuid();
+    Check(BranchWorkstations.DatabaseName("NTA_TenantC_Main", "San Pedro St.", someId, new HashSet<string>()) == "NTA_TenantC_SanPedroSt"
+          && BranchWorkstations.DatabaseName("NTA_TenantC_Main", "Toril", someId, new HashSet<string>(["NTA_TenantC_Toril"])) == "NTA_TenantC_Toril_" + someId.ToString("N")[..7],
+          "database names: NTA_TenantC_Main → NTA_TenantC_Toril (a taken name gets the branch id added)");
+    List<ConfiguredWorkstation> configured =
+    [
+        new("Club - Main", Cs("NTA_T_L3_Main")), new("Club - Branch 2", Cs("NTA_T_L3_B2")), new("Club - Branch 3", Cs("NTA_T_L3_B3"))
+    ];
+    var finder = new BranchWorkstations(listFile, cloud, protector);
+    var firstLook = await finder.FindAsync(configured);
+    Check(firstLook.All.Count == 0 && firstLook.Added.Count == 0 && firstLook.Problems.Count == 0,
+          "branches that already have a configured workstation are never added twice " + string.Join("; ", firstLook.Problems));
+
+    var mainPeople = new PeopleService(mainDb, mainAdmin);
+    async Task<(Guid BranchId, string Email)> AddBranch(string name, int round, bool deep)
+    {
+        Section($"13.{round} {name}: request, approval, the workstation appears, key, set-up");
+        var asked = await branchesSvc.RequestAsync(new BranchRequestModel { BranchName = name, Address = name + " area", Reason = "Members travel from " + name + "." });
+        Check(asked.Succeeded, $"Main's Admin requests {name} " + asked.ErrorText);
+        var request = inbox.List(pendingOnly: true).Value!.Single(r => r.BranchName == name);
+        var issued = inbox.Approve(request.RequestId, null);
+        Check(issued.Succeeded, "the provider approves it and the key is shown once " + issued.ErrorText);
+
+        var look = await finder.FindAsync(configured);
+        var ws = look.All.SingleOrDefault(w => w.BranchName == name);
+        Check(look.Added.SequenceEqual([$"Club - {name}"]) && ws is not null && new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(ws.ConnectionString).InitialCatalog == $"NTA_T_L3_{name}",
+              $"the sign-in list now offers \"Club - {name}\" (database NTA_T_L3_{name}); nothing else changed");
+        var dbs = new CrmsDatabases(ws!.ConnectionString);
+        Check(!dbs.Exists(), "...and its database doesn't exist yet");
+        var lic = new LicenceService(dbs, cloud, protector);
+        var steps = new List<string>();
+        var options = new ActivationOptions
+        {
+            ExpectedBranchId = ws.BranchId, ExpectedBranchName = name, CreateDatabase = true, Progress = new SyncProgress(steps)
+        };
+        var wrong = await lic.ActivateAsync(b2Key, Pw, options);
+        Check(!wrong.Succeeded && wrong.ErrorText.Contains("not " + name) && !dbs.Exists(), "another branch's key is refused before anything is created: " + wrong.ErrorText);
+        var act = await lic.ActivateAsync(issued.Value!.Key, Pw, options);
+        Check(act.Succeeded && act.Value!.BranchId == ws.BranchId && !act.Value.IsMainBranch && dbs.Exists(), $"{name}'s key creates its database and activates it " + act.ErrorText);
+        Check(steps.Any(x => x.StartsWith("Creating the branch database")) && steps.Any(x => x.StartsWith("Downloading the club's set-up")),
+              "the window shows each step: " + string.Join(" → ", steps.Distinct()));
+        using (var db = dbs.BranchForSync())
+            Check(db.MembershipPlans.Count() == 4 && db.BeltRanks.Any() && db.AgeCategories.Any() && db.WeightCategories.Any() && db.EmailTemplateConfigs.Any()
+                  && !db.Athletes.Any() && !db.Leads.Any() && !db.Payments.Any() && !db.AttendanceRecords.Any(),
+                  "it received the club's catalogs and settings, and has no records at all");
+        var onboarding = new BranchOnboardingService(dbs, cloud, lic);
+        var summary = onboarding.Summary();
+        Check(BranchOnboardingService.IsRequired(dbs, lic.LoadLocal()) && summary.Records == 0 && summary.Received.Single(r => r.What == "Membership plans").Count == 4,
+              "set-up required; its first page lists what came from Main: " + string.Join(", ", summary.Received.Select(r => $"{r.What} {r.Count}")));
+        var auth = new AuthService(dbs);
+        Check(!auth.Login("admin@nta.local", Pw, lic.LoadLocal()!).Succeeded, "not even the club's Admin signs in before the set-up");
+
+        var email = $"admin.{name.ToLowerInvariant()}@test.ph";
+        var model = new BranchAdminModel { FullName = name + " Admin", Email = email, Password = Pw, ConfirmPassword = Pw };
+        if (deep)
+        {
+            Check(!(await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = email, Password = "short", ConfirmPassword = "short" })).Succeeded
+                  && !(await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = email, Password = Pw, ConfirmPassword = Pw + "x" })).Succeeded,
+                  "the password needs 8 characters and must be typed the same twice");
+            var taken = await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = "desk@nta.local", Password = Pw, ConfirmPassword = Pw });
+            Check(!taken.Succeeded && taken.ErrorText.Contains("already uses"), "an email another club account uses is refused: " + taken.ErrorText);
+        }
+        var created = await onboarding.CreateAdminAsync(model);
+        Check(created.Succeeded && created.Value == email && !BranchOnboardingService.IsRequired(dbs, lic.LoadLocal()), $"the set-up creates {email} " + created.ErrorText);
+        if (deep)
+        {
+            Check((await onboarding.CreateAdminAsync(model)).Succeeded, "pressing Create again (lost answer) is harmless: same account");
+            var second = await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "Second", Email = "second." + email, Password = Pw, ConfirmPassword = Pw });
+            Check(!second.Succeeded && second.ErrorText.Contains("set up before"), "a second set-up admin is refused by the cloud: " + second.ErrorText);
+            try
+            {
+                await cloud.CreateBranchAdminAsync(mainKey, new BranchAdminCreate { UserId = Guid.NewGuid(), FullName = "x", Email = "x@test.ph", PasswordHash = new string('x', 40) });
+                Check(false, "Main can't use the set-up door");
+            }
+            catch (CloudApiException ex) { Check(ex.Message.Contains("Main branch"), "Main can't use the set-up door: " + ex.Message); }
+        }
+        var session = auth.Login(email, Pw, lic.LoadLocal()!);
+        Check(session.Succeeded && session.Value!.Role == UserRoles.Admin && !session.Value.IsMainBranch && session.Value.Access(Features.People) == FeatureAccess.None,
+              $"{name}'s Admin signs in there (Admin of the branch; staff stay Main's to manage) " + session.ErrorText);
+        using (var db = dbs.Branch())
+            Check(db.AuditLogs.Any(a => a.ActionType == AuditActions.Create && a.Details!.Contains(email)), "the set-up is in the branch's audit log");
+
+        var mainRun = await mainSync.SyncAsync();
+        var row = mainPeople.List(new StaffFilter()).SingleOrDefault(p => p.Email == email);
+        Check(mainRun.State == SyncState.Synced && mainRun.Message.Contains("added to People") && row is not null && row.HomeBranch == name,
+              $"Main's next Sync takes the account into People (\"Signs in at {row?.HomeBranch}\"): {mainRun.Message}");
+        var atMain = mainAuth.Login(email, Pw, mainLic.LoadLocal()!);
+        Check(!atMain.Succeeded && atMain.ErrorText.Contains("belongs to the " + name), "...and it can't sign in at Main: " + atMain.ErrorText);
+        if (deep)
+        {
+            var lsync = new CloudSyncService(dbs, cloud, lic);
+            Check(mainPeople.ResetPassword(row!.UserId, "Changed#123").Succeeded, "Main's Admin resets its password (Main manages it from now on)");
+            await mainSync.SyncAsync();
+            var branchRun = await lsync.SyncAsync();
+            Check(branchRun.State == SyncState.Synced && auth.Login(email, "Changed#123", lic.LoadLocal()!).Succeeded, "...and the new password works at the branch after its Sync");
+            Register(dbs, session.Value!, "Nina", name);
+            await lsync.SyncAsync();
+            await mainSync.SyncAsync();
+            using var db = mainDb.BranchForSync();
+            Check(db.Athletes.Count(a => a.BranchId == ws.BranchId) == 1, $"{name}'s first athlete reaches Main's consolidated copy");
+        }
+        return (ws.BranchId, email);
+    }
+
+    var toril = await AddBranch("Toril", 1, deep: true);
+    await AddBranch("Calinan", 2, deep: false);
+    await AddBranch("Mintal", 3, deep: false);
+    var lastLook = await finder.FindAsync(configured);
+    Check(lastLook.Added.Count == 0 && lastLook.All.Select(w => w.Name).SequenceEqual(["Club - Toril", "Club - Calinan", "Club - Mintal"]),
+          "three rounds, three workstations, in the order added: " + string.Join(", ", lastLook.All.Select(w => w.Name)));
+    using (var db = mainDb.Branch())
+        Check(db.Branches.Count() == 6 && db.Users.IgnoreQueryFilters().Count(u => u.BranchId != null && u.BranchId != mainId) >= 4,
+              $"Main's lists: {db.Branches.Count()} branches, every new branch's Admin among the staff");
+    Check(new BranchOnboardingService(b2Db, cloud, b2Lic) is not null && !BranchOnboardingService.IsRequired(b2Db, b2Lic.LoadLocal()),
+          "a branch already in use is never asked to set up again");
+
+    Section("14. Rehearsal reset: remove a branch completely, then add it again");
+    var remover = new DemoBranchRemover(master, configured, finder);
+    Check(remover.Plan("tenant-l3", "Main Branch").Refused?.Contains("Main branch") == true, "Main is never removed");
+    Check(remover.Plan("tenant-l3", "Branch 2").Refused?.Contains("configured workstation") == true, "a branch with a configured workstation is never removed");
+    var removal = remover.Plan("tenant-l3", "toril");
+    await b2Sync.SyncAsync();   // Branch 2 holds a copy of Toril's Admin and branch row now
+    using (var db = b2Db.BranchForSync())
+        Check(db.Users.Any(u => u.BranchId == toril.BranchId), "Branch 2 downloaded Toril's Admin (club-wide staff list)");
+    Check(removal.Refused is null && removal.BranchDatabase == "NTA_T_L3_Toril" && removal.Lines.Count == 5 && removal.OtherCopies.Count == 4, "the removal for Toril:\n      " + string.Join("\n      ", removal.Lines));
+    foreach (var step in remover.Execute(removal)) Console.WriteLine("      done: " + step);
+    using (var lm = master.Local())
+    using (var cm = master.CloudForSync())
+        Check(!lm.BranchDirectories.Any(b => b.BranchId == toril.BranchId) && !cm.BranchDirectories.Any(b => b.BranchId == toril.BranchId)
+              && !cm.CompanySyncCredentials.Any(k => k.BranchId == toril.BranchId) && !cm.BranchRequests.Any(r => r.CreatedBranchId == toril.BranchId),
+              "gone from both Masters: branch, keys, the request that made it");
+    using (var cdb = CrmsDbContextFactory.CreateBranchForSync(Cs("NTA_T_L3_Cloud")))
+    using (var mdb = mainDb.BranchForSync())
+        Check(!cdb.Branches.Any(b => b.BranchId == toril.BranchId) && !cdb.Users.IgnoreQueryFilters().Any(u => u.BranchId == toril.BranchId) && !cdb.Athletes.IgnoreQueryFilters().Any(a => a.BranchId == toril.BranchId)
+              && !mdb.Branches.Any(b => b.BranchId == toril.BranchId) && !mdb.Users.IgnoreQueryFilters().Any(u => u.BranchId == toril.BranchId) && !mdb.Athletes.IgnoreQueryFilters().Any(a => a.BranchId == toril.BranchId),
+              "gone from the club's cloud database and Main's copy: records, its Admin, its branch row");
+    Check(!new CrmsDatabases(Cs("NTA_T_L3_Toril")).Exists() && finder.Entries().All(e => e.BranchName != "Toril"), "its database is dropped and its workstation is off the list");
+    var afterReset = await mainSync.SyncAsync();
+    using (var db = mainDb.Branch())
+        Check(afterReset.State == SyncState.Synced && !db.Branches.Any(b => b.BranchName == "Toril"), "Main's next Sync doesn't bring it back");
+    using (var db = b2Db.BranchForSync())
+        Check(!db.Users.IgnoreQueryFilters().Any(u => u.BranchId == toril.BranchId) && !db.Branches.Any(b => b.BranchId == toril.BranchId), "...and from Branch 2's copy");
+    var torilAgain = await AddBranch("Toril", 4, deep: false);
+    Check(torilAgain.Email == toril.Email && torilAgain.BranchId != toril.BranchId, "the same rehearsal runs again: Toril, same database name, same Admin email, a new branch id");
+    var b2After = await b2Sync.SyncAsync();
+    using (var db = b2Db.BranchForSync())
+        Check(b2After.State == SyncState.Synced && db.Users.Count(u => u.Email == toril.Email) == 1, "Branch 2's next download takes the new Toril Admin without a clash " + b2After.Message);
 }
 catch (Exception ex)
 {
@@ -349,7 +517,13 @@ finally
     try { api?.Kill(true); } catch { }
     SqlConnection.ClearAllPools();
     Drop();
+    if (File.Exists(listFile)) File.Delete(listFile);
     Console.WriteLine($"\nRESULT: {pass} passed, {fail} failed (throwaway databases dropped)");
+}
+
+sealed class SyncProgress(List<string> steps) : IProgress<string>
+{
+    public void Report(string value) => steps.Add(value);
 }
 
 sealed class FakeProtector : ISecretProtector

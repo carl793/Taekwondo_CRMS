@@ -21,6 +21,9 @@ public sealed class AuthService
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
             return OperationResult<UserSession>.Fail("Enter your email and password.");
+        // Lab 3: a new branch is set up first (its own Admin account); until then nobody signs in there.
+        if (Licensing.BranchOnboardingService.IsRequired(_databases, licence))
+            return OperationResult<UserSession>.Fail("This branch is new and not set up yet: create its Admin account first (Set up branch).");
 
         using var db = _databases.Branch();
         var normalized = email.Trim();

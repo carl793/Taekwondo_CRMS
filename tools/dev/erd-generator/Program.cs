@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NTA.INFRASTRUCTURE.data;
@@ -20,7 +20,7 @@ var groups = new (string Title, string Note, string[] Entities)[]
     ("Money", "Written by the branch that owns the row. A payment is never edited; a refund is its own row.", ["Athlete", "Charge", "Payment", "Refund"]),
     ("Development: promotion tests and tournaments", "Written by the branch that owns the row. Each entry has at most one fee charge.", ["Athlete", "Charge", "PromotionTestEvent", "PromotionTestParticipant", "BeltPromotionRecord", "TournamentEvent", "TournamentRoster"]),
     ("Retention and inventory", "Written by the branch that owns the row.", ["Athlete", "RetentionFlag", "RetentionAction", "Campaign", "CampaignTarget", "EquipmentItem", "EquipmentMovement"]),
-    ("This PC only", "Never synced.", ["BranchLicense"])
+    ("This PC only", "Never synced.", ["BranchLicense", "SyncCursor"])
 };
 var covered = groups.SelectMany(g => g.Entities).ToHashSet();
 var masterNames = master.Keys.Where(k => master[k].ClrType.Namespace!.StartsWith("NTA.DOMAIN") && !k.StartsWith("Identity") && !k.Contains("SuperAdmin") && !k.Contains("ProviderUser")).ToArray();
@@ -99,4 +99,117 @@ o.AppendLine(Uniques(branch.Values)).AppendLine();
 o.AppendLine("Master:").AppendLine().AppendLine(Uniques(masterNames.Select(n => master[n])));
 File.WriteAllText(Target, o.ToString().Replace("\r\n", "\n"), new UTF8Encoding(false));
 Console.WriteLine($"written: {Target}, {branch.Count} + {masterNames.Length} tables");
+
+// ---------------------------------------------------------------- complete diagrams (9.37 documentation)
+// docs/erd/: one Mermaid diagram per database with EVERY column (draw.io: Arrange > Insert > Advanced > Mermaid),
+// and a native draw.io file (File > Open, or Import) with editable tables and one line per foreign key.
+var erdDir = Path.Combine(Path.GetDirectoryName(Target)!, "erd");
+Directory.CreateDirectory(erdDir);
+var branchOrder = groups.SelectMany(g => g.Entities).Distinct().ToList();
+
+string Full(Dictionary<string, IEntityType> model, IEnumerable<string> names, string title)
+{
+    var list = names.ToList();
+    var set = list.ToHashSet();
+    var sb = new StringBuilder();
+    sb.AppendLine("---").AppendLine($"title: {title}").AppendLine("---").AppendLine("erDiagram");
+    foreach (var n in list)
+    {
+        var e = model[n];
+        sb.AppendLine($"    {n} {{");
+        foreach (var p in Columns(e))
+        {
+            var key = p.IsPrimaryKey() ? " PK" : p.IsForeignKey() ? " FK" : IsUnique(e, p) ? " UK" : "";
+            var note = p.IsNullable ? "optional" : "";
+            sb.AppendLine($"        {TypeOf(p)} {p.Name}{key}{(note.Length > 0 ? $" \"{note}\"" : "")}");
+        }
+        sb.AppendLine("    }");
+    }
+    foreach (var n in list)
+        foreach (var fk in model[n].GetForeignKeys())
+        {
+            var parent = fk.PrincipalEntityType.ClrType.Name;
+            if (!set.Contains(parent)) continue;
+            sb.AppendLine($"    {parent} {(fk.IsRequired ? "||" : "|o")}--{(fk.IsUnique ? "o|" : "o{")} {n} : \"{string.Join(", ", fk.Properties.Select(p => p.Name))}\"");
+        }
+    return sb.ToString();
+}
+
+IEnumerable<IProperty> Columns(IEntityType e) =>
+    e.GetProperties().OrderBy(p => !p.IsPrimaryKey())
+        .ThenBy(p => p.PropertyInfo is null ? 999 : Array.IndexOf(e.ClrType.GetProperties(), e.ClrType.GetProperty(p.Name)));
+
+bool IsUnique(IEntityType e, IProperty p) => e.GetIndexes().Any(i => i.IsUnique && i.Properties.Count == 1 && i.Properties[0] == p && i.GetFilter() is null);
+
+File.WriteAllText(Path.Combine(erdDir, "branch-database.mmd"),
+    Full(branch, branchOrder, $"NTA CRMS - branch database (every branch's local DB and each club's cloud DB), {branch.Count} tables"), new UTF8Encoding(false));
+File.WriteAllText(Path.Combine(erdDir, "master-database.mmd"),
+    Full(master, masterNames, $"NTA CRMS - Master database (provider, local and cloud), {masterNames.Length} tables"), new UTF8Encoding(false));
+
+// draw.io: one column of tables per group, the Master to the right; rows are separate cells so each line
+// joins the foreign-key column to the parent's key.
+string X(string s) => System.Security.SecurityElement.Escape(s)!;
+var cells = new StringBuilder();
+var rowIds = new Dictionary<(string Db, string Table, string Column), string>();
+var tableIds = new Dictionary<(string Db, string Table), string>();
+var nextId = 2;
+const int Width = 250, Head = 30, Row = 22, Gap = 40, ColumnGap = 120;
+var columnX = 0;
+void Place(string db, Dictionary<string, IEntityType> model, IEnumerable<string> names, string header, string colour)
+{
+    var y = 0;
+    cells.AppendLine($"<mxCell id=\"{nextId++}\" value=\"{X(header)}\" style=\"text;html=1;fontSize=16;fontStyle=1;align=left;verticalAlign=middle;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{columnX}\" y=\"-50\" width=\"{Width + 60}\" height=\"30\" as=\"geometry\"/></mxCell>");
+    foreach (var n in names)
+    {
+        if (tableIds.ContainsKey((db, n))) continue;
+        var e = model[n];
+        var cols = Columns(e).ToList();
+        var id = $"{db}-{n}";
+        tableIds[(db, n)] = id;
+        cells.AppendLine($"<mxCell id=\"{id}\" value=\"{X(n)}\" style=\"swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize={Head};horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;html=1;fillColor={colour};rounded=1;arcSize=6;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{columnX}\" y=\"{y}\" width=\"{Width}\" height=\"{Head + Row * cols.Count}\" as=\"geometry\"/></mxCell>");
+        var r = 0;
+        foreach (var p in cols)
+        {
+            var key = p.IsPrimaryKey() ? "PK " : p.IsForeignKey() ? "FK " : IsUnique(e, p) ? "UK " : "";
+            var text = $"{key}{p.Name} : {TypeOf(p)}{(p.IsNullable ? " ?" : "")}";
+            var rid = $"{id}-{p.Name}";
+            rowIds[(db, n, p.Name)] = rid;
+            var bold = p.IsPrimaryKey() ? "fontStyle=1;" : p.IsForeignKey() ? "fontStyle=2;" : "";
+            cells.AppendLine($"<mxCell id=\"{rid}\" value=\"{X(text)}\" style=\"text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;html=1;{bold}portConstraint=eastwest;\" vertex=\"1\" parent=\"{id}\"><mxGeometry y=\"{Head + Row * r++}\" width=\"{Width}\" height=\"{Row}\" as=\"geometry\"/></mxCell>");
+        }
+        y += Head + Row * cols.Count + Gap;
+    }
+    columnX += Width + ColumnGap;
+}
+var colours = new[] { "#dae8fc", "#d5e8d4", "#fff2cc", "#e1d5e7", "#f8cecc", "#f5f5f5" };
+for (var g = 0; g < groups.Length; g++) Place("branch", branch, groups[g].Entities, $"{g + 1}. {groups[g].Title}", colours[g]);
+columnX += ColumnGap;
+Place("master", master, masterNames, "Master database (provider)", "#ffe6cc");
+void Lines(string db, Dictionary<string, IEntityType> model, IEnumerable<string> names)
+{
+    foreach (var n in names)
+        foreach (var fk in model[n].GetForeignKeys())
+        {
+            var parent = fk.PrincipalEntityType.ClrType.Name;
+            if (!tableIds.ContainsKey((db, parent))) continue;
+            var source = rowIds[(db, parent, fk.PrincipalKey.Properties[0].Name)];
+            var target = rowIds[(db, n, fk.Properties[0].Name)];
+            var start = "ERmandOne";
+            var end = fk.IsUnique ? (fk.IsRequired ? "ERmandOne" : "ERzeroToOne") : (fk.IsRequired ? "ERoneToMany" : "ERzeroToMany");
+            cells.AppendLine($"<mxCell id=\"{nextId++}\" value=\"\" style=\"edgeStyle=entityRelationEdgeStyle;html=1;endArrow={end};startArrow={start};endFill=0;startFill=0;rounded=1;strokeColor=#6c8ebf;\" edge=\"1\" parent=\"1\" source=\"{source}\" target=\"{target}\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>");
+        }
+}
+Lines("branch", branch, branchOrder);
+Lines("master", master, masterNames);
+var drawio = new StringBuilder();
+drawio.AppendLine("<mxfile host=\"app.diagrams.net\">");
+drawio.AppendLine("  <diagram id=\"nta-crms-erd\" name=\"NTA CRMS ERD\">");
+drawio.AppendLine("    <mxGraphModel dx=\"1600\" dy=\"900\" grid=\"1\" gridSize=\"10\" guides=\"1\" tooltips=\"1\" connect=\"1\" arrows=\"1\" fold=\"1\" page=\"0\" pageScale=\"1\" math=\"0\" shadow=\"0\">");
+drawio.AppendLine("      <root>");
+drawio.AppendLine("<mxCell id=\"0\"/>");
+drawio.AppendLine("<mxCell id=\"1\" parent=\"0\"/>");
+drawio.Append(cells);
+drawio.AppendLine("      </root>").AppendLine("    </mxGraphModel>").AppendLine("  </diagram>").AppendLine("</mxfile>");
+File.WriteAllText(Path.Combine(erdDir, "NTA_CRMS_ERD.drawio"), drawio.ToString(), new UTF8Encoding(false));
+Console.WriteLine($"written: {erdDir} (branch-database.mmd, master-database.mmd, NTA_CRMS_ERD.drawio: {tableIds.Count} tables, {nextId} cells)");
 return 0;

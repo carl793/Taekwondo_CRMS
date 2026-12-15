@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NTA.APPLICATION.Cloud;
 using NTA.DOMAIN.Common;
@@ -84,5 +84,60 @@ public sealed class BranchDownload
             local.ChangeTracker.Clear();
         }
         return total;
+    }
+
+    /// <summary>
+    /// Lab 3, at Main: staff accounts that a new branch created for itself at its set-up (api/onboarding/admin) are taken
+    /// into Main's own User table, so Main, the single writer of staff, manages them from then on (People: roles, password
+    /// resets, deactivation); its next backup sends them as its own. Only accounts Main doesn't have yet, homed at another
+    /// branch Main knows, are taken; every other row of the cloud's staff list is Main's own and left alone. The staff list
+    /// is small, so it is read whole each time (no cursor): an account held back today (its branch not listed yet, or its
+    /// email taken here meanwhile) is simply taken on a later Sync. Returns how many accounts were taken and how many held back.
+    /// </summary>
+    public async Task<(int Adopted, int HeldBack)> AdoptBranchStaffAsync(string key, Guid mainBranchId, CancellationToken ct = default)
+    {
+        var rows = new List<Dictionary<string, System.Text.Json.JsonElement>>();
+        var since = DateTime.MinValue;
+        var skip = 0;
+        while (true)
+        {
+            var page = await _cloud.PullAsync(key, nameof(NTA.DOMAIN.Entities.Club.User), since, skip, ct);
+            rows.AddRange(page.Rows);
+            if (!page.HasMore || page.Rows.Count == 0) break;
+            var last = page.Cursors[^1];
+            var atLast = page.Cursors.Count(c => c == last);
+            skip = last == since ? skip + atLast : atLast;
+            since = last;
+        }
+        if (rows.Count == 0) return (0, 0);
+
+        using var local = _databases.BranchForSync();
+        var known = local.Users.IgnoreQueryFilters().Select(u => new { u.UserId, u.Email }).ToList();
+        var knownIds = known.Select(u => u.UserId).ToHashSet();
+        var emails = known.Select(u => u.Email.ToLowerInvariant()).ToHashSet();
+        var branches = local.Branches.IgnoreQueryFilters().Select(b => b.BranchId).ToHashSet();
+        var take = new List<Dictionary<string, System.Text.Json.JsonElement>>();
+        var heldBack = 0;
+        foreach (var row in rows)
+        {
+            if (!row.TryGetValue(nameof(NTA.DOMAIN.Entities.Club.User.UserId), out var id) || knownIds.Contains(id.GetGuid())) continue;
+            var home = row.TryGetValue(nameof(NTA.DOMAIN.Entities.Club.User.BranchId), out var b) && b.ValueKind == System.Text.Json.JsonValueKind.String
+                ? b.GetGuid() : (Guid?)null;
+            if (home is null || home == mainBranchId) continue;   // not a branch's own account: never Main's business to take
+            var email = row.TryGetValue(nameof(NTA.DOMAIN.Entities.Club.User.Email), out var e) ? (e.GetString() ?? "").ToLowerInvariant() : "";
+            if (!branches.Contains(home.Value) || email.Length == 0 || !emails.Add(email))
+            {
+                heldBack++;
+                continue;
+            }
+            take.Add(row);
+        }
+        if (take.Count == 0) return (0, heldBack);
+
+        SyncEngine.Apply(local, new SyncPushRequest { Entity = nameof(NTA.DOMAIN.Entities.Club.User), Rows = take }, writer: null);
+        local.ChangeTracker.Clear();
+        var type = local.Model.FindEntityType(typeof(NTA.DOMAIN.Entities.Club.User))!;
+        SyncEngine.MarkSynced(local, type, take.Select(r => r[nameof(NTA.DOMAIN.Entities.Club.User.UserId)].GetGuid()).ToList(), DateTime.MaxValue);
+        return (take.Count, heldBack);
     }
 }

@@ -1,6 +1,6 @@
 # NTA Athlete CRMS: ERD v6
 
-Generated from the code's database model by `tools/dev/erd-generator` (34 branch tables, 9 Master tables). It replaces `NTA_CRMS_ERD (6).md`. Don't edit it by hand; run the generator after a migration.
+Generated from the code's database model by `tools/dev/erd-generator` (35 branch tables, 10 Master tables). It replaces `NTA_CRMS_ERD (6).md`. Don't edit it by hand; run the generator after a migration.
 
 - **Branch design**: every branch's local database and every club's cloud database. **Master design**: the provider's local and cloud Master.
 - Not drawn, on every synced table: `CreatedAt`, `UpdatedAt`, `IsDeleted`, `SyncedAt`; and `BranchId` on every day-to-day table (stamped automatically).
@@ -162,6 +162,10 @@ erDiagram
         date MembershipExpiryDate "optional"
         nvarchar_30 MembershipStatus
         date LastPromotionDate "optional"
+        nvarchar_500 PhotoUrl "optional"
+        nvarchar_300 PhotoPublicId "optional"
+        bool PhotoConsent
+        nvarchar_40 QrToken "optional"
     }
     AttendanceRecord {
         guid AttendanceId PK
@@ -504,6 +508,10 @@ erDiagram
         datetime ActivatedAt
         datetime RefreshedAt
     }
+    SyncCursor {
+        nvarchar_100 Entity PK
+        datetime SinceUtc
+    }
 ```
 
 ## 7. Master database
@@ -520,6 +528,22 @@ erDiagram
         nvarchar_500 Address "optional"
         bool IsMainBranch
         bool IsActive
+    }
+    BranchRequest {
+        guid RequestId PK
+        guid CompanyId FK
+        guid RequestedByBranchId "plain id, checked in services"
+        nvarchar_150 RequestedBy
+        datetime RequestedAt
+        nvarchar_150 BranchName
+        nvarchar_300 Address "optional"
+        nvarchar_50 ContactNumber "optional"
+        nvarchar_1000 Reason
+        nvarchar_20 Status
+        datetime DecidedAt "optional"
+        nvarchar_200 DecidedBy "optional"
+        nvarchar_1000 DecisionNote "optional"
+        guid CreatedBranchId "optional, plain id, checked in services"
     }
     Company {
         guid CompanyId PK
@@ -590,6 +614,7 @@ erDiagram
     }
     CompanyDatabase ||--o{ BranchDirectory : "CompanyDatabaseId"
     Company ||--o{ BranchDirectory : "CompanyId"
+    Company ||--o{ BranchRequest : "CompanyId"
     Company ||--o{ CompanyDatabase : "CompanyId"
     Company ||--o{ CompanySubscription : "CompanyId"
     BranchDirectory ||--o{ CompanySyncCredential : "BranchId"
@@ -603,6 +628,7 @@ erDiagram
 
 These are enforced by the database itself:
 
+- **Athlete**: QrToken (where QrToken IS NOT NULL)
 - **BranchLicense**: BranchId
 - **CampaignTarget**: CampaignId + RecipientType + RecipientId (where IsDeleted = 0)
 - **EmailLog**: TemplateType + RecipientType + RecipientId + SourceKey (where SourceKey IS NOT NULL)

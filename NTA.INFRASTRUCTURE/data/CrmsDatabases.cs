@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace NTA.INFRASTRUCTURE.data;
 
@@ -40,5 +41,23 @@ public sealed class CrmsDatabases
     {
         using var db = CrmsDbContextFactory.CreateBranch(ConnectionString, null);
         db.Database.Migrate();
+    }
+
+    /// <summary>
+    /// Lab 3, a branch added on the demo laptop: whether its database exists yet. It is created only once the branch key
+    /// has been accepted (see LicenceService.ActivateAsync). Throws when the SQL Server can't be reached, so a stopped
+    /// instance is reported as such and never mistaken for "not created yet".
+    /// </summary>
+    public bool Exists()
+    {
+        var builder = new SqlConnectionStringBuilder(ConnectionString);
+        var name = builder.InitialCatalog;
+        if (string.IsNullOrWhiteSpace(name)) return true;   // no database named: the server's default, which exists
+        builder.InitialCatalog = "master";
+        using var connection = new SqlConnection(builder.ConnectionString);
+        connection.Open();
+        using var command = new SqlCommand("SELECT DB_ID(@name)", connection);
+        command.Parameters.Add(new SqlParameter("@name", System.Data.SqlDbType.NVarChar, 128) { Value = name });
+        return command.ExecuteScalar() is not (null or DBNull);
     }
 }

@@ -98,11 +98,21 @@ public sealed class CloudSyncService
         {
             var licence = _licences.LoadLocal();
             var consolidation = licence is { IsMainBranch: true } && licence.ToSnapshot().GrantedFeatures.Contains(NTA.DOMAIN.Licensing.Features.Consolidation);
-            var downloaded = await new BranchDownload(_databases, _cloud).PullAsync(key, IsMain, consolidation, ct);
+            var download = new BranchDownload(_databases, _cloud);
+            var downloaded = await download.PullAsync(key, IsMain, consolidation, ct);
+            var note = "";
+            // Lab 3: a new branch's own Admin, created at its set-up, becomes one of Main's staff accounts.
+            if (IsMain && licence is not null)
+            {
+                var (adopted, heldBack) = await download.AdoptBranchStaffAsync(key, licence.BranchId, ct);
+                downloaded += adopted;
+                if (adopted > 0) note += $"; {adopted} new branch staff account(s) added to People";
+                if (heldBack > 0) note += $"; {heldBack} branch staff account(s) not taken in yet (branch not listed, or email already used here)";
+            }
             return new SyncRunReport
             {
                 State = SyncState.Synced, Pushed = push.Pushed, Downloaded = downloaded, Pending = SafeCountPending(),
-                Message = "Synced" + (refresh is null or { Refreshed: true } ? "" : " (" + refresh.Message + ")")
+                Message = "Synced" + note + (refresh is null or { Refreshed: true } ? "" : " (" + refresh.Message + ")")
             };
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

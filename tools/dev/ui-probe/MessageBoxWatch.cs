@@ -6,6 +6,9 @@ static class MessageBoxWatch
 {
     public static readonly List<string> Seen = new();
 
+    /// <summary>Set to a .png path: the next message box is pictured there before it is closed (documentation pictures).</summary>
+    public static volatile string NextShot;
+
     public static void Start() => new Thread(() =>
     {
         while (true)
@@ -20,6 +23,11 @@ static class MessageBoxWatch
                 var line = text.ToString().Replace("\r", " ").Replace("\n", " ");
                 lock (Seen) Seen.Add(line);
                 Console.WriteLine("      MESSAGE BOX: " + line);
+                if (NextShot is { } shot)
+                {
+                    NextShot = null;
+                    Picture(h, shot);
+                }
                 PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
                 Thread.Sleep(200);
                 if (IsWindow(h)) PostMessage(h, 0x0111, (IntPtr)7, IntPtr.Zero);   // Yes/No boxes have no close: answer No
@@ -27,6 +35,28 @@ static class MessageBoxWatch
             }, IntPtr.Zero);
         }
     }) { IsBackground = true }.Start();
+
+    static void Picture(IntPtr h, string path)
+    {
+        try
+        {
+            GetWindowRect(h, out var r);
+            using var bmp = new System.Drawing.Bitmap(r.Right - r.Left, r.Bottom - r.Top);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                var dc = g.GetHdc();
+                PrintWindow(h, dc, 2);   // PW_RENDERFULLCONTENT: works off-screen too
+                g.ReleaseHdc(dc);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        }
+        catch (Exception ex) { Console.WriteLine("      (message box picture failed: " + ex.Message + ")"); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
 
     static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
     static string Text(IntPtr h) { var s = new StringBuilder(1024); GetWindowText(h, s, 1024); return s.ToString(); }

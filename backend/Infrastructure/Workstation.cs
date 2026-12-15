@@ -19,6 +19,10 @@ namespace NTA_CRMS.Infrastructure;
 ///      and, on the demo laptop only (Seed:DemoData), fill an empty database with demo transactions;
 ///   4. refresh the athletes' age categories (birthdays), give a check-in QR code to this branch's athletes
 ///      registered before codes existed, then warm up the screens' queries.
+/// Lab 3, a workstation added for a newly approved branch (demo laptop): start-up only checks whether its database
+/// exists. It is created at activation, once the provider has accepted the branch's key, and never gets demo data
+/// (a new branch starts with no records). After activation the branch is set up (BranchOnboardingService) before
+/// anyone can sign in.
 /// </summary>
 internal sealed class Workstation
 {
@@ -30,6 +34,7 @@ internal sealed class Workstation
         Licences = new LicenceService(Databases, cloud, protector);
         Auth = new AuthService(Databases);
         Sync = new CloudSyncService(Databases, cloud, Licences);
+        Onboarding = new BranchOnboardingService(Databases, cloud, Licences);
         Startup = Task.Run(Prepare);
     }
 
@@ -39,16 +44,33 @@ internal sealed class Workstation
     public LicenceService Licences { get; }
     public AuthService Auth { get; }
     public CloudSyncService Sync { get; }
+    public BranchOnboardingService Onboarding { get; }
     public Task Startup { get; }
+
+    /// <summary>Lab 3: added for a new branch and its database isn't created yet (that happens at activation).</summary>
+    public bool Pending { get; private set; }
+
+    /// <summary>Lab 3: a new branch that must be set up (its Admin account) before anyone signs in.</summary>
+    public bool NeedsOnboarding { get; private set; }
 
     /// <summary>Null until the workstation has been activated.</summary>
     public BranchLicense? Licence { get; private set; }
 
     private void Prepare()
     {
+        if (Profile.IsAdded && !Databases.Exists())
+        {
+            Pending = true;   // created at activation, once the key is accepted
+            return;
+        }
         Databases.Migrate();
         using (var db = Databases.Branch()) DatabaseTuning.EnsureAlwaysOpen(db);
         Licence = Licences.LoadLocal();
+        if (Profile.BranchId is { } expected && Licence is { } held && held.BranchId != expected)
+            throw new InvalidOperationException(
+                $"The database {new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(Profile.ConnectionString).InitialCatalog} belongs to " +
+                $"{held.CompanyName} — {held.BranchName}, not {Profile.BranchName}. Remove the old branch with remove-demo-branch.cmd, then pick it again.");
+        NeedsOnboarding = BranchOnboardingService.IsRequired(Databases, Licence);
         if (Licence is { IsMainBranch: true })
             ClubCatalogSeeder.Seed(Databases, Licence.BranchName, AppConfig.DevUserPassword);
         SeedDemoIfRequested();
@@ -68,25 +90,40 @@ internal sealed class Workstation
 
     private void SeedDemoIfRequested()
     {
-        if (!AppConfig.DemoData || Licence is not { } licence || !DemoDataSeeder.IsEmpty(Databases)) return;
+        // A branch added after the provider approved it starts empty: its records are its own, from day one.
+        if (!AppConfig.DemoData || Profile.IsAdded || Licence is not { } licence || !DemoDataSeeder.IsEmpty(Databases)) return;
         var result = DemoDataSeeder.Seed(Databases, licence);
         DemoNotice = result.Succeeded
             ? $"Demo data created: {result.Value!.Transactions} transactions ({result.Value.Summary})."
             : "Demo data not created: " + result.ErrorText;
     }
 
-    public async Task<OperationResult<BranchLicense>> ActivateAsync(string key)
+    public async Task<OperationResult<BranchLicense>> ActivateAsync(string key, IProgress<string>? progress = null)
     {
         await Startup;
-        var result = await Licences.ActivateAsync(key, AppConfig.DevUserPassword);
+        var options = new ActivationOptions
+        {
+            ExpectedBranchId = Profile.BranchId, ExpectedBranchName = Profile.BranchName, CreateDatabase = Pending, Progress = progress
+        };
+        var result = await Licences.ActivateAsync(key, AppConfig.DevUserPassword, options);
         if (result.Succeeded)
         {
+            if (Pending)
+            {
+                Pending = false;
+                await Task.Run(() => { using var db = Databases.Branch(); DatabaseTuning.EnsureAlwaysOpen(db); });
+            }
             Licence = result.Value;
             await Task.Run(SeedDemoIfRequested);
+            await RefreshOnboardingAsync();
             StartWarmup();
         }
         return result;
     }
+
+    /// <summary>Reads again whether this branch still needs its set-up (after activation, or after the set-up ran).</summary>
+    public async Task RefreshOnboardingAsync() =>
+        NeedsOnboarding = await Task.Run(() => BranchOnboardingService.IsRequired(Databases, Licence));
 
     /// <summary>LOGIN → MASTER: confirm the licence online (bounded wait); offline keeps the cached one.</summary>
     public async Task<LicenceRefresh> RefreshLicenceAsync()

@@ -90,6 +90,17 @@ public sealed class CloudApi
         await EnsureOk(response);
     }
 
+    /// <summary>Lab 3, branch set-up: a new branch creates its own first Admin account (safe to repeat with the same UserId).</summary>
+    public async Task<BranchAdminCreated> CreateBranchAdminAsync(string key, BranchAdminCreate body, CancellationToken ct = default)
+    {
+        using var request = Request(HttpMethod.Post, "api/onboarding/admin", key);
+        request.Content = JsonContent.Create(body);
+        using var response = await Http.SendAsync(request, ct);
+        await EnsureOk(response);
+        return await response.Content.ReadFromJsonAsync<BranchAdminCreated>(ct)
+               ?? throw new CloudApiException("The cloud did not confirm the account.", response.StatusCode);
+    }
+
     /// <summary>Sends one approved email (safe to repeat: the API sends each EmailId once).</summary>
     public async Task<EmailSendResponse> SendEmailAsync(string key, EmailSendRequest email, CancellationToken ct = default)
     {
