@@ -74,13 +74,24 @@ public sealed class TenantLookups
     public decimal? FeeFor(string? chargeType) =>
         ChargeFees.FirstOrDefault(f => f.ChargeType == chargeType && f.IsActive)?.Amount;
 
-    /// <summary>Promos that can be applied today (active and within their validity window).</summary>
+    /// <summary>
+    /// Promos anyone may use on a membership today (active, within their dates, for everyone). Campaign-only promos are
+    /// added per person by the services (OfferEligibility), never listed for everyone.
+    /// </summary>
     public List<ListOption> PromoOptions(DateOnly today) =>
-        Promos.Where(p => DOMAIN.Services.PricingRules.IsPromoAvailable(p.IsActive, p.ValidFrom, p.ValidTo, today))
-            .Select(p => new ListOption(p.PromoId, p.DiscountType == PromoDiscountTypes.Percentage
-                ? $"{p.Name} — {p.DiscountValue:0.##}% off"
-                : $"{p.Name} — {AppClock.FormatMoney(p.DiscountValue)} off"))
+        Promos.Where(p => p.Eligibility == PromoEligibility.Everyone && DOMAIN.Services.PricingRules.IsPromoAvailable(p.IsActive, p.ValidFrom, p.ValidTo, today))
+            .Select(p => new ListOption(p.PromoId, PromoLabel(p)))
             .ToList();
+
+    /// <summary>"Name — 20% off" or "Name — ₱200 off".</summary>
+    public static string PromoLabel(Promo p) => p.DiscountType == PromoDiscountTypes.Percentage
+        ? $"{p.Name} — {p.DiscountValue:0.##}% off"
+        : $"{p.Name} — {AppClock.FormatMoney(p.DiscountValue)} off";
+
+    /// <summary>"20% off" / "₱200 off".</summary>
+    public static string PromoValue(Promo p) => p.DiscountType == PromoDiscountTypes.Percentage
+        ? $"{p.DiscountValue:0.##}% off"
+        : $"{AppClock.FormatMoney(p.DiscountValue)} off";
 
     // ---- Dropdown sources --------------------------------------------------------------
 

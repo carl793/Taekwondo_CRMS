@@ -256,7 +256,9 @@ public sealed class LeadService : ServiceBase
             BeltRankId = lookups.StartingBeltRankId,
             EnrollmentDate = today,
             MembershipStartDate = today,
-            PaymentDate = today
+            PaymentDate = today,
+            // The promos for everyone, plus any a running campaign sent to this lead (e.g. a welcome offer).
+            Offers = OfferEligibility.Choices(lookups, OfferEligibility.Load(db, athleteId: null, lead.LeadId, today), today)
         });
     }
 
@@ -296,6 +298,8 @@ public sealed class LeadService : ServiceBase
         var athlete = new Athlete();
         var errors = AthleteFormMapper.Apply(athlete, model, lookups, AppClock.Today, isNew: true);
         errors.AddRange(RegistrationPayment.Validate(model, lookups, AppClock.Today));
+        if (OfferEligibility.Problem(db, lookups, model.PromoId, athleteId: null, leadId, membershipCharge: true, AppClock.Today) is { } offer && !errors.Contains(offer))
+            errors.Add(offer);
         if (RegistrationPayment.LateProblem(Session, model) is { } late) errors.Add(late);
         if (errors.Count > 0) return OperationResult<Guid>.Fail(errors);
 

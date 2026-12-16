@@ -63,7 +63,7 @@ public partial class LeadsTab : DataTabBase
         };
         LoadAsync(() => (Rows: _services.Leads.List(filter), Counts: _services.Leads.PipelineCounts()), data =>
         {
-            grid.DataSource = data.Rows;
+            GridPager.Bind(grid, data.Rows);
             RenderPills(data.Counts);
             var total = data.Counts.Values.Sum();
             lblCount.Text = $"Showing {data.Rows.Count} of {total} leads" +
@@ -84,19 +84,12 @@ public partial class LeadsTab : DataTabBase
         });
     }
 
-    /// <summary>Selects and scrolls to the lead just added or edited, if it is in the list.</summary>
+    /// <summary>Selects the lead just added or edited, turning to its page, if it is in the list.</summary>
     private void SelectPending()
     {
         if (_selectAfterLoad is not { } id) return;
         _selectAfterLoad = null;
-        foreach (DataGridViewRow row in grid.Rows)
-        {
-            if (row.DataBoundItem is not LeadListItem item || item.LeadId != id) continue;
-            var cell = row.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.Visible);
-            if (cell is not null) grid.CurrentCell = cell;
-            if (row.Index >= 0) grid.FirstDisplayedScrollingRowIndex = row.Index;
-            return;
-        }
+        GridPager.Reveal(grid, r => ((LeadListItem)r).LeadId == id);
     }
 
     /// <summary>

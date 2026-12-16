@@ -62,11 +62,11 @@ public partial class OperationsTab : DataTabBase
         var keepFeedback = UiKit.SelectedRow<FeedbackListItem>(gridFeedback)?.FeedbackId;
         LoadAsync(() => _services.Operations.Queue(), queue =>
         {
-            gridDenied.DataSource = queue.DeniedCheckIns;
+            GridPager.Bind(gridDenied, queue.DeniedCheckIns);
             Reselect(gridDenied, r => (r as AttendanceListItem)?.AttendanceId == keepDenied && keepDenied is not null);
             lblDeniedCount.Text = queue.DeniedCheckIns.Count == 0 ? "No override requests waiting." : $"{queue.DeniedCheckIns.Count} request(s) waiting for a decision";
 
-            gridFeedback.DataSource = queue.OpenFeedback;
+            GridPager.Bind(gridFeedback, queue.OpenFeedback);
             Reselect(gridFeedback, r => (r as FeedbackListItem)?.FeedbackId == keepFeedback && keepFeedback is not null);
             var complaints = queue.OpenFeedback.Count(f => f.Type == FeedbackTypes.Complaint);
             lblFeedbackCount.Text = queue.OpenFeedback.Count == 0 ? "Nothing waiting."
@@ -76,11 +76,8 @@ public partial class OperationsTab : DataTabBase
         });
     }
 
-    private static void Reselect(DataGridView grid, Func<object?, bool> match)
-    {
-        if (grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => match(r.DataBoundItem)) is { } row)
-            grid.CurrentCell = row.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.Visible) ?? grid.CurrentCell;
-    }
+    /// <summary>Selects the kept row again, on whichever page it now is.</summary>
+    private static void Reselect(DataGridView grid, Func<object?, bool> match) => GridPager.Reveal(grid, row => match(row));
 
     // ---- Override requests ---------------------------------------------------------------
 

@@ -69,7 +69,8 @@ public partial class BranchManagementTab : DataTabBase
     private void Bind()
     {
         if (_data is null) return;
-        grid.DataSource = _view == Branches ? _data.Branches : _data.Requests;
+        if (_view == Branches) GridPager.Bind(grid, _data.Branches);
+        else GridPager.Bind(grid, _data.Requests);
         lblSummary.Text = _data.Source + (_data.CannotRequest is { } why && _data.Online ? $"\r\nNew requests: {why}" : "");
         lblCount.Text = _view == Branches
             ? $"{_data.Branches.Count(b => b.Status == "Active")} active branch(es)"

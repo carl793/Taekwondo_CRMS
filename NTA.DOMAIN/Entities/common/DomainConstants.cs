@@ -273,6 +273,69 @@ public static class PromoDiscountTypes
     public static readonly string[] All = [Percentage, FixedAmount];
 }
 
+/// <summary>The sort of deal a promo is (QA round, 2026-12-16): shown in the catalog and used for suggestions.</summary>
+public static class PromoKinds
+{
+    public const string General = "General";
+    public const string Seasonal = "Seasonal";
+    public const string Loyalty = "Loyalty";
+    public const string EarlyRenewal = "EarlyRenewal";
+    public const string WinBack = "WinBack";
+    public const string Welcome = "Welcome";
+    public const string Event = "Event";
+    public static readonly string[] All = [General, Seasonal, Loyalty, EarlyRenewal, WinBack, Welcome, Event];
+
+    /// <summary>The deal that suits a campaign goal (the wizard's suggestion for a new offer).</summary>
+    public static string ForGoal(string goal) => goal switch
+    {
+        CampaignGoals.Renewal => EarlyRenewal,
+        CampaignGoals.WinBack => WinBack,
+        CampaignGoals.Conversion => Welcome,
+        CampaignGoals.AtRisk => Loyalty,
+        CampaignGoals.Seasonal => Seasonal,
+        _ => General
+    };
+}
+
+/// <summary>Who may use a promo.</summary>
+public static class PromoEligibility
+{
+    /// <summary>Staff may apply it to anyone (at registration and at the payment counter).</summary>
+    public const string Everyone = "Everyone";
+    /// <summary>Only the people a running campaign sent it to (not held back), between the campaign's start and end.</summary>
+    public const string CampaignOnly = "CampaignOnly";
+    public static readonly string[] All = [Everyone, CampaignOnly];
+}
+
+/// <summary>How a campaign's people are chosen (QA round, 2026-12-16).</summary>
+public static class AudienceKinds
+{
+    /// <summary>Every active member.</summary>
+    public const string Everyone = "Everyone";
+    /// <summary>Members who match rules (membership state, plan, belt, age group, tenure, training, at risk, birthday).</summary>
+    public const string Members = "Members";
+    /// <summary>Leads (people who asked but haven't joined), by status and source.</summary>
+    public const string Leads = "Leads";
+    /// <summary>Athletes picked one by one.</summary>
+    public const string Chosen = "Chosen";
+    /// <summary>The group an opportunity found (Retention Insights → Decide).</summary>
+    public const string Opportunity = "Opportunity";
+    public static readonly string[] All = [Everyone, Members, Leads, Chosen, Opportunity];
+}
+
+/// <summary>The membership part of a member audience rule.</summary>
+public static class AudienceMemberships
+{
+    public const string Active = "Active";
+    /// <summary>Active, and the membership ends within the rule's days.</summary>
+    public const string Ending = "Ending";
+    /// <summary>Expired within the last rule's days (lapsed).</summary>
+    public const string Ended = "Ended";
+    /// <summary>Active or expired (never suspended).</summary>
+    public const string Any = "Any";
+    public static readonly string[] All = [Active, Ending, Ended, Any];
+}
+
 public static class PaymentMethods
 {
     public const string Cash = "Cash";
@@ -433,6 +496,8 @@ public static class AuditActions
     public const string CampaignStart = "CampaignStart";
     public const string CampaignEnd = "CampaignEnd";
     public const string CampaignCancel = "CampaignCancel";
+    /// <summary>QA round (2026-12-16): a report was exported as a locked PDF; Details carry its reference number.</summary>
+    public const string ReportExport = "ReportExport";
     // Lab 3: branch expansion (requests go to the provider; only the Provider Console creates branches)
     public const string BranchRequest = "BranchRequest";
     public const string BranchRequestCancel = "BranchRequestCancel";

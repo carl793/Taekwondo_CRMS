@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NTA.APPLICATION.Common;
+using NTA.APPLICATION.Lookups;
 using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Entities.Club;
@@ -57,7 +58,7 @@ public sealed class CatalogService : ServiceBase
                     .Select(p => new CatalogRow
                     {
                         Id = p.PromoId, IsActive = p.IsActive, Name = p.Name,
-                        Detail1 = p.DiscountType == PromoDiscountTypes.Percentage ? $"{p.DiscountValue:0.##}% off" : $"{AppClock.FormatMoney(p.DiscountValue)} off",
+                        Detail1 = OfferTerms(p),
                         Detail2 = ValidDates(p.ValidFrom, p.ValidTo),
                         Status = !p.IsActive ? "Inactive" : p.ValidTo is { } end && end < today ? "Expired"
                             : p.ValidFrom is { } start && start > today ? "Scheduled" : "Active"
@@ -185,7 +186,11 @@ public sealed class CatalogService : ServiceBase
             CatalogKinds.Plans => db.MembershipPlans.AsNoTracking().Where(x => x.PlanId == id).Select(x =>
                 new CatalogItemModel { Kind = kind, Id = id, Name = x.Name, Amount = x.Price, Number1 = x.DurationMonths, IsActive = x.IsActive }).FirstOrDefault(),
             CatalogKinds.Promos => db.Promos.AsNoTracking().Where(x => x.PromoId == id).Select(x =>
-                new CatalogItemModel { Kind = kind, Id = id, Name = x.Name, Code = x.DiscountType, Amount = x.DiscountValue, Date1 = x.ValidFrom, Date2 = x.ValidTo, IsActive = x.IsActive }).FirstOrDefault(),
+                new CatalogItemModel
+                {
+                    Kind = kind, Id = id, Name = x.Name, Code = x.DiscountType, Amount = x.DiscountValue, Date1 = x.ValidFrom, Date2 = x.ValidTo, IsActive = x.IsActive,
+                    OfferKind = x.Kind, Eligibility = x.Eligibility, MembershipOnly = x.MembershipOnly, OncePerPerson = x.OncePerPerson
+                }).FirstOrDefault(),
             CatalogKinds.Fees => db.ChargeFees.AsNoTracking().Where(x => x.ChargeFeeId == id).Select(x =>
                 new CatalogItemModel { Kind = kind, Id = id, Name = x.ChargeType, Code = x.ChargeType, Amount = x.Amount, IsActive = x.IsActive, NameLocked = true }).FirstOrDefault(),
             CatalogKinds.BeltRanks => db.BeltRanks.AsNoTracking().Where(x => x.BeltRankId == id).Select(x =>
@@ -214,12 +219,12 @@ public sealed class CatalogService : ServiceBase
         if (m.Id is null && !CatalogKinds.CanAdd(m.Kind))
             return OperationResult<string>.Fail(m.Kind == CatalogKinds.RiskRules ? "At-risk rules are fixed per trigger: edit the days, or switch a rule on or off." : "Fees are fixed per charge type: edit the amount instead.");
         using var db = Databases.Branch();
+        var wasNew = m.Id is null;
         var name = CleanRequired(m.Name);
         var errors = new List<string>();
         if (!m.NameLocked && m.Kind != CatalogKinds.Fees)
         {
-            if (name.Length == 0) errors.Add("Name is required.");
-            else if (name.Length > 100) errors.Add("Name: at most 100 characters.");
+            errors.AddIf(InputRules.Title(name, "Name", 100));
         }
 
         var result = m.Kind switch
@@ -235,7 +240,15 @@ public sealed class CatalogService : ServiceBase
             _ => OperationResult<string>.Fail("Unknown catalog list.")
         };
         if (!result.Succeeded) return result;
-        db.SaveChanges();
+        try
+        {
+            db.SaveChanges();
+        }
+        catch
+        {
+            if (wasNew) m.Id = null;   // nothing was saved: the form may try again as a new entry
+            throw;
+        }
         return result;
     }
 
@@ -306,6 +319,9 @@ public sealed class CatalogService : ServiceBase
         else if (m.Code == PromoDiscountTypes.Percentage && (m.Amount is not { } pct || pct <= 0 || pct > 100)) errors.Add("Percentage: more than 0 and at most 100.");
         else if (m.Code == PromoDiscountTypes.FixedAmount && (m.Amount is not { } amt || amt <= 0 || amt > MaxMoney)) errors.Add("Amount off: more than ₱0 and at most ₱1,000,000.");
         if (m.Date1 is { } from && m.Date2 is { } to && to < from) errors.Add("\"Valid until\" can't be before \"Valid from\".");
+        if (m.Id is null && m.Date2 is { } until && until < AppClock.Today) errors.Add("\"Valid until\" is in the past: a new offer must be usable.");
+        if (!PromoKinds.All.Contains(m.OfferKind)) errors.Add("Choose what kind of deal it is.");
+        if (!PromoEligibility.All.Contains(m.Eligibility)) errors.Add("Choose who can use it.");
         if (db.Promos.IgnoreQueryFilters().Any(p => p.Name == name && p.PromoId != (m.Id ?? Guid.Empty))) errors.Add("Another promo already has this name.");
         if (errors.Count > 0) return OperationResult<string>.Fail(errors);
 
@@ -323,15 +339,35 @@ public sealed class CatalogService : ServiceBase
             Change(changes, "Name", promo.Name, name);
             Change(changes, "Discount", Describe(promo.DiscountType, promo.DiscountValue), Describe(m.Code!, m.Amount!.Value));
             Change(changes, "Valid", ValidDates(promo.ValidFrom, promo.ValidTo), ValidDates(m.Date1, m.Date2));
+            Change(changes, "Kind", Labels.PromoKind(promo.Kind), Labels.PromoKind(m.OfferKind));
+            Change(changes, "Who can use it", Labels.OfferWho(promo.Eligibility), Labels.OfferWho(m.Eligibility));
+            Change(changes, "Memberships only", promo.MembershipOnly ? "Yes" : "No", m.MembershipOnly ? "Yes" : "No");
+            Change(changes, "Once per person", promo.OncePerPerson ? "Yes" : "No", m.OncePerPerson ? "Yes" : "No");
         }
         promo.Name = name;
         promo.DiscountType = m.Code!;
         promo.DiscountValue = Math.Round(m.Amount!.Value, 2);
         promo.ValidFrom = m.Date1;
         promo.ValidTo = m.Date2;
+        promo.Kind = m.OfferKind;
+        promo.Eligibility = m.Eligibility;
+        promo.MembershipOnly = m.MembershipOnly;
+        promo.OncePerPerson = m.OncePerPerson;
         AuditSave(db, m.Id is null, nameof(Promo), promo.PromoId, name,
-            $"{Describe(promo.DiscountType, promo.DiscountValue)} off, {ValidDates(promo.ValidFrom, promo.ValidTo)}", changes);
+            $"{OfferTerms(promo)}, {ValidDates(promo.ValidFrom, promo.ValidTo)}", changes);
+        m.Id ??= promo.PromoId;   // the campaign planner selects the offer it just added
         return OperationResult<string>.Ok("");
+    }
+
+    /// <summary>"20% off · memberships only · once per person · campaign people only".</summary>
+    public static string OfferTerms(Promo p)
+    {
+        var parts = new List<string> { TenantLookups.PromoValue(p) };
+        if (p.Kind != PromoKinds.General) parts.Add(Labels.PromoKind(p.Kind).ToLowerInvariant());
+        if (p.MembershipOnly) parts.Add("memberships only");
+        if (p.OncePerPerson) parts.Add("once per person");
+        if (p.Eligibility == PromoEligibility.CampaignOnly) parts.Add("campaign people only");
+        return string.Join(" · ", parts);
     }
 
     private OperationResult<string> SaveFee(BranchDbContext db, CatalogItemModel m, List<string> errors)

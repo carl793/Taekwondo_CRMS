@@ -58,7 +58,9 @@ internal sealed class DateRange
         From = from;
         To = to;
         Show();
-        if (raise && changed) _changed();
+        if (!raise || !changed) return;
+        GridPager.ToStartNear(_button);   // other dates: the list starts at page 1
+        _changed();
     }
 
     private void Show()

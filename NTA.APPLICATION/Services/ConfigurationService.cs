@@ -5,6 +5,7 @@ using NTA.APPLICATION.Models;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Entities.Club;
 using NTA.DOMAIN.Licensing;
+using NTA.DOMAIN.Services;
 using NTA.INFRASTRUCTURE.data;
 
 namespace NTA.APPLICATION.Services;
@@ -57,11 +58,14 @@ public sealed partial class ConfigurationService : ServiceBase
             }).ToList();
     }
 
-    /// <summary>A new email of the first available kind, pre-filled with that kind's wording.</summary>
-    public AutomaticEmailFormModel New()
+    /// <summary>
+    /// A new email pre-filled with its kind's wording: <paramref name="kindCode"/> when given and available (a report
+    /// finding suggests one), else "Membership expiring", else the first available kind.
+    /// </summary>
+    public AutomaticEmailFormModel New(string? kindCode = null)
     {
         var kinds = CreatableKinds();
-        var kind = kinds.FirstOrDefault(k => k.Code == RiskRuleTypes.MembershipExpiringDays) ?? kinds.First();
+        var kind = kinds.FirstOrDefault(k => k.Code == kindCode) ?? kinds.FirstOrDefault(k => k.Code == RiskRuleTypes.MembershipExpiringDays) ?? kinds.First();
         return new AutomaticEmailFormModel
         {
             TriggerKind = kind.Code, Days = kind.DefaultDays, IsActive = true,
@@ -101,7 +105,7 @@ public sealed partial class ConfigurationService : ServiceBase
         else if (m.TemplateType is null && !CreatableKinds().Contains(kind))
             errors.Add("The Basic plan adds automatic emails for leads only. Athlete emails can be added from the Standard plan.");
         if (name.Length == 0) errors.Add("Give the email a name (e.g. \"Renewal reminder, 1 day before\").");
-        else if (name.Length > 100) errors.Add("Name: at most 100 characters.");
+        else errors.AddIf(InputRules.Title(name, "Name", 100));
         if (kind is { HasDays: true } && (m.Days < kind.MinDays || m.Days > kind.MaxDays))
             errors.Add($"Days: {kind.MinDays} to {kind.MaxDays}.");
         if (kind is not null) errors.AddRange(ValidateWording(kind, m.Subject, m.Body));
@@ -191,10 +195,8 @@ public sealed partial class ConfigurationService : ServiceBase
     public static List<string> ValidateWording(EmailTriggerKind kind, string? subject, string? body)
     {
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(subject)) errors.Add("Subject is required.");
-        else if (subject.Trim().Length > 200) errors.Add("Subject: at most 200 characters.");
-        if (string.IsNullOrWhiteSpace(body)) errors.Add("Message is required.");
-        else if (body.Trim().Length > MaxBodyLength) errors.Add($"Message: at most {MaxBodyLength} characters.");
+        errors.AddIf(InputRules.Text(subject, "Subject", 200, required: true, multiline: false));
+        errors.AddIf(InputRules.Text(body, "Message", MaxBodyLength, required: true));
         var unknown = Placeholder().Matches((subject ?? "") + " " + (body ?? ""))
             .Select(x => x.Value).Distinct().Where(p => !kind.Placeholders.Contains(p)).ToList();
         if (unknown.Count > 0)

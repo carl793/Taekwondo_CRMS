@@ -27,6 +27,8 @@ public partial class StaffEditForm : Form
         _services = services;
         _model = model;
         InitializeComponent();
+        InputGuard.Names(txtName);   // typing guards; the service checks every rule on save
+        InputGuard.Emails(txtEmail);
         Skin.Attach(this);
         UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         UiKit.Primary(btnSave);

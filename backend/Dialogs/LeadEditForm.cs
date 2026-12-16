@@ -24,6 +24,9 @@ public partial class LeadEditForm : Form
     {
         _services = services;
         InitializeComponent();
+        InputGuard.Names(txtFirst, txtLast, txtGuardian);   // typing guards; the service checks every rule on save
+        InputGuard.Phones(txtContact);
+        InputGuard.Emails(txtEmail);
         Skin.Attach(this);
         UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed changes are lost
         PageHelp.Attach(btnTrialHelp, "Mark Attended, Mark No-Show, Reschedule and Cancel Trial save at once, without the Save button. " +

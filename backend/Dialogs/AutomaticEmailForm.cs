@@ -53,13 +53,14 @@ public partial class AutomaticEmailForm : Form
         UpdatePreview();
     }
 
+    /// <param name="kindForNew">A new email's trigger (a report finding suggests one); null = the usual first choice.</param>
     /// <returns>True when saved.</returns>
-    internal static bool Open(IWin32Window owner, AppServices services, string? templateType)
+    internal static bool Open(IWin32Window owner, AppServices services, string? templateType, string? kindForNew = null)
     {
         // Read in the background ("Opening..." if the database is slow), then built here.
         if (!Opening.Load(owner, () => templateType is not null
                 ? services.Configuration.Get(templateType)
-                : OperationResult<AutomaticEmailFormModel>.Ok(services.Configuration.New()), out var result)) return false;
+                : OperationResult<AutomaticEmailFormModel>.Ok(services.Configuration.New(kindForNew)), out var result)) return false;
         if (!UiKit.Check(owner, result, "Automatic email")) return false;
         using var form = new AutomaticEmailForm(services, result.Value!);
         return form.ShowDialog(owner) == DialogResult.OK;

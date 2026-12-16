@@ -96,11 +96,9 @@ public sealed class BranchOnboardingService
         var errors = new List<string>();
         var name = (m.FullName ?? "").Trim();
         var email = (m.Email ?? "").Trim();
-        if (name.Length == 0) errors.Add("Full name is required.");
-        else if (name.Length > 150) errors.Add("Full name: at most 150 characters.");
-        if (!ContactRules.IsValidEmail(email)) errors.Add("A valid email address is required (it is the sign-in name).");
-        else if (email.Length > 200) errors.Add("Email: at most 200 characters.");
-        if ((m.Password ?? "").Length < PeopleService.MinPasswordLength) errors.Add($"Password: at least {PeopleService.MinPasswordLength} characters.");
+        errors.AddIf(InputRules.PersonName(name, "Full name", max: 150));
+        errors.AddIf(InputRules.Email(email, "Email (the sign-in name)", required: true));
+        if (InputRules.Password(m.Password, email) is { } weak) errors.Add(weak);
         else if (m.Password != m.ConfirmPassword) errors.Add("The two passwords don't match.");
         return errors;
     }

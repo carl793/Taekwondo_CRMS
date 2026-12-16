@@ -65,8 +65,8 @@ try
     master.MigrateLocal();
     MasterSeeder.Seed(master);
     var auth = new ProviderAuthService(master);
-    auth.CreateFirstAdmin("owner@nta.dev", "Owner#1234", "Owner#1234");
-    var provider = auth.Login("owner@nta.dev", "Owner#1234").Value!;
+    auth.CreateFirstAdmin("owner@nta.dev", "Gym#Key2468", "Gym#Key2468");
+    var provider = auth.Login("owner@nta.dev", "Gym#Key2468").Value!;
     var tenants = new TenantAdminService(master, provider);
     var created = tenants.Create(new NewTenantModel
     {
@@ -118,7 +118,7 @@ try
         var lk = svc.LoadLookups();
         var m = svc.NewAthlete(lk);
         m.FirstName = first; m.LastName = last; m.Birthdate = new DateOnly(2000, 3, 1); m.Gender = Genders.Male; m.WeightKg = 70;
-        m.Specialization = Specializations.Sparring; m.EmergencyContact = "Mom 0917";
+        m.Specialization = Specializations.Sparring; m.EmergencyContact = "Mom 0917 123 4567";
         m.MembershipPlanId = (Guid)lk.MembershipPlanOptions()[0].Value!;
         m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today; m.AmountTendered = AthleteService.Derive(m, lk).AmountDue;
         var r = svc.Register(m);
@@ -418,7 +418,7 @@ try
             Check(!(await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = email, Password = "short", ConfirmPassword = "short" })).Succeeded
                   && !(await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = email, Password = Pw, ConfirmPassword = Pw + "x" })).Succeeded,
                   "the password needs 8 characters and must be typed the same twice");
-            var taken = await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "X", Email = "desk@nta.local", Password = Pw, ConfirmPassword = Pw });
+            var taken = await onboarding.CreateAdminAsync(new BranchAdminModel { FullName = "Branch Admin", Email = "desk@nta.local", Password = Pw, ConfirmPassword = Pw });
             Check(!taken.Succeeded && taken.ErrorText.Contains("already uses"), "an email another club account uses is refused: " + taken.ErrorText);
         }
         var created = await onboarding.CreateAdminAsync(model);

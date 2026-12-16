@@ -107,6 +107,7 @@ public static class Labels
         AuditActions.CampaignStart => "Campaign started",
         AuditActions.CampaignEnd => "Campaign ended",
         AuditActions.CampaignCancel => "Campaign cancelled",
+        AuditActions.ReportExport => "Report exported",
         AuditActions.BranchRequest => "Branch requested",
         AuditActions.BranchRequestCancel => "Branch request withdrawn",
         AuditActions.PhotoAdd => "Photo added",
@@ -180,6 +181,22 @@ public static class Labels
         RetentionActionTypes.ScheduleChange => "Changed class schedule",
         _ => code
     };
+
+    /// <summary>The sort of deal a promo is (PromoKinds).</summary>
+    public static string PromoKind(string? code) => code switch
+    {
+        PromoKinds.Seasonal => "Seasonal or holiday",
+        PromoKinds.Loyalty => "Loyalty reward",
+        PromoKinds.EarlyRenewal => "Early renewal",
+        PromoKinds.WinBack => "Welcome back (lapsed members)",
+        PromoKinds.Welcome => "New member welcome",
+        PromoKinds.Event => "Special event",
+        _ => "General discount"
+    };
+
+    /// <summary>Who may use a promo (PromoEligibility).</summary>
+    public static string OfferWho(string? code) =>
+        code == DOMAIN.Common.PromoEligibility.CampaignOnly ? "Only people a campaign sends it to" : "Everyone";
 
     public static string CampaignGoal(string code) => code switch
     {

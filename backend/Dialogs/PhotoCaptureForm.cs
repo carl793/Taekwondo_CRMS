@@ -97,7 +97,7 @@ public partial class PhotoCaptureForm : Form
 
     private void btnFile_Click(object? sender, EventArgs e)
     {
-        using var dialog = new OpenFileDialog { Title = "Choose the athlete's photo", Filter = PhotoImage.FileFilter, CheckFileExists = true };
+        using var dialog = new OpenFileDialog { Title = "Choose the athlete's photo (JPG, PNG or BMP)", Filter = PhotoImage.FileFilter, CheckFileExists = true, DereferenceLinks = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var (jpeg, error) = PhotoImage.FromFile(dialog.FileName);
         if (jpeg is null)

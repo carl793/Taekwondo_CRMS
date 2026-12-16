@@ -365,6 +365,7 @@ public sealed class PromotionTestService : ServiceBase
         if (DenyManagerWrite(Features.PromotionTests, "withdraw an athlete") is { } denied) return denied;
         if (refund && Deny(UserRoles.Admin, "refund a payment") is { } noRefund) return noRefund;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to withdraw an athlete.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         OperationResult result = OperationResult.Fail("The change could not be saved. Please try again.");
         using var db = Databases.Branch();
         InTransaction(db, () =>
@@ -409,6 +410,7 @@ public sealed class PromotionTestService : ServiceBase
         if (DenyManagerWrite(Features.PromotionTests, "waive a fee") is { } denied) return denied;
         if (Deny(UserRoles.Admin, "waive a fee") is { } notAdmin) return notAdmin;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to waive a fee.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         using var db = Databases.Branch();
         var entry = db.PromotionTestParticipants.Include(p => p.Athlete).Include(p => p.PromotionTest).Include(p => p.FeeCharge)
             .FirstOrDefault(p => p.ParticipantId == participantId);
@@ -426,6 +428,7 @@ public sealed class PromotionTestService : ServiceBase
     {
         if (DenyManagerWrite(Features.PromotionTests, "allow an unpaid athlete") is { } denied) return BulkResult.Fail(denied.Errors);
         if (Clean(reason) is not { } why) return BulkResult.Fail("A reason is required to let an unpaid athlete be tested.");
+        if (InputRules.Reason(why) is { } badReason) return BulkResult.Fail(badReason);
         if (why.Length > 500) return BulkResult.Fail("Reason: at most 500 characters.");
         using var db = Databases.Branch();
         var e = db.PromotionTestEvents.AsNoTracking().FirstOrDefault(x => x.PromotionTestId == testId);
@@ -555,6 +558,7 @@ public sealed class PromotionTestService : ServiceBase
         if (Deny(UserRoles.Admin, "correct a test result") is { } notAdmin) return notAdmin;
         if (!PromotionResults.Recordable.Contains(newResult)) return OperationResult.Fail("Choose Passed, Failed or Absent.");
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to correct a result.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         var lookups = LoadLookups();
         OperationResult result = OperationResult.Fail("The correction could not be saved. Please try again.");
         using var db = Databases.Branch();
@@ -618,6 +622,7 @@ public sealed class PromotionTestService : ServiceBase
     {
         if (DenyManagerWrite(Features.PromotionTests, "cancel a promotion test") is { } denied) return BulkResult.Fail(denied.Errors);
         if (Clean(reason) is not { } why) return BulkResult.Fail("A reason is required to cancel a test.");
+        if (InputRules.Reason(why) is { } badReason) return BulkResult.Fail(badReason);
         BulkResult outcome = BulkResult.Fail("The test could not be cancelled. Please try again.");
         using var db = Databases.Branch();
         InTransaction(db, () =>
@@ -683,14 +688,14 @@ public sealed class PromotionTestService : ServiceBase
     {
         var errors = new List<string>();
         var name = CleanRequired(m.Name);
-        if (name.Length == 0) errors.Add("Name is required.");
-        else if (name.Length > 150) errors.Add("Name: at most 150 characters.");
+        errors.AddIf(InputRules.Title(name, "Name", 150));
         if (m.EventDate == default) errors.Add("Date is required.");
         else if (isNew && m.EventDate < AppClock.Today) errors.Add("The test date can't be in the past.");
         if (m.PaymentDueDate > m.EventDate) errors.Add("Payment due date: on or before the test date.");
+        else if (isNew && m.PaymentDueDate < AppClock.Today) errors.Add("Payment due date can't be in the past.");
         if (m.FeeAmount < 0 || m.FeeAmount > MaxFee) errors.Add("Fee: ₱0 (free) to ₱1,000,000.");
-        if (Clean(m.Venue) is { Length: > 200 }) errors.Add("Venue: at most 200 characters.");
-        if (Clean(m.Notes) is { Length: > 1000 }) errors.Add("Notes: at most 1,000 characters.");
+        errors.AddIf(InputRules.Address(m.Venue, "Venue", 200));
+        errors.AddIf(InputRules.Text(m.Notes, "Notes", 1000));
         return errors;
     }
 

@@ -70,6 +70,11 @@ public sealed class AthleteFormModel
     /// <summary>An existing athlete's expiry as paid for (shown, never edited in the form).</summary>
     public DateOnly? StoredMembershipExpiry { get; set; }
     public Guid? PromoId { get; set; }
+    /// <summary>
+    /// The promos this registration may use (QA round, 2026-12-16): the club's promos for everyone, plus those a running
+    /// campaign sent to the lead being converted. Filled by the service; the save checks the chosen one again.
+    /// </summary>
+    public List<OfferChoice> Offers { get; set; } = new();
     public string? PaymentMethod { get; set; } = DOMAIN.Common.PaymentMethods.Cash;
     public decimal? AmountTendered { get; set; }
     /// <summary>"Received at": when the cash was actually received.</summary>

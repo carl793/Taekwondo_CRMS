@@ -280,7 +280,7 @@ public sealed class RetentionService : ServiceBase
         if (DenyManagerWrite(Features.RetentionActions, "log a retention action") is { } denied) return denied;
         if (!RetentionActionTypes.All.Contains(actionType)) return OperationResult.Fail("Choose what was done.");
         if (Clean(notes) is not { } text) return OperationResult.Fail("Notes are required: say what was done.");
-        if (text.Length > 1000) return OperationResult.Fail("Notes: at most 1,000 characters.");
+        if (InputRules.Text(text, "Notes", 1000, minLetters: 3) is { } badNotes) return OperationResult.Fail(badNotes);
         using var db = Databases.Branch();
         var flag = db.RetentionFlags.Include(f => f.Athlete).FirstOrDefault(f => f.FlagId == flagId);
         if (flag is null) return OperationResult.Fail("Flag not found.");
@@ -308,6 +308,7 @@ public sealed class RetentionService : ServiceBase
     {
         if (DenyManagerWrite(Features.RetentionActions, "dismiss a retention flag") is { } denied) return denied;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to dismiss a flag.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         using var db = Databases.Branch();
         var flag = db.RetentionFlags.Include(f => f.Athlete).FirstOrDefault(f => f.FlagId == flagId);
         if (flag is null) return OperationResult.Fail("Flag not found.");

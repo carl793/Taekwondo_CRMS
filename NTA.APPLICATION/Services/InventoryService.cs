@@ -109,9 +109,8 @@ public sealed class InventoryService : ServiceBase
         if (DenyManagerWrite<Guid>(Features.Inventory, "change the inventory") is { } denied) return denied;
         var name = CleanRequired(m.Name);
         var errors = new List<string>();
-        if (name.Length == 0) errors.Add("Item name is required.");
-        else if (name.Length > 200) errors.Add("Item name: at most 200 characters.");
-        if (Clean(m.Category) is { Length: > 100 }) errors.Add("Category: at most 100 characters.");
+        errors.AddIf(InputRules.Title(name, "Item name", 200));
+        errors.AddIf(InputRules.Title(m.Category, "Category", 100, required: false));
         if (m.ReorderThreshold < 0 || m.ReorderThreshold > MaxQuantity) errors.Add("Reorder level: 0 to 100,000.");
         if (m.ItemId is null && (m.OpeningStock < 0 || m.OpeningStock > MaxQuantity)) errors.Add("Opening stock: 0 to 100,000.");
         using var db = Databases.Branch();
@@ -165,7 +164,7 @@ public sealed class InventoryService : ServiceBase
         else if (type is EquipmentMovementTypes.In or EquipmentMovementTypes.Discard && m.Quantity < 0) errors.Add("Enter how many, without a minus sign.");
         var reason = Clean(m.Reason);
         if (StockRules.NeedsReason(type) && reason is null) errors.Add("A reason is required for this movement.");
-        if (reason is { Length: > 500 }) errors.Add("Reason: at most 500 characters.");
+        else errors.AddIf(InputRules.Text(reason, "Reason", 500, minLetters: 3));
         if (m.MovementDate == default || m.MovementDate > AppClock.Today) errors.Add("The date can't be in the future.");
         if (errors.Count > 0) return OperationResult<int>.Fail(errors);
 

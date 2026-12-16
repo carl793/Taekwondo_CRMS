@@ -50,15 +50,16 @@ public static class AthleteRules
     {
         var errors = new List<string>();
 
-        if (string.IsNullOrWhiteSpace(athlete.FirstName)) errors.Add("First name is required.");
-        if (string.IsNullOrWhiteSpace(athlete.LastName)) errors.Add("Last name is required.");
-        if (athlete.Birthdate == default) errors.Add("Birthdate is required.");
-        else if (athlete.Birthdate > today) errors.Add("Birthdate cannot be in the future.");
+        errors.AddIf(InputRules.PersonName(athlete.FirstName, "First name"));
+        errors.AddIf(InputRules.PersonName(athlete.LastName, "Last name"));
+        errors.AddIf(InputRules.Birthdate(athlete.Birthdate, today));
         if (!Genders.All.Contains(athlete.Gender)) errors.Add("Gender is required.");
-        if (athlete.WeightKg <= 0) errors.Add("Weight (kg) must be greater than zero.");
+        errors.AddIf(InputRules.WeightKg(athlete.WeightKg));
         if (!Specializations.All.Contains(athlete.Specialization)) errors.Add("Specialization is required.");
-        if (string.IsNullOrWhiteSpace(athlete.EmergencyContact)) errors.Add("Emergency contact is required.");
-        if (!ContactRules.IsValidEmail(athlete.Email)) errors.Add("Email address is not valid.");
+        errors.AddIf(InputRules.Phone(athlete.ContactNumber, "Contact number"));
+        errors.AddIf(InputRules.EmergencyContact(athlete.EmergencyContact));
+        errors.AddIf(InputRules.Email(athlete.Email));
+        errors.AddIf(InputRules.Address(athlete.Address));
         if (athlete.BeltRankId == Guid.Empty) errors.Add("Belt rank is required.");
         return errors;
     }
@@ -75,13 +76,13 @@ public static class AthleteRules
     private static List<string> Guardian(Athlete athlete, DateOnly today)
     {
         var errors = new List<string>();
-        if (athlete.Birthdate != default && RequiresGuardian(athlete.Birthdate, today))
-        {
-            if (string.IsNullOrWhiteSpace(athlete.GuardianName))
-                errors.Add("Guardian name is required for athletes under 18.");
-            if (string.IsNullOrWhiteSpace(athlete.GuardianContactNumber))
-                errors.Add("Guardian contact number is required for athletes under 18.");
-        }
+        var minor = athlete.Birthdate != default && RequiresGuardian(athlete.Birthdate, today);
+        if (minor && string.IsNullOrWhiteSpace(athlete.GuardianName))
+            errors.Add("Guardian name is required for athletes under 18.");
+        else errors.AddIf(InputRules.PersonName(athlete.GuardianName, "Guardian name", required: false, max: 200));
+        if (minor && string.IsNullOrWhiteSpace(athlete.GuardianContactNumber))
+            errors.Add("Guardian contact number is required for athletes under 18.");
+        else errors.AddIf(InputRules.Phone(athlete.GuardianContactNumber, "Guardian contact number"));
 
         return errors;
     }

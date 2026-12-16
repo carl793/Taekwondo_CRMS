@@ -87,10 +87,8 @@ public sealed class PeopleService : ServiceBase
         var errors = new List<string>();
         var name = CleanRequired(m.FullName);
         var email = CleanRequired(m.Email).ToLowerInvariant();
-        if (name.Length == 0) errors.Add("Full name is required.");
-        else if (name.Length > 150) errors.Add("Full name: at most 150 characters.");
-        if (!ContactRules.IsValidEmail(email)) errors.Add("A valid email address is required (it is the sign-in name).");
-        else if (email.Length > 200) errors.Add("Email: at most 200 characters.");
+        errors.AddIf(InputRules.PersonName(name, "Full name", max: 150));
+        if (InputRules.Email(email, "Email (the sign-in name)", required: true) is { } badEmail) errors.Add(badEmail);
         else if (db.Users.IgnoreQueryFilters().Any(u => u.Email == email && u.UserId != user.UserId))
             errors.Add("Another staff account already uses this email.");
         if (m.Role is not (UserRoles.Admin or UserRoles.Manager or UserRoles.DeskStaff)) errors.Add("Choose a role.");
@@ -98,7 +96,7 @@ public sealed class PeopleService : ServiceBase
             errors.Add("Choose an active branch, or \"Any branch\".");
         if (isNew)
         {
-            if ((m.Password ?? "").Length < MinPasswordLength) errors.Add($"Password: at least {MinPasswordLength} characters.");
+            errors.AddIf(InputRules.Password(m.Password, email));
         }
         else
         {
@@ -149,11 +147,10 @@ public sealed class PeopleService : ServiceBase
     public OperationResult ResetPassword(Guid userId, string newPassword)
     {
         if (DenyAdminWrite(Features.People, "reset passwords") is { } denied) return denied;
-        if ((newPassword ?? "").Length < MinPasswordLength)
-            return OperationResult.Fail($"Password: at least {MinPasswordLength} characters.");
         using var db = Databases.Branch();
         var user = db.Users.FirstOrDefault(u => u.UserId == userId);
         if (user is null) return OperationResult.Fail("Staff account not found.");
+        if (InputRules.Password(newPassword, user.Email) is { } weak) return OperationResult.Fail(weak);
         user.PasswordHash = PasswordHasher.Hash(newPassword!);
         ClubAudit(db, AuditActions.PasswordReset, nameof(User), user.UserId, user.FullName);
         db.SaveChanges();

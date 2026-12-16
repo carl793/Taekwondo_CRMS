@@ -78,7 +78,7 @@ public partial class AttendanceTab : DataTabBase
         };
         LoadAsync(() => _services.Attendance.List(filter), rows =>
         {
-            grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
             var byOverride = rows.Count(r => r.Status == AttendanceDisplayStatuses.AllowedByOverride);
             var pending = rows.Count(r => r.Status == AttendanceDisplayStatuses.OverridePending);
             lblCount.Text = $"Showing {rows.Count} check-in record(s) · {rows.Count(r => r.Status == AttendanceDisplayStatuses.Denied)} denied" +

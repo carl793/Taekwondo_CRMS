@@ -110,7 +110,7 @@ public partial class RevenueTab : DataTabBase
             BuildTiles(report);
             if (report.View == RevenueViews.Transactions)
             {
-                grid.DataSource = report.Transactions;
+                GridPager.Bind(grid, report.Transactions);
                 if (grid.Columns[nameof(RevenueLedgerRow.Notes)] is { } notes) notes.FillWeight = 240;
                 if (grid.Columns[nameof(RevenueLedgerRow.Charge)] is { } charge) charge.FillWeight = 140;
                 lblCount.Text = report.Truncated
@@ -120,7 +120,7 @@ public partial class RevenueTab : DataTabBase
             }
             else
             {
-                grid.DataSource = report.Breakdown;
+                GridPager.Bind(grid, report.Breakdown);
                 if (grid.Columns[nameof(RevenueBreakdownRow.Group)] is { } group)
                 {
                     group.HeaderText = report.View switch

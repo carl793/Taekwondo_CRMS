@@ -90,7 +90,7 @@ public partial class PaymentCounter : UserControl
         UiKit.MakeSearchable(cboAthlete);
         UiKit.Prompt(cboAthlete, "Select athlete (type to search)");
         UiKit.Prompt(cboChargeType, "Athlete first");   // fits the half-width box ("Pick the athlete payee first" was cut)
-        UiKit.Bind(cboDiscount, ListOption.WithAll(_lookups.PromoOptions(AppClock.Today), "No discount"), null);
+        UiKit.Bind(cboDiscount, ListOption.WithAll(_lookups.PromoOptions(AppClock.Today), "No discount"), null);   // until an athlete is picked
         UiKit.Bind(cboMethod, ListOption.FromCodes(PaymentMethods.All, m => m), PaymentMethods.Cash);
         dtpPaymentDate.MaxDate = DateTime.Today;
         dtpPaymentDate.Value = DateTime.Today;   // when the cash was actually received; editable
@@ -262,8 +262,30 @@ public partial class PaymentCounter : UserControl
     }
 
     /// <summary>Pre-fills the club's price for the chosen type (staff may still edit it); an open charge shows its own amount.</summary>
+    /// <summary>
+    /// The discounts this athlete may use on the chosen charge (QA round, 2026-12-16): promos for everyone and those a
+    /// running campaign sent them, minus once-per-person promos already used; membership-only promos for memberships.
+    /// The choice is kept when it is still allowed. The save checks it again.
+    /// </summary>
+    private void OfferDiscounts()
+    {
+        var keep = UiKit.SelectedGuid(cboDiscount);
+        var choices = _context is { } c
+            ? OfferChoice.For(c.Offers, membershipCharge: SelectedType?.ChargeType == ChargeTypes.Membership)
+            : ListOption.WithAll(_lookups.PromoOptions(AppClock.Today), "No discount");
+        var quiet = _quiet;
+        _quiet = true;
+        try
+        {
+            if (!SameItems(cboDiscount, choices)) UiKit.Bind(cboDiscount, choices, keep);
+            if (cboDiscount.SelectedIndex < 0) UiKit.Select(cboDiscount, null);
+        }
+        finally { _quiet = quiet; }
+    }
+
     private void PriceCharge()
     {
+        OfferDiscounts();
         var price = IsNewCharge ? SelectedType?.Price : OpenCharge?.Amount;
         numPrice.Value = price is { } p ? Math.Min(Math.Max(p, 0), numPrice.Maximum) : 0;
         DescribeCharge();

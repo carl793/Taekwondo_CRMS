@@ -77,6 +77,7 @@ static class Lab2Probe
         var names = new List<string>();
         var strips = new List<string>();
         var stuck = new List<string>();
+        var pagers = new List<string>();
         foreach (var nav in open)
         {
             navigate.Invoke(form, [nav]);
@@ -100,6 +101,8 @@ static class Lab2Probe
                 Shoot(form, "tab-" + Safe(tc.TabPages[i].Text));
                 ShootScrolled(form, content, "tab-" + Safe(tc.TabPages[i].Text));
                 if (content.GetType().Name == "ReportsTab") names.Add("Reports: " + OpenBreakdowns(form, content));
+                if (content.GetType().Name == "ReportsTab") names.Add("Reports: " + Findings(form, content));
+                pagers.AddRange(PagerProblems(content).Select(p => $"{tc.TabPages[i].Text}: {p}"));
                 ShootAllStatuses(content, form, "tab-" + Safe(tc.TabPages[i].Text));
                 ShootCards(content, form, "tab-" + Safe(tc.TabPages[i].Text));
                 if (Environment.GetEnvironmentVariable("NTA_UI_SEARCHDIAG") is { Length: > 0 } && content.GetType().GetField("txtSearch", Any)?.GetValue(content) is TextBox search)
@@ -113,11 +116,58 @@ static class Lab2Probe
         }
         if (strips.Count > 0) throw new Exception("pill switcher: " + string.Join(" | ", strips));
         if (stuck.Count > 0) throw new Exception("controls that don't follow a wider window: " + string.Join(" | ", stuck));
+        if (pagers.Count > 0) throw new Exception("lists not shown ten rows a page: " + string.Join(" | ", pagers));
         onForm?.Invoke(form);
         form.Close();
         var cutOff = names.Where(n => n.Contains("CUT OFF") && new[] { "Promotion", "Tournament", "At-Risk", "Inventory", "Reports" }.Any(n.StartsWith)).ToList();
         if (cutOff.Count > 0) throw new Exception(string.Join(" | ", cutOff));
         return string.Join(" | ", names);
+    }
+
+    /// <summary>
+    /// QA round (2026-12-16): "Flagged in this report" shows under the comparison line, with one action (or a note) per
+    /// finding. A picture of it.
+    /// </summary>
+    static string Findings(Form form, Control reports)
+    {
+        var card = Field(reports, "_flags");
+        var panel = (Control)card.GetType().GetProperty("Panel")!.GetValue(card)!;
+        var data = Field(reports, "_data");
+        var findings = (System.Collections.ICollection)data.GetType().GetProperty("Findings")!.GetValue(data)!;
+        if (!panel.Visible || panel.Height < 60) throw new Exception($"the findings card is not showing ({panel.Bounds})");
+        var wide = panel.Controls.Cast<Control>().Where(c => c.Visible && c.Right > panel.ClientSize.Width + 1).Select(c => c.Name + c.Bounds).ToList();
+        if (wide.Count > 0) throw new Exception("the findings card cuts off: " + string.Join(", ", wide));
+        var scroll = (ScrollableControl)Field(reports, "pnlScroll");
+        scroll.ScrollControlIntoView(panel);
+        Lab1Probe.Pump(300);
+        Shoot(form, "reports-findings");
+        scroll.AutoScrollPosition = Point.Empty;
+        return $"{findings.Count} finding(s) flagged, {panel.Controls.OfType<Button>().Count()} with an action button";
+    }
+
+    /// <summary>
+    /// QA round (2026-12-16): every list shows at most ten rows, with its « ‹ Page x of n › » strip under it (not over it).
+    /// </summary>
+    static IEnumerable<string> PagerProblems(Control content)
+    {
+        var allRows = content.GetType().Assembly.GetType("NTA_CRMS.UI.GridPager", true)!.GetMethod("AllRows", Any)!;
+        foreach (var grid in Each(content).OfType<DataGridView>())
+        {
+            if (allRows.Invoke(null, [grid]) is not System.Collections.IList all) continue;
+            if (grid.Rows.Count > 10) yield return $"{grid.Name} shows {grid.Rows.Count} rows";
+            var strip = grid.Parent?.Controls[grid.Name + "Pager"];
+            if (strip is null) yield return $"{grid.Name} has no page strip";
+            else if (grid.Visible && (!strip.Visible || strip.Top < grid.Bottom - 1)) yield return $"{grid.Name}'s page strip is hidden or overlaps it ({strip.Bounds} under {grid.Bounds})";
+        }
+
+        static IEnumerable<Control> Each(Control root)
+        {
+            foreach (Control c in root.Controls)
+            {
+                yield return c;
+                foreach (var inner in Each(c)) yield return inner;
+            }
+        }
     }
 
     /// <summary>
@@ -531,6 +581,28 @@ static class Lab2Probe
         }));
         // The scanner remembers it was on; later check-ins in this probe start folded, as before.
         desk.GetType("NTA_CRMS.Dialogs.CheckInForm")!.GetField("_scanOnOpen", Any)!.SetValue(null, false);
+
+        // ---- QA round (2026-12-16): the offer editor, each step of the campaign planner, the people chooser. All close
+        // with Cancel, so nothing is saved.
+        var offerOpen = desk.GetType("NTA_CRMS.Dialogs.OfferForm")!.GetMethod("Open", Any)!;
+        done.Add(Modal(() => offerOpen.Invoke(null, [form, services, null]), "dlg-offer"));
+        var wizardNew = desk.GetType("NTA_CRMS.Dialogs.CampaignWizardForm")!.GetMethod("New", Any)!;
+        for (var step = 0; step < 5; step++)
+        {
+            var s = step;
+            done.Add(Modal(() => wizardNew.Invoke(null, [form, services]), $"dlg-campaign-{s + 1}", f =>
+            {
+                f.GetType().GetMethod("ShowStep", Any)!.Invoke(f, [s]);
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 1500) Lab1Probe.Pump(100);   // the live count runs in the background
+            }));
+        }
+        var choose = desk.GetType("NTA_CRMS.Dialogs.PeopleListForm")!.GetMethod("Choose", Any)!;
+        done.Add(Modal(() => choose.Invoke(null, [form, services, new List<Guid>()]), "dlg-people-choose", f =>
+        {
+            var grid = (DataGridView)Field(f, "grid");
+            if (grid.Rows.Count > 10) throw new Exception($"the chooser shows {grid.Rows.Count} rows at once");
+        }));
 
         // ---- emails
         dynamic emails = Prop(services, "Emails");

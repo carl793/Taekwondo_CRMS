@@ -31,7 +31,7 @@ try
     var svc = new AthleteService(dbs, admin);
     var m = svc.NewAthlete(svc.LoadLookups());
     m.FirstName = "Sample"; m.LastName = "Athlete"; m.Birthdate = new DateOnly(2000, 1, 1); m.Gender = Genders.Female; m.WeightKg = 50; m.Specialization = Specializations.All[0];
-    m.EmergencyContact = "x 0917"; m.Email = "sample@example.com"; m.EmailOptIn = true;
+    m.EmergencyContact = "Mom 0917 123 4567"; m.Email = "sample@example.com"; m.EmailOptIn = true;
     m.MembershipPlanId = (Guid)svc.LoadLookups().MembershipPlanOptions()[0].Value!; m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today;
     m.AmountTendered = AthleteService.Derive(m, svc.LoadLookups()).AmountDue;
     var id = svc.Register(m).Value;

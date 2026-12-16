@@ -128,6 +128,20 @@ try
     var junk = Path.Combine(folder, "notes.jpg");
     File.WriteAllText(junk, "not a picture");
     Check(PhotoImage.FromFile(junk) is (null, { Length: > 0 }), "a file that isn't a picture is refused in words");
+
+    // QA round (2026-12-16): a PDF is never an athlete photo, by its name or by its contents.
+    var pdf = Path.Combine(folder, "id.pdf");
+    var renamed = Path.Combine(folder, "id-scan.jpg");
+    var pdfBytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n");
+    File.WriteAllBytes(pdf, pdfBytes);
+    File.WriteAllBytes(renamed, pdfBytes);
+    var (fromPdf, pdfError) = PhotoImage.FromFile(pdf);
+    var (fromRenamed, renamedError) = PhotoImage.FromFile(renamed);
+    Check(fromPdf is null && pdfError!.Contains("PDF") && fromRenamed is null && renamedError!.Contains("PDF document renamed"),
+        $"a PDF is refused, also when renamed .jpg: \"{pdfError}\" / \"{renamedError}\"");
+    Check(PhotoImage.FileFilter.Contains("*.jpg") && !PhotoImage.FileFilter.Contains("pdf", StringComparison.OrdinalIgnoreCase)
+          && PhotoImage.Sniff(pdfBytes) == "pdf" && PhotoImage.FileProblem(sideways) is null,
+        "the file dialog offers pictures only; a real JPEG passes the same check");
 }
 finally
 {

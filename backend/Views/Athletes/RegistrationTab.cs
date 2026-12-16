@@ -61,7 +61,7 @@ public partial class RegistrationTab : DataTabBase
         };
         LoadAsync(() => (Rows: _services.Athletes.List(filter), Total: _services.Athletes.CountAll()), data =>
         {
-            grid.DataSource = data.Rows;
+            GridPager.Bind(grid, data.Rows);
             lblCount.Text = $"Showing {data.Rows.Count} of {data.Total} athletes";
             UpdateButtons();
         });

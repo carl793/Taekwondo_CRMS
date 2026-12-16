@@ -39,8 +39,8 @@ public sealed class ProviderAuthService
     {
         var errors = new List<string>();
         email = email?.Trim() ?? "";
-        if (email.Length == 0 || !ContactRules.IsValidEmail(email)) errors.Add("Enter a valid email address.");
-        if (string.IsNullOrEmpty(password) || password.Length < 8) errors.Add("The password must be at least 8 characters.");
+        errors.AddIf(InputRules.Email(email, "Email", required: true));
+        errors.AddIf(InputRules.Password(password, email));
         if (password != confirm) errors.Add("The passwords don't match.");
         if (errors.Count > 0) return OperationResult<ProviderSession>.Fail(errors);
 

@@ -128,6 +128,7 @@ public class DataTabBase : UserControl
     protected void FilterChanged(object? sender, EventArgs e)
     {
         if (Loading) return;
+        GridPager.ToStart(this);   // a filtered list starts at page 1 (a reload after an edit keeps its page)
         if (sender is TextBox)
         {
             _debounce.Stop();

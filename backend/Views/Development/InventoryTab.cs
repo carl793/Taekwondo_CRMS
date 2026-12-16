@@ -19,6 +19,7 @@ public partial class InventoryTab : DataTabBase
     private Guid? _selected;
     private bool _binding;
     private int _movesVersion;
+    private Guid? _movesFor;     // the item whose movements are shown (another item starts at page 1)
 
     internal InventoryTab(AppServices services)
     {
@@ -86,9 +87,9 @@ public partial class InventoryTab : DataTabBase
             _binding = true;
             try
             {
-                grid.DataSource = rows;
-                var index = Math.Max(0, rows.FindIndex(r => r.ItemId == _selected));
-                if (rows.Count > 0) grid.CurrentCell = grid.Rows[index].Cells[nameof(InventoryItemRow.Item)];
+                GridPager.Bind(grid, rows);
+                if (!GridPager.Reveal(grid, r => ((InventoryItemRow)r).ItemId == _selected) && grid.Rows.Count > 0)
+                    grid.CurrentCell = grid.Rows[0].Cells[nameof(InventoryItemRow.Item)];
             }
             finally { _binding = false; }
             var low = rows.Count(r => r.IsLow);
@@ -141,11 +142,13 @@ public partial class InventoryTab : DataTabBase
         lblItem.Text = row?.Item ?? "Movements";
         lblItemHint.Text = row is null ? "" : $"{row.Stock} in stock · reorder at {row.Threshold}" + (row.Notice.Length > 0 ? $" · {row.Notice}" : "");
         var version = ++_movesVersion;
-        if (row is null) { gridMoves.DataSource = new List<StockMovementRow>(); return; }
+        var another = row?.ItemId != _movesFor;
+        _movesFor = row?.ItemId;
+        if (row is null) { GridPager.Bind(gridMoves, new List<StockMovementRow>(), fromStart: true); return; }
         try
         {
             var moves = await Task.Run(() => _services.Inventory.Movements(row.ItemId));
-            if (version == _movesVersion && !IsDisposed) gridMoves.DataSource = moves;
+            if (version == _movesVersion && !IsDisposed) GridPager.Bind(gridMoves, moves, fromStart: another);
         }
         catch (Exception ex)
         {

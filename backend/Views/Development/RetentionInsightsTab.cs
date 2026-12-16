@@ -31,7 +31,7 @@ public partial class RetentionInsightsTab : DataTabBase
         InitializeComponent();
         UiKit.StyleGrid(grid);
         UiKit.Primary(btnMain);
-        UiKit.Secondary(btnSecond, btnThird);
+        UiKit.Secondary(btnSecond, btnThird, btnNew);
         lblSummary.ForeColor = UiKit.Muted;
         if (!Skin.On) txtDetails.BackColor = UiKit.Canvas;
         GridSkin.Chips(grid, nameof(EvidenceRow.Verdict), nameof(CampaignItem.Status));
@@ -76,24 +76,24 @@ public partial class RetentionInsightsTab : DataTabBase
             switch (data)
             {
                 case EvidenceSummary s:
-                    grid.DataSource = s.Rows;
+                    GridPager.Bind(grid, s.Rows);
                     lblSummary.Text = s.Text;
                     lblCount.Text = $"{s.Rows.Count} rules and emails · {s.Rows.Count(r => r.CanApply)} with a suggestion you can apply";
                     break;
                 case List<OpportunityItem> o:
-                    grid.DataSource = o;
+                    GridPager.Bind(grid, o);
                     lblSummary.Text = o.Count == 0
                         ? "Nothing in the data calls for a campaign right now."
                         : "Found in the club's records today. Select one to read the numbers, then Create campaign to respond and measure the result.";
                     lblCount.Text = $"{o.Count} opportunit{(o.Count == 1 ? "y" : "ies")}";
                     break;
                 case List<CampaignItem> c:
-                    grid.DataSource = c;
+                    GridPager.Bind(grid, c);
                     lblSummary.Text = "Each campaign is compared with its group's own rate before it started (and with the held-back group, if one was kept).";
                     lblCount.Text = $"{c.Count} campaign{(c.Count == 1 ? "" : "s")} · {c.Count(x => x.StatusCode == CampaignStatuses.Active)} running";
                     break;
                 case List<ActionEffectRow> w:
-                    grid.DataSource = w;
+                    GridPager.Bind(grid, w);
                     lblSummary.Text = "Flags that have closed, by what staff logged on them. \"Came back\" can be one last visit; \"Kept\" counts athletes still members 30 days after their flag closed.";
                     lblCount.Text = $"{w.Sum(x => x.Flags)} closed flags";
                     break;
@@ -149,6 +149,7 @@ public partial class RetentionInsightsTab : DataTabBase
     {
         btnMain.Visible = _view != Works;
         btnSecond.Visible = btnThird.Visible = false;
+        btnNew.Visible = _view == Campaigns && _canWrite;   // QA round: plan one from scratch, not only from an opportunity
         switch (_view)
         {
             case Evidence:
@@ -176,7 +177,9 @@ public partial class RetentionInsightsTab : DataTabBase
                 btnSecond.Enabled = detail is { StatusCode: CampaignStatuses.Active } && _services.Session.CanRead(NTA.DOMAIN.Licensing.Features.Emails);
                 btnThird.Text = "Cancel campaign";
                 btnThird.Enabled = detail?.CanCancel == true;
-                txtDetails.Text = detail is null ? "Campaigns are created from an opportunity (step 2). Select one to see its basis and result." : Describe(detail);
+                txtDetails.Text = detail is null
+                    ? "Plan a campaign with New campaign, from an opportunity (step 2), or from a finding on the Reports page. Select one to see its basis and result."
+                    : Describe(detail);
                 break;
             default:
                 txtDetails.Text = "Each closed flag counts once under every kind of action logged on it. A flag closes by itself when the athlete checks in, " +
@@ -192,7 +195,8 @@ public partial class RetentionInsightsTab : DataTabBase
         var people = string.Join("\r\n", d.Targets.Take(40).Select(t => $"  {t.Name} · {t.Group}" +
             (t.Email.Length > 0 ? $" · email: {t.Email}" : "") + (t.Outcome.Length > 0 ? $" · {t.Outcome}" : "") + (t.On.Length > 0 ? $" ({t.On})" : "")));
         if (d.Targets.Count > 40) people += $"\r\n  …and {d.Targets.Count - 40} more";
-        return $"{d.Name} · {d.Goal} · {d.Status} · {AppClock.FormatDate(d.StartDate)} – {AppClock.FormatDate(d.EndDate)}, measured for {d.MeasureDays} days · offer: {d.Promo}\r\n\r\n" +
+        return $"{d.Name} · {d.Goal} · {d.Status} · {AppClock.FormatDate(d.StartDate)} – {AppClock.FormatDate(d.EndDate)}, measured for {d.MeasureDays} days\r\n" +
+               $"Who: {d.Audience}\r\nOffer: {d.Promo}\r\n\r\n" +
                $"Result: {d.Result.Text}\r\nBaseline: {d.Baseline}\r\n\r\nBased on: {d.Basis}\r\n\r\n{d.History}\r\n\r\nEmail: {d.Subject}\r\n\r\nPeople ({d.Targets.Count}):\r\n{people}";
     }
 
@@ -212,9 +216,8 @@ public partial class RetentionInsightsTab : DataTabBase
                 if (UiKit.Check(owner, _services.Insights.ApplySuggestion(rule.RuleType), "Apply suggestion")) RefreshData();
                 break;
             case Opportunities when UiKit.SelectedRow<OpportunityItem>(grid) is { } o:
-                if (CampaignForm.Create(owner!, _services, o) is null) return;
-                UiKit.ShowInfo(owner, "The campaign is saved as a draft. Select it and click Start campaign when you are ready: that fixes the baseline and drafts the emails for review.", "Campaign created");
-                Pills.Select(flpView, Campaigns, raise: true);
+                if (CampaignWizardForm.FromOpportunity(owner!, _services, o) is null) return;
+                Created(owner);
                 break;
             case Campaigns when UiKit.SelectedRow<CampaignItem>(grid) is { } c:
                 if (c.StatusCode == CampaignStatuses.Draft)
@@ -235,6 +238,21 @@ public partial class RetentionInsightsTab : DataTabBase
                 }
                 break;
         }
+    }
+
+    /// <summary>Campaigns → New campaign: planned from scratch (who, offer, message), saved as a draft.</summary>
+    private void btnNew_Click(object? sender, EventArgs e)
+    {
+        var owner = FindForm();
+        if (CampaignWizardForm.New(owner!, _services) is not null) Created(owner);
+    }
+
+    private void Created(Form? owner)
+    {
+        UiKit.ShowInfo(owner, "The campaign is saved as a draft. Select it and click Start campaign when you are ready: that finds its group again, " +
+                              "fixes the baseline and drafts the emails for review.", "Campaign created");
+        if (_view == Campaigns) RefreshData();
+        else Pills.Select(flpView, Campaigns, raise: true);
     }
 
     /// <summary>Campaigns: the Emails tab, where the drafts are reviewed and sent.</summary>

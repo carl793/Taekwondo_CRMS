@@ -2,6 +2,7 @@
 using NTA.APPLICATION.Models;
 using NTA.DOCUMENTS;
 using NTA.DOMAIN.Common;
+using NTA_CRMS.Dialogs;
 using NTA_CRMS.UI;
 using NTA_CRMS.UI.Theme;
 
@@ -11,7 +12,8 @@ namespace NTA_CRMS.Views.Reports;
 /// Reports (Admin; version 3): the key figures in four strips, each compared with the period of equal
 /// length before it (point at a number for how it is counted and what it was before); six graphs,
 /// three to a row, each with its own filter beside its title (point at a bar or a point to read its
-/// values, or show its table); unpaid balances by age; and export to PDF or Excel. The period is
+/// values, or show its table); unpaid balances by age; and export to PDF (QA round, 2026-12-16: PDF only, a
+/// locked snapshot; no Excel, which could be changed after it was handed in). The period is
 /// picked with the pills or the date field. The exports hold the report's own graphs, unchanged.
 /// </summary>
 public partial class ReportsTab : DataTabBase
@@ -38,6 +40,8 @@ public partial class ReportsTab : DataTabBase
     private readonly List<Panel> _strips = new();
     private readonly List<GraphCard> _graphs = new();
     private Label? _compare;
+    private FindingsCard? _flags;
+    private bool _flagsOpen;   // "Flagged in this report" starts folded to one line; kept while the tab is open
     private Panel? _aging;
     private DataGridView? _agingTable;
     private ReportData? _data;
@@ -48,8 +52,7 @@ public partial class ReportsTab : DataTabBase
         _services = services;
         InitializeComponent();
         UiKit.Primary(btnPdf);   // the page's one main button (Angga, 2026-11-30)
-        UiKit.Secondary(btnExcel);
-        btnPdf.Enabled = btnExcel.Enabled = false;
+        btnPdf.Enabled = false;
         pnlScroll.Resize += (_, _) => LayoutContent();
         pnlScroll.AutoScrollMargin = new Size(0, Px(14));   // the last card's shadow stays in view at the end
         Disposed += (_, _) => _tip.Dispose();
@@ -60,10 +63,13 @@ public partial class ReportsTab : DataTabBase
     }
 
     public override string HelpText =>
+        "\"Flagged in this report\" comes first: figures that crossed a written-down line (each says which rule, and the numbers), with one " +
+        "suggested action each: plan a campaign (saved as a draft), or set up an automatic email.\r\n" +
         "The key figures of the period, each compared with the period of equal length just before it: point at a number to read how it " +
         "is counted and what it was before. Six graphs follow, each with its own filter beside its title; point at a bar or a point to read " +
         "its values, or show its table. Unpaid balances by age close the page.\r\n" +
-        "Export PDF and Export Excel save the whole report, with the graphs as the report draws them (the graph filters here are for the screen).";
+        "Export PDF saves the whole report as a locked snapshot (it can be opened and printed, not edited), with the graphs as the report " +
+        "draws them (the graph filters here are for the screen). Each export gets a reference number, kept in the audit log.";
 
     public override string HelpNote => "Income only (no expenses), so the money figures are revenue, not profit.";
 
@@ -123,7 +129,7 @@ public partial class ReportsTab : DataTabBase
         var dark = Look.Current.Dark;
         var branches = UiKit.SelectedCode(cboBranches);
         var shown = _graphs.Count > 0 ? _shown : null;
-        btnPdf.Enabled = btnExcel.Enabled = false;
+        btnPdf.Enabled = false;
         LoadAsync(() =>
         {
             _services.Retention.Refresh();
@@ -151,7 +157,7 @@ public partial class ReportsTab : DataTabBase
                 return;
             }
             _data = x.Result.Value!;   // always the fresh report: the exports print its own time
-            btnPdf.Enabled = btnExcel.Enabled = true;
+            btnPdf.Enabled = true;
             var images = x.Images;
             if (images is null)
             {
@@ -179,7 +185,7 @@ public partial class ReportsTab : DataTabBase
         System.Text.Json.JsonSerializer.Serialize(new
         {
             data.Period, data.ComparedWith, data.Scope, data.Branch, branches,
-            data.Kpis, data.Aging,
+            data.Kpis, data.Aging, data.Findings,
             Charts = charts.Select(c => new { c.Title, c.Subtitle, c.Kind, c.IsMoney, c.LabelHeader, c.EmptyText, c.Labels, Series = c.Series.Select(s => new { s.Name, s.Values }) }),
             Narrowed = narrowed.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}"),
             size.Width, size.Height, dark
@@ -271,6 +277,7 @@ public partial class ReportsTab : DataTabBase
         _strips.Clear();
         _graphs.Clear();
         _compare = null;
+        _flags = null;
         _aging = null;
         _agingTable = null;
         _detail = null;   // disposed with the page's other controls; reopened by Build when a figure was open
@@ -289,6 +296,10 @@ public partial class ReportsTab : DataTabBase
                    (UiKit.SelectedCode(cboBranches) is not null ? $"   Branches: {data.Scope}" : "")
         };
         pnlScroll.Controls.Add(_compare);
+
+        // QA round: what the figures flag comes first, each with its rule and one suggested action.
+        _flags = new FindingsCard(this, data);
+        pnlScroll.Controls.Add(_flags.Panel);
 
         var rows = new List<FlowLayoutPanel>();
         _numbers.Clear();
@@ -432,6 +443,12 @@ public partial class ReportsTab : DataTabBase
         var y = pad;
         Place(_compare, pad, y, width, Px(24));
         y += Px(32);
+        if (_flags is not null)
+        {
+            var height = _flags.Arrange(width);
+            Place(_flags.Panel, pad, y, width, height);
+            y += height + gap;
+        }
         if (_strips.Count > 0)
         {
             var stripWidth = (width - gap) / 2;
@@ -524,14 +541,167 @@ public partial class ReportsTab : DataTabBase
 
     // ---------------------------------------------------------------- export
 
+    /// <summary>
+    /// The report as a locked PDF snapshot (the only export, QA round): a reference number on every page, and the export
+    /// kept in the audit log under that number once the file is written.
+    /// </summary>
     private void btnPdf_Click(object? sender, EventArgs e)
     {
-        if (_data is { } d) FileSaver.Save(FindForm(), d.FileName, ".pdf", () => ReportExport.ToPdf(d));
+        if (_data is not { } d) return;
+        var reference = NTA.APPLICATION.Services.ReportService.NewReference(AppClock.UtcNow);
+        FileSaver.Save(FindForm(), $"{d.FileName}-{reference}", ".pdf", () => ReportExport.ToPdf(d, reference),
+            saved: () => UiKit.Check(FindForm(), _services.Reports.RecordExport(d, reference), "Export"));
     }
 
-    private void btnExcel_Click(object? sender, EventArgs e)
+    // ---------------------------------------------------------------- flagged in this report
+
+    /// <summary>A finding's action: plan a campaign from it, or set up the automatic email it names.</summary>
+    private void Act(ReportFinding f)
     {
-        if (_data is { } d) FileSaver.Save(FindForm(), d.FileName, ".xlsx", () => ReportExport.ToXlsx(d));
+        var owner = FindForm()!;
+        if (_data is not { } report) return;
+        if (f.Action == FindingActions.Campaign)
+        {
+            if (CampaignWizardForm.FromFinding(owner, _services, f, report) is null) return;
+            UiKit.ShowInfo(owner, "The campaign is saved as a draft in Development & Retention → Retention Insights → 3 Act: Campaigns. " +
+                                  "Start it there when you are ready: nothing is sent before that, and its emails are drafts for review.", "Campaign planned");
+        }
+        else if (!AutomaticEmailForm.Open(owner, _services, f.TemplateType, f.TriggerKind)) return;
+        RefreshData();   // "Already planned", or the email's new state
+    }
+
+    /// <summary>
+    /// "Flagged in this report": one row per finding (how serious, what, the numbers, the rule, the suggestion) with its
+    /// action on the right. Actions only where they can be carried out: this branch's report, and the right role.
+    /// </summary>
+    private sealed class FindingsCard
+    {
+        private sealed record Row(ReportFinding Finding, Panel Line, Label Level, Label Title, Label Evidence, Label Rule, Label Suggestion, Button? Action, Label? Note);
+
+        private readonly ReportsTab _tab;
+        private readonly Label _title = new() { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = UiKit.Ink, Font = new Font("Segoe UI", 11F, FontStyle.Bold), Text = "Flagged in this report" };
+        private readonly Label _subtitle = new() { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Muted };
+        private readonly Label _summary = new() { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = UiKit.Ink };
+        private readonly Button _toggle = new() { Name = "btnFindingsToggle", UseMnemonic = false };
+        private readonly List<Row> _rows = new();
+
+        public Panel Panel { get; } = new() { BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White, Name = "pnlFindings" };
+
+        public FindingsCard(ReportsTab tab, ReportData data)
+        {
+            _tab = tab;
+            Panel.Controls.AddRange([_title, _summary, _toggle, _subtitle]);
+            var serious = data.Findings.Count(f => f.Level == FindingLevels.NeedsAttention);
+            // Folded (the default): one line with the count and what was flagged; the KPIs and graphs follow right under it.
+            _title.Text = data.Findings.Count == 0 ? "Flagged in this report: nothing"
+                : $"Flagged in this report: {data.Findings.Count}" + (serious > 0 ? $" ({serious} need{(serious == 1 ? "s" : "")} attention)" : "");
+            _summary.Text = data.Findings.Count == 0 ? "No figure crossed a warning line in this period."
+                : string.Join("   ·   ", data.Findings.Select(f => f.Title));
+            _toggle.Visible = data.Findings.Count > 0;
+            UiKit.Secondary(_toggle);
+            _toggle.Click += (_, _) =>
+            {
+                _tab._flagsOpen = !_tab._flagsOpen;
+                _tab.LayoutContent();
+            };
+            _subtitle.Text = data.Findings.Count == 0
+                ? $"Nothing crossed a warning line in this period. Checked: {FindingCodes.Checked}."
+                : $"{data.Findings.Count} figure{(data.Findings.Count == 1 ? "" : "s")} crossed a written-down line" +
+                  (serious > 0 ? $" ({serious} need{(serious == 1 ? "s" : "")} attention)" : "") +
+                  ". Each says which rule flagged it and suggests one action. Checked: " + FindingCodes.Checked + ".";
+            var session = tab._services.Session;
+            var canPlan = tab._services.Campaigns.CanWrite;
+            var canEmail = session.IsAdmin && session.CanWrite(NTA.DOMAIN.Licensing.Features.Configuration);
+            foreach (var f in data.Findings)
+            {
+                var line = new Panel { Height = 1, BackColor = UiKit.Line };
+                var level = new Label { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Muted, Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), Text = $"{f.Level.ToUpperInvariant()}   ·   {f.Area.ToUpperInvariant()}" };
+                if (Skin.On) Skin.SetRole(level, Role.Eyebrow);
+                var title = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = UiKit.Ink, Font = new Font("Segoe UI", 10F, FontStyle.Bold), Text = f.Title };
+                var evidence = new Label { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Ink, Text = f.Evidence };
+                var rule = new Label { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Muted, Text = "Why flagged: " + f.Rule };
+                var suggestion = new Label { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Ink, Text = "Suggested: " + f.Suggestion };
+                Button? action = null;
+                string? note = null;
+                if (f.Action.Length == 0) note = null;
+                else if (!data.ThisBranchOnly) note = "Act on it from this branch's own report (Branches: this branch).";
+                else if (f.PlannedAs is { } planned) note = $"Already planned: {planned}. See Retention Insights → 3 Act: Campaigns.";
+                else if (f.Action == FindingActions.Campaign && !canPlan) note = "Campaigns are planned by a Manager or an Admin.";
+                else if (f.Action == FindingActions.AutomaticEmail && !canEmail) note = "Automatic emails are set by an Admin at the Main branch (Business → Configuration).";
+                else
+                {
+                    action = new Button { Text = f.ActionText, Name = "btnFinding" + _rows.Count, UseMnemonic = false };
+                    UiKit.Secondary(action);
+                    var finding = f;
+                    action.Click += (_, _) => _tab.Act(finding);
+                    note = f.ReachText;   // how many the suggested group finds today
+                }
+                var noteLabel = note is null ? null : new Label { AutoSize = false, UseMnemonic = false, ForeColor = UiKit.Muted, Text = note };
+                Panel.Controls.AddRange(new Control?[] { line, level, title, evidence, rule, suggestion, action, noteLabel }.OfType<Control>().ToArray());
+                _tab._tip.SetToolTip(title, $"{f.Title}\r\n{f.Evidence}\r\nWhy flagged: {f.Rule}");
+                _rows.Add(new Row(f, line, level, title, evidence, rule, suggestion, action, noteLabel));
+            }
+        }
+
+        /// <summary>Lays the rows out for <paramref name="width"/>; returns the card's height.</summary>
+        public int Arrange(int width)
+        {
+            int Px(float v) => _tab.Px(v);
+            int pad = Px(18), inner = width - 2 - 2 * pad, side = Px(190), gutter = Px(16);
+            int Tall(Label label, int w) => TextRenderer.MeasureText(label.Text, label.Font, new Size(Math.Max(Px(60), w), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Px(2);
+            var open = _tab._flagsOpen && _rows.Count > 0;
+            var toggleWidth = _toggle.Visible ? Px(150) : 0;
+            var y = Px(14);
+            _title.Bounds = new Rectangle(pad, y, inner - toggleWidth - gutter, Px(24));
+            _toggle.Text = open ? "Hide details ▴" : "Show details ▾";
+            if (_toggle.Visible) _toggle.Bounds = new Rectangle(pad + inner - toggleWidth, y, toggleWidth, Px(32));
+            _summary.Visible = !open;
+            _subtitle.Visible = open;
+            foreach (var r in _rows)
+                foreach (var c in new Control?[] { r.Line, r.Level, r.Title, r.Evidence, r.Rule, r.Suggestion, r.Action, r.Note })
+                    if (c is not null) c.Visible = open;
+            y += Px(26);
+            if (!open)
+            {
+                _summary.Bounds = new Rectangle(pad, y, inner - toggleWidth - gutter, Px(22));
+                return y + Px(22) + Px(12);
+            }
+            var h = Tall(_subtitle, inner);
+            _subtitle.Bounds = new Rectangle(pad, y, inner, h);
+            y += h + Px(10);
+            var text = inner - side - gutter;
+            foreach (var r in _rows)
+            {
+                r.Line.Bounds = new Rectangle(pad, y, inner, 1);
+                y += Px(10);
+                var top = y;
+                r.Level.Bounds = new Rectangle(pad, y, text, Px(18));
+                y += Px(18);
+                r.Title.Bounds = new Rectangle(pad, y, text, Px(22));
+                y += Px(23);
+                foreach (var label in new[] { r.Evidence, r.Rule, r.Suggestion })
+                {
+                    h = Tall(label, text);
+                    label.Bounds = new Rectangle(pad, y, text, h);
+                    y += h + Px(3);
+                }
+                var right = pad + inner - side;
+                var sideBottom = top + Px(18);
+                if (r.Action is { } button)
+                {
+                    button.Bounds = new Rectangle(right, sideBottom, side, Px(32));
+                    sideBottom = button.Bottom;
+                }
+                if (r.Note is { } note)
+                {
+                    h = Tall(note, side);
+                    note.Bounds = new Rectangle(right, sideBottom + Px(4), side, h);
+                    sideBottom = note.Bottom;
+                }
+                y = Math.Max(y, sideBottom) + Px(8);
+            }
+            return y + Px(8);
+        }
     }
 
     // ---------------------------------------------------------------- one graph

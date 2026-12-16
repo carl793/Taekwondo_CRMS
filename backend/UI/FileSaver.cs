@@ -5,7 +5,8 @@ namespace NTA_CRMS.UI;
 /// <summary>Saves an exported file where the user chooses, and offers to open it.</summary>
 internal static class FileSaver
 {
-    public static void Save(IWin32Window? owner, string fileName, string extension, Func<byte[]> build)
+    /// <param name="saved">Runs once the file is written (a report export is then kept in the audit log).</param>
+    public static void Save(IWin32Window? owner, string fileName, string extension, Func<byte[]> build, Action? saved = null)
     {
         using var dialog = new SaveFileDialog
         {
@@ -26,6 +27,7 @@ internal static class FileSaver
             return;
         }
         finally { Cursor.Current = Cursors.Default; }
+        saved?.Invoke();
         if (!UiKit.Confirm(owner, $"Saved:\n{dialog.FileName}\n\nOpen it now?", "Export")) return;
         try { Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true }); }
         catch (Exception) { UiKit.ShowInfo(owner, "No program is set up to open this kind of file. It is saved at:\n" + dialog.FileName, "Export"); }

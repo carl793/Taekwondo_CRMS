@@ -96,10 +96,8 @@ public sealed class EmailQueueService : ServiceBase
     public OperationResult Approve(Guid emailId, string subject, string body)
     {
         if (DenyWrite(Features.Emails) is { } locked) return locked;
-        if (string.IsNullOrWhiteSpace(subject)) return OperationResult.Fail("Subject is required.");
-        if (subject.Trim().Length > 300) return OperationResult.Fail("Subject: at most 300 characters.");
-        if (string.IsNullOrWhiteSpace(body)) return OperationResult.Fail("Body is required.");
-        if (body.Trim().Length > 4000) return OperationResult.Fail("Message: at most 4,000 characters.");
+        if (InputRules.Text(subject, "Subject", 300, required: true, multiline: false) is { } badSubject) return OperationResult.Fail(badSubject);
+        if (InputRules.Text(body, "Message", 4000, required: true) is { } badBody) return OperationResult.Fail(badBody);
         return Transition(emailId, [EmailStatuses.DraftPendingReview], AuditActions.EmailApprove, e =>
         {
             e.Subject = subject.Trim();

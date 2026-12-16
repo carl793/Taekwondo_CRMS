@@ -16,14 +16,57 @@ public static class PhotoImage
     /// <summary>Picture files the photo dialog offers.</summary>
     public const string FileFilter = "Pictures (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp";
 
+    /// <summary>The only kinds of file a photo may come from (the dialog's filter can be bypassed by typing a name).</summary>
+    public static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".bmp"];
+
+    /// <summary>The shortest side a usable photo needs, in pixels (an icon or thumbnail would print as a blur).</summary>
+    public const int MinSide = 150;
+
+    /// <summary>What the first bytes of a file say it is: "jpeg", "png", "bmp", "pdf", or null for anything else.</summary>
+    public static string? Sniff(ReadOnlySpan<byte> head) => head switch
+    {
+        [0xFF, 0xD8, 0xFF, ..] => "jpeg",
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ..] => "png",
+        [0x42, 0x4D, ..] => "bmp",
+        [0x25, 0x50, 0x44, 0x46, ..] => "pdf",   // %PDF
+        _ => null
+    };
+
+    /// <summary>
+    /// Why a file can't be an athlete photo, or null when it can (QA round, 2026-12-16: "disable the ability to attach
+    /// pdfs as athlete images"). The name must end in .jpg, .jpeg, .png or .bmp AND the contents must really be one of
+    /// those: a PDF (or any document) is refused even when renamed to .jpg.
+    /// </summary>
+    public static string? FileProblem(string path)
+    {
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        const string onlyPictures = "Choose a photo saved as JPG, PNG or BMP.";
+        if (extension == ".pdf") return "A PDF document can't be used as an athlete photo. " + onlyPictures;
+        if (!Extensions.Contains(extension)) return $"\"{Path.GetFileName(path)}\" is not a picture file. " + onlyPictures;
+        var info = new FileInfo(path);
+        if (!info.Exists) return "That file no longer exists.";
+        if (info.Length == 0) return "That file is empty.";
+        if (info.Length > 40L * 1024 * 1024) return "That file is larger than 40 MB.";
+        Span<byte> head = stackalloc byte[8];
+        using (var stream = File.OpenRead(path)) head = head[..stream.Read(head)];
+        return Sniff(head) switch
+        {
+            "pdf" => "That file is a PDF document renamed as a picture, so it can't be used as an athlete photo. " + onlyPictures,
+            null => "That file is not really a JPG, PNG or BMP picture (its contents don't match its name). " + onlyPictures,
+            _ => null
+        };
+    }
+
     /// <summary>A picked file as the stored photo, or an error message.</summary>
     public static (byte[]? Jpeg, string? Error) FromFile(string path)
     {
         try
         {
-            if (new FileInfo(path).Length > 40L * 1024 * 1024) return (null, "That file is larger than 40 MB.");
+            if (FileProblem(path) is { } problem) return (null, problem);
             using var stream = File.OpenRead(path);
             using var image = Image.FromStream(stream, useEmbeddedColorManagement: false, validateImageData: true);
+            if (Math.Min(image.Width, image.Height) < MinSide)
+                return (null, $"That picture is too small ({image.Width} × {image.Height} pixels). Use one at least {MinSide} pixels on each side.");
             using var upright = Upright(image);
             using var square = Square(upright, Size);
             return (Jpeg(square), null);

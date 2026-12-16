@@ -345,13 +345,23 @@ public partial class AthleteProfileForm : Form
             y += 28;
             return;
         }
-        var grid = new DataGridView { Location = new Point(0, y), Size = new Size(800, Math.Min(32 + rows.Count * 30, 200)) };
+        // Ten rows a page with no inner scrolling (QA round): the table fits the page; the « ‹ › » strip shows under it
+        // only when there is more than one page.
+        var grid = new DataGridView { Location = new Point(0, y), Size = new Size(800, 200) };
         UiKit.StyleGrid(grid);
-        grid.DataSource = rows.Count > 0 && rows[0] is ProfilePromotion
-            ? rows.Cast<ProfilePromotion>().ToList()
-            : (object)rows.Cast<ProfileTournament>().ToList();
-        pnlDevelopment.Controls.Add(grid);
-        y += grid.Height + 8;
+        pnlDevelopment.Controls.Add(grid);   // the skin sets its row height here
+        grid.Height = grid.ColumnHeadersHeight + Math.Min(rows.Count, GridPager.PageSize) * grid.RowTemplate.Height + 3;
+        var paged = rows.Count > GridPager.PageSize;
+        if (paged) grid.Height += GridPager.StripHeight(grid);   // the strip takes its height from the table
+        if (rows[0] is ProfilePromotion) Show(rows.Cast<ProfilePromotion>().ToList());
+        else Show(rows.Cast<ProfileTournament>().ToList());
+        y = (paged ? GridPager.For(grid).Bottom : grid.Bottom) + 8;
+
+        void Show<T>(List<T> list)
+        {
+            if (paged) GridPager.Bind(grid, list);
+            else grid.DataSource = list;
+        }
     }
 
     private void btnEdit_Click(object? sender, EventArgs e)

@@ -90,7 +90,9 @@ public sealed class AthleteService : ServiceBase
             EnrollmentDate = today,
             MembershipStartDate = today,              // defaults to Enrollment Date
             EmailOptIn = false,
-            PaymentDate = today                       // "Received at" defaults to today
+            PaymentDate = today,                      // "Received at" defaults to today
+            // A walk-in: the promos for everyone (no campaign has sent this person anything yet).
+            Offers = OfferEligibility.Choices(lookups, new OfferEligibility.Facts([], []), today)
         };
     }
 
@@ -202,6 +204,8 @@ public sealed class AthleteService : ServiceBase
         var athlete = new Athlete();
         var errors = AthleteFormMapper.Apply(athlete, model, lookups, AppClock.Today, isNew: true);
         errors.AddRange(RegistrationPayment.Validate(model, lookups, AppClock.Today));
+        if (OfferEligibility.Problem(db, lookups, model.PromoId, athleteId: null, leadId: null, membershipCharge: true, AppClock.Today) is { } offer && !errors.Contains(offer))
+            errors.Add(offer);
         if (RegistrationPayment.LateProblem(Session, model) is { } late) errors.Add(late);
         if (errors.Count > 0) return OperationResult<Guid>.Fail(errors);
 
@@ -284,6 +288,7 @@ public sealed class AthleteService : ServiceBase
         if (DenyWrite(Features.Registration) is { } locked) return locked;
         if (Deny(UserRoles.Manager, "replace an athlete's QR code") is { } denied) return denied;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to replace a QR code (e.g. the card was lost).");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         using var db = Databases.Branch();
         var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == athleteId);
         if (athlete is null) return OperationResult.Fail("Athlete not found.");
@@ -302,6 +307,7 @@ public sealed class AthleteService : ServiceBase
         if (DenyWrite(Features.Registration) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "correct an athlete's belt") is { } denied) return denied;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to correct a belt.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         var lookups = LoadLookups();
         var belt = lookups.BeltRanks.FirstOrDefault(b => b.BeltRankId == beltRankId);
         if (belt is null) return OperationResult.Fail("Choose the correct belt.");
@@ -328,6 +334,7 @@ public sealed class AthleteService : ServiceBase
         if (DenyWrite(Features.Registration) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "correct membership dates") is { } denied) return denied;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required to correct membership dates.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         var lookups = LoadLookups();
         var today = AppClock.Today;
         using var db = Databases.Branch();
@@ -403,6 +410,7 @@ public sealed class AthleteService : ServiceBase
         if (DenyWrite(Features.Registration) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "suspend or reinstate a membership") is { } denied) return denied;
         if (suspend && Clean(reason) is null) return OperationResult.Fail("A reason is required to suspend a membership.");
+        if (Clean(reason) is { } given && InputRules.Reason(given) is { } badReason) return OperationResult.Fail(badReason);
 
         using var db = Databases.Branch();
         var athlete = db.Athletes.FirstOrDefault(a => a.AthleteId == athleteId);

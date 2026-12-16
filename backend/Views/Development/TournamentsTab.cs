@@ -111,9 +111,9 @@ public partial class TournamentsTab : DataTabBase
             _binding = true;
             try
             {
-                gridEvents.DataSource = rows;
-                var index = Math.Max(0, rows.FindIndex(r => r.TournamentId == _selected));
-                if (rows.Count > 0) gridEvents.CurrentCell = gridEvents.Rows[index].Cells[nameof(TournamentItem.Tournament)];
+                GridPager.Bind(gridEvents, rows);
+                if (!GridPager.Reveal(gridEvents, r => ((TournamentItem)r).TournamentId == _selected) && gridEvents.Rows.Count > 0)
+                    gridEvents.CurrentCell = gridEvents.Rows[0].Cells[nameof(TournamentItem.Tournament)];
             }
             finally { _binding = false; }
             Select(rows.Count == 0 ? null : UiKit.SelectedRow<TournamentItem>(gridEvents)?.TournamentId);
@@ -144,6 +144,7 @@ public partial class TournamentsTab : DataTabBase
 
     private void ShowDetail(TournamentDetail? d)
     {
+        var another = d?.Form.TournamentId != _detail?.Form.TournamentId;
         _detail = d;
         lblEvent.Text = d?.Form.Name ?? "No tournament selected";
         lblInfo.Text = d is null ? "Choose an event on the left, or create one."
@@ -157,7 +158,7 @@ public partial class TournamentsTab : DataTabBase
             : $"{d.Money.Active} entr{(d.Money.Active == 1 ? "y" : "ies")} · {d.Money.Settled} settled · {d.Money.Owed} unpaid ({AppClock.FormatMoney(d.Money.Outstanding)}) · collected {AppClock.FormatMoney(d.Money.Collected)}" +
               (d.Money.Refunded > 0 ? $" · refunded {AppClock.FormatMoney(d.Money.Refunded)}" : "");
         // Age, gender, level, weight and weight class are in the division text (and in the exports).
-        grid.DataSource = d?.Entries ?? [];
+        GridPager.Bind(grid, d?.Entries ?? [], fromStart: another);
         UpdateButtons();
     }
 

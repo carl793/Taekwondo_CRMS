@@ -66,7 +66,7 @@ public partial class EmailsTab : DataTabBase
             return (Rows: _services.Emails.List(filter), run.NoAddress);
         }, data =>
         {
-            grid.DataSource = data.Rows;
+            GridPager.Bind(grid, data.Rows);
             lblCount.Text = $"Showing {data.Rows.Count} email(s)" + (data.NoAddress > 0 ? $" · {data.NoAddress} more due, but no email address on file" : "");
             UpdateButtons();
         });

@@ -1,6 +1,6 @@
-using System.Net.Mail;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Entities.Branch;
+using NTA.DOMAIN.Entities.Club;
 
 namespace NTA.DOMAIN.Services;
 
@@ -9,13 +9,13 @@ namespace NTA.DOMAIN.Services;
 
 public static class ContactRules
 {
-    /// <summary>Blank is valid (field is optional); anything typed must be a real address.</summary>
-    public static bool IsValidEmail(string? email)
-    {
-        if (string.IsNullOrWhiteSpace(email)) return true;
-        var trimmed = email.Trim();
-        return MailAddress.TryCreate(trimmed, out var parsed) && parsed.Address == trimmed;
-    }
+    /// <summary>
+    /// Blank is valid (field is optional); anything typed must be a real address. Since the QA round (2026-12-16)
+    /// this is the strict check of <see cref="InputRules.Email"/>: MailAddress accepted "name@club" (no ending)
+    /// and misspelled providers such as "gmail.con", which can never be delivered.
+    /// </summary>
+    public static bool IsValidEmail(string? email) =>
+        string.IsNullOrWhiteSpace(email) || InputRules.Email(email) is null;
 }
 
 public static class MembershipRules
@@ -48,6 +48,23 @@ public static class PricingRules
 {
     public static bool IsPromoAvailable(bool isActive, DateOnly? validFrom, DateOnly? validTo, DateOnly today) =>
         isActive && (validFrom is null || validFrom <= today) && (validTo is null || today <= validTo);
+
+    /// <summary>
+    /// Why a promo can't be used on this charge, for this person, today (null = it can). QA round, 2026-12-16: a promo
+    /// says who may use it. The facts come from the caller: whether the charge is a membership (enrolment or renewal),
+    /// whether a running campaign sent this promo to the person (not held back), and when they used it before.
+    /// </summary>
+    public static string? PromoProblem(Promo promo, DateOnly today, bool membershipCharge, bool sentByCampaign, DateOnly? usedOn)
+    {
+        if (!IsPromoAvailable(promo.IsActive, promo.ValidFrom, promo.ValidTo, today)) return "The selected discount is not available today.";
+        if (promo.MembershipOnly && !membershipCharge)
+            return $"The selected discount ({promo.Name}) is for memberships only (enrolment and renewals).";
+        if (promo.Eligibility == PromoEligibility.CampaignOnly && !sentByCampaign)
+            return $"The selected discount ({promo.Name}) is only for the people a running campaign sent it to.";
+        if (promo.OncePerPerson && usedOn is { } used)
+            return $"The selected discount ({promo.Name}) can be used once per person, and this athlete used it on {used:MMM d, yyyy}.";
+        return null;
+    }
 
     /// <summary>Discount in pesos, rounded to centavos and never more than the list price.</summary>
     public static decimal Discount(decimal listPrice, string? discountType, decimal discountValue)
@@ -288,16 +305,19 @@ public static class LeadRules
     public static List<string> Validate(Lead lead, string? inquiryReasonName)
     {
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(lead.FirstName)) errors.Add("First name is required.");
-        if (string.IsNullOrWhiteSpace(lead.LastName)) errors.Add("Last name is required.");
+        errors.AddIf(InputRules.PersonName(lead.FirstName, "First name"));
+        errors.AddIf(InputRules.PersonName(lead.LastName, "Last name"));
+        errors.AddIf(InputRules.PersonName(lead.GuardianName, "Guardian name", required: false, max: 200));
         if (string.IsNullOrWhiteSpace(lead.ContactNumber) && string.IsNullOrWhiteSpace(lead.Email))
             errors.Add("Enter at least one of Contact Number or Email.");
-        if (!ContactRules.IsValidEmail(lead.Email)) errors.Add("Email address is not valid.");
+        errors.AddIf(InputRules.Phone(lead.ContactNumber, "Contact number"));
+        errors.AddIf(InputRules.Email(lead.Email));
         if (!LeadSources.All.Contains(lead.Source)) errors.Add("Source is required.");
         if (lead.InquiryReasonId == Guid.Empty || inquiryReasonName is null) errors.Add("Inquiry reason is required.");
         if (string.Equals(inquiryReasonName, OtherInquiryReasonName, StringComparison.OrdinalIgnoreCase)
             && string.IsNullOrWhiteSpace(lead.InterestNotes))
             errors.Add("Interest notes are required when the inquiry reason is \"Other\".");
+        else errors.AddIf(InputRules.Text(lead.InterestNotes, "Interest notes", 1000));
         if (lead.AssignedTo == Guid.Empty) errors.Add("Assigned To is required.");
         if (!LeadStatuses.All.Contains(lead.Status)) errors.Add("Status is not valid.");
         return errors;

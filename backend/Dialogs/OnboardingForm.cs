@@ -25,6 +25,8 @@ public partial class OnboardingForm : Form
         _workstation = workstation;
         _summary = summary;
         InitializeComponent();
+        InputGuard.Names(txtName);   // typing guards; the service checks every rule on save
+        InputGuard.Emails(txtEmail);
         Skin.Attach(this);
         UnsavedChanges.Guard(this);   // Cancel, Esc or X asks before typed details are lost
         if (Skin.On) Skin.SetRole(lblTitle, Role.Title);

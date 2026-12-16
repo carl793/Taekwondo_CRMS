@@ -26,6 +26,7 @@ partial class RetentionInsightsTab
         pnlActions = new Panel();
         lblSummary = new Label();
         btnSecond = new Button();
+        btnNew = new Button();
         btnThird = new Button();
         pnlToolbar = new Panel();
         flpView = new FlowLayoutPanel();
@@ -108,6 +109,7 @@ partial class RetentionInsightsTab
         pnlActions.Controls.Add(lblSummary);
         pnlActions.Controls.Add(btnSecond);
         pnlActions.Controls.Add(btnThird);
+        pnlActions.Controls.Add(btnNew);
         pnlActions.Dock = DockStyle.Top;
         pnlActions.Location = new Point(20, 60);
         pnlActions.Name = "pnlActions";
@@ -120,7 +122,7 @@ partial class RetentionInsightsTab
         lblSummary.ForeColor = Color.FromArgb(98, 112, 120);
         lblSummary.Location = new Point(2, 6);
         lblSummary.Name = "lblSummary";
-        lblSummary.Size = new Size(760, 46);
+        lblSummary.Size = new Size(626, 46);
         lblSummary.TabIndex = 0;
         //
         // btnSecond
@@ -142,6 +144,16 @@ partial class RetentionInsightsTab
         btnThird.TabIndex = 2;
         btnThird.Text = "Third";
         btnThird.Click += btnThird_Click;
+        //
+        // btnNew
+        //
+        btnNew.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnNew.Location = new Point(644, 11);
+        btnNew.Name = "btnNew";
+        btnNew.Size = new Size(126, 34);
+        btnNew.TabIndex = 3;
+        btnNew.Text = "New campaign";
+        btnNew.Click += btnNew_Click;
         //
         // pnlToolbar
         //
@@ -204,6 +216,7 @@ partial class RetentionInsightsTab
     private Panel pnlActions;
     private Label lblSummary;
     private Button btnSecond;
+    private Button btnNew;
     private Button btnThird;
     private Panel pnlToolbar;
     private FlowLayoutPanel flpView;

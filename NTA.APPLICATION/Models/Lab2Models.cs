@@ -202,6 +202,10 @@ public sealed class ReportData
     public List<ReportKpi> Kpis { get; init; } = new();
     public List<ReportChart> Charts { get; init; } = new();
     public List<AgingRow> Aging { get; init; } = new();
+    /// <summary>QA round: what the report's own figures flag, worst first (ReportService.Findings).</summary>
+    public List<ReportFinding> Findings { get; init; } = new();
+    /// <summary>The report covers only the signed-in branch: its findings can be acted on here.</summary>
+    public bool ThisBranchOnly { get; init; }
     /// <summary>The money behind the period, equal to the Revenue tab for the same dates.</summary>
     public decimal Collected { get; init; }
     public decimal Refunded { get; init; }

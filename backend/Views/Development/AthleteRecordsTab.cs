@@ -36,6 +36,8 @@ public partial class AthleteRecordsTab : DataTabBase
             (nameof(AthleteRecordItem.MembershipStatus), "Membership", 13),
             (nameof(AthleteRecordItem.ValidUntil), "Expires", 12),
             (nameof(AthleteRecordItem.LastCheckIn), "Last check-in", 13));
+        // Ten a page in both views: the cards show the page the pager is on.
+        GridPager.For(grid).PageChanged += () => { if (_cardsView) RenderCards(GridPager.For(grid).Current<AthleteRecordItem>().ToList()); };
         Pills.Set(flpView, [("table", "Table"), ("cards", "Cards")], "table", view =>
         {
             ShowView(cards: Equals(view, "cards"));
@@ -70,8 +72,8 @@ public partial class AthleteRecordsTab : DataTabBase
         };
         LoadAsync(() => _services.AthleteRecords.List(filter), rows =>
         {
-            if (_cardsView) RenderCards(rows);
-            else grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
+            if (_cardsView) RenderCards(GridPager.For(grid).Current<AthleteRecordItem>().ToList());
             var active = rows.Count(r => r.MembershipStatus == MembershipStatuses.Active);
             lblCount.Text = $"Showing {rows.Count} athlete(s) · {active} with an active membership" + (_cardsView ? " · click a card to open the profile" : "");
         });

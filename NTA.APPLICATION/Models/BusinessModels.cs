@@ -303,7 +303,8 @@ public sealed class CatalogRow
 
 /// <summary>
 /// Editor model shared by every catalog kind (one dialog). Which fields apply depends on Kind:
-/// Plans: Name, Amount (price), Number1 (months) · Promos: Name, Code (discount type), Amount, Date1/Date2 ·
+/// Plans: Name, Amount (price), Number1 (months) · Promos: Name, Code (discount type), Amount, Date1/Date2, and the offer
+/// fields (OfferKind, Eligibility, MembershipOnly, OncePerPerson; a new promo's Id is set once it is saved) ·
 /// Fees: Code (charge type, fixed), Amount · BeltRanks: Name, Number1 (order), Number2 (sessions, optional) ·
 /// AgeCategories: Name, Number1/Number2 (ages) · WeightCategories: Name, Amount/Amount2 (kg), Code (gender or null) ·
 /// InquiryReasons: Name, Number1 (order) · RiskRules: Name, Number1 (days). BeltRanks also: Code (competition level or null).
@@ -323,6 +324,14 @@ public sealed class CatalogItemModel
     public bool IsActive { get; set; } = true;
     /// <summary>Shown read-only (e.g. the "Other" inquiry reason's name, a fee's charge type).</summary>
     public bool NameLocked { get; set; }
+
+    // Promos only (QA round, 2026-12-16): what sort of deal it is, who may use it, and its conditions.
+    /// <summary>PromoKinds code.</summary>
+    public string OfferKind { get; set; } = DOMAIN.Common.PromoKinds.General;
+    /// <summary>PromoEligibility code.</summary>
+    public string Eligibility { get; set; } = DOMAIN.Common.PromoEligibility.Everyone;
+    public bool MembershipOnly { get; set; }
+    public bool OncePerPerson { get; set; }
 }
 
 // ============================================================================ Configuration

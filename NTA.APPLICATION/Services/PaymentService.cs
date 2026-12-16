@@ -227,7 +227,8 @@ public sealed class PaymentService : ServiceBase
             MembershipPlanPrice = plan?.Price,
             MembershipExpiry = athlete.MembershipExpiryDate,
             PlanDurationMonths = plan?.DurationMonths,
-            FeeAmounts = chargeable.Where(t => lookups.FeeFor(t) is not null).ToDictionary(t => t, t => lookups.FeeFor(t)!.Value)
+            FeeAmounts = chargeable.Where(t => lookups.FeeFor(t) is not null).ToDictionary(t => t, t => lookups.FeeFor(t)!.Value),
+            Offers = OfferEligibility.Choices(lookups, OfferEligibility.Load(db, athleteId, leadId: null, today), today)
         });
     }
 
@@ -314,12 +315,10 @@ public sealed class PaymentService : ServiceBase
             else if (!ChargeableTypes().Contains(type))
                 errors.Add($"A {FeeLabel(type).ToLowerInvariant()} can't be raised here: it is raised when the athlete is added to the event. Open charges already on record can still be paid.");
             if (model.NewChargeAmount is not > 0) errors.Add("The charge price must be greater than zero.");
-            if (model.PromoId is { } promoId)
-            {
-                var promo = lookups.Promo(promoId);
-                if (promo is null || !PricingRules.IsPromoAvailable(promo.IsActive, promo.ValidFrom, promo.ValidTo, today))
-                    errors.Add("The selected discount is not available today.");
-            }
+            // Who may use the promo (QA round): campaign-only promos need a running campaign that sent it to this athlete,
+            // membership-only promos a membership charge, once-per-person promos no earlier use.
+            if (OfferEligibility.Problem(db, lookups, model.PromoId, athleteId, leadId: null, type == ChargeTypes.Membership, today) is { } offer)
+                errors.Add(offer);
 
             if (LateEntryProblem(Session, model.PaymentDate, athlete.EnrollmentDate, "the athlete enrolled", model.LateReason) is { } late) errors.Add(late);
             var (discount, due) = Quote(model.NewChargeAmount ?? 0, model.PromoId, lookups);
@@ -438,6 +437,7 @@ public sealed class PaymentService : ServiceBase
         if (DenyWrite(Features.Payments) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "void a payment") is { } denied) return denied;
         if (Clean(reason) is not { } cleanReason) return OperationResult.Fail("A void reason is required.");
+        if (InputRules.Reason(cleanReason) is { } badReason) return OperationResult.Fail(badReason);
 
         OperationResult result = OperationResult.Fail("The payment could not be voided. Please try again.");
         using var db = Databases.Branch();
@@ -497,6 +497,7 @@ public sealed class PaymentService : ServiceBase
         if (DenyWrite(Features.Payments) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "void a charge") is { } denied) return denied;
         if (Clean(reason) is not { } cleanReason) return OperationResult.Fail("A void reason is required.");
+        if (InputRules.Reason(cleanReason) is { } badReason) return OperationResult.Fail(badReason);
 
         var lookups = LoadLookups();
         using var db = Databases.Branch();

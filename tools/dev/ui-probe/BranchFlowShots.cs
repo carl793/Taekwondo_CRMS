@@ -220,8 +220,8 @@ static class BranchFlowShots
             Call(md, "MigrateLocal");
             Static(appl, "NTA.APPLICATION.Provider.MasterSeeder", "Seed", md);
             var pauth = New(appl, "NTA.APPLICATION.Provider.ProviderAuthService", md);
-            Ok(Call(pauth, "CreateFirstAdmin", "owner@nta.dev", "Owner#1234", "Owner#1234"), "provider admin");
-            var psession = Ok(Call(pauth, "Login", "owner@nta.dev", "Owner#1234"), "provider sign-in");
+            Ok(Call(pauth, "CreateFirstAdmin", "owner@nta.dev", "Gym#Key2468", "Gym#Key2468"), "provider admin");
+            var psession = Ok(Call(pauth, "Login", "owner@nta.dev", "Gym#Key2468"), "provider sign-in");
             var tenants = New(appl, "NTA.APPLICATION.Provider.TenantAdminService", md, psession);
             var model = New(appl, "NTA.APPLICATION.Provider.NewTenantModel");
             Set(model, "Code", "tenant-c");

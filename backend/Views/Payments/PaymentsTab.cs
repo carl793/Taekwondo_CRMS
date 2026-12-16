@@ -28,6 +28,12 @@ public partial class PaymentsTab : DataTabBase
         components ??= new System.ComponentModel.Container();
         _tips = new ToolTip(components);
         UiKit.StyleGrid(grid);
+        // As after a reload, no row is picked until someone clicks one: not after a page turn either.
+        GridPager.For(grid).PageChanged += () =>
+        {
+            grid.CurrentCell = null;
+            grid.ClearSelection();
+        };
         UiKit.DangerButton(btnVoid);
         UiKit.Secondary(btnRefund);
         if (Skin.On)
@@ -85,10 +91,8 @@ public partial class PaymentsTab : DataTabBase
         var keep = UiKit.SelectedRow<ChargeListItem>(grid)?.ChargeId;
         LoadAsync(() => (Rows: _services.Payments.List(filter), Total: _services.Payments.CountAll()), data =>
         {
-            grid.DataSource = data.Rows;
-            if (keep is { } id && grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => (r.DataBoundItem as ChargeListItem)?.ChargeId == id) is { } again)
-                grid.CurrentCell = again.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.Visible) ?? grid.CurrentCell;
-            else
+            GridPager.Bind(grid, data.Rows);
+            if (keep is not { } id || !GridPager.Reveal(grid, r => ((ChargeListItem)r).ChargeId == id))
             {
                 // No row is picked until someone clicks one: the counter shows only what was clicked.
                 grid.CurrentCell = null;

@@ -58,7 +58,7 @@ public partial class TrialBookingsTab : DataTabBase
         };
         LoadAsync(() => _services.Trials.List(filter), rows =>
         {
-            grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
             var overdue = rows.Count(r => r.Status == TrialService.OverdueFilter);
             lblCount.Text = $"Showing {rows.Count} booking(s)" + (overdue > 0 ? $" · {overdue} overdue" : "");
             UpdateButtons();

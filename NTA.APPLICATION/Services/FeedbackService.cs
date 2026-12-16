@@ -65,7 +65,7 @@ public sealed class FeedbackService : ServiceBase
         if (DenyWrite<Guid>(Features.Feedback) is { } locked) return locked;
         var errors = new List<string>();
         if (!FeedbackTypes.All.Contains(model.Type ?? "")) errors.Add("Type is required.");
-        if (string.IsNullOrWhiteSpace(model.Description)) errors.Add("Description is required.");
+        errors.AddIf(InputRules.Text(model.Description, "Description", 2000, required: true, minLetters: 3));
 
         // Re-check the subject server-side: must be an active Desk Staff / Manager, never an Admin.
         if (model.SubjectStaffId is not { } subjectId) errors.Add("Select the staff member this is about.");
@@ -104,7 +104,7 @@ public sealed class FeedbackService : ServiceBase
         if (DenyWrite(Features.Feedback) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "change the status of feedback") is { } denied) return denied;
         if (Clean(notes) is not { } why) return OperationResult.Fail("Say what is being reviewed (e.g. who you will talk to).");
-        if (why.Length > 1000) return OperationResult.Fail("Notes: at most 1,000 characters.");
+        if (InputRules.Text(why, "Notes", 1000, minLetters: 3) is { } badNotes) return OperationResult.Fail(badNotes);
         using var db = Databases.Branch();
         var entry = db.FeedbackComplaints.FirstOrDefault(f => f.FeedbackId == feedbackId);
         if (entry is null) return OperationResult.Fail("Entry not found.");
@@ -126,6 +126,7 @@ public sealed class FeedbackService : ServiceBase
         if (outcome is not (FeedbackStatuses.Resolved or FeedbackStatuses.Dismissed))
             return OperationResult.Fail("Choose Resolved or Dismissed.");
         if (Clean(notes) is not { } cleanNotes) return OperationResult.Fail("Resolution notes are required.");
+        if (InputRules.Text(cleanNotes, "Resolution notes", 2000, minLetters: 3) is { } badNotes) return OperationResult.Fail(badNotes);
 
         using var db = Databases.Branch();
         var entry = db.FeedbackComplaints.FirstOrDefault(f => f.FeedbackId == feedbackId);

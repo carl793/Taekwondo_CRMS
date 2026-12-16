@@ -56,7 +56,7 @@ public sealed class DashboardService : ServiceBase
             overrideRequests = requests;
 
             recent = db.AttendanceRecords.AsNoTracking().Include(r => r.Athlete)
-                .OrderByDescending(r => r.CheckInDateTime).Take(12).ToList()
+                .OrderByDescending(r => r.CheckInDateTime).Take(10).ToList()   // a table shows at most ten rows (QA round)
                 .Select(r => new RecentCheckInItem
                 {
                     CheckedInUtc = r.CheckInDateTime,

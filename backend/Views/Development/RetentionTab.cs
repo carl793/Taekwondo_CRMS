@@ -81,7 +81,7 @@ public partial class RetentionTab : DataTabBase
             return (Rows: _services.Retention.List(filter), Counts: _services.Retention.Counts(), Rules: _services.Retention.RulesText());
         }, data =>
         {
-            grid.DataSource = data.Rows;
+            GridPager.Bind(grid, data.Rows);
             if (_rules != data.Rules)
             {
                 _rules = data.Rules;

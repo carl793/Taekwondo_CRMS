@@ -65,11 +65,11 @@ try
     Console.WriteLine("   " + MasterSeeder.Seed(master) + " (second run)");
     var auth = new ProviderAuthService(master);
     Check(!auth.AnyAdmins(), "no provider admin yet");
-    var created = auth.CreateFirstAdmin("owner@nta.dev", "Owner#1234", "Owner#1234");
+    var created = auth.CreateFirstAdmin("owner@nta.dev", "Gym#Key2468", "Gym#Key2468");
     Check(created.Succeeded, "first super admin created");
-    Check(!auth.CreateFirstAdmin("x@nta.dev", "Owner#1234", "Owner#1234").Succeeded, "second 'first admin' refused");
+    Check(!auth.CreateFirstAdmin("x@nta.dev", "Gym#Key2468", "Gym#Key2468").Succeeded, "second 'first admin' refused");
     Check(!auth.Login("owner@nta.dev", "wrong").Succeeded, "wrong password refused");
-    var provider = auth.Login("owner@nta.dev", "Owner#1234");
+    var provider = auth.Login("owner@nta.dev", "Gym#Key2468");
     Check(provider.Succeeded, "super admin login");
     var session = provider.Value!;
 
@@ -166,7 +166,7 @@ try
     var athletes = new AthleteService(mainDb, desk);
     var model = athletes.NewAthlete(lk);
     model.FirstName = "Ben"; model.LastName = "Reyes"; model.Birthdate = new DateOnly(2001, 5, 1); model.Gender = Genders.Male;
-    model.WeightKg = 60; model.Specialization = Specializations.Sparring; model.EmergencyContact = "Mom 0917";
+    model.WeightKg = 60; model.Specialization = Specializations.Sparring; model.EmergencyContact = "Mom 0917 123 4567";
     model.MembershipPlanId = (Guid)lk.MembershipPlanOptions()[0].Value!;
     model.AmountTendered = AthleteService.Derive(model, lk).AmountDue;
     var reg = athletes.Register(model);
@@ -264,7 +264,7 @@ try
     Check(admin.LicenceStatus == LicenceStatus.Lapsed, "status Lapsed after the 14-day grace");
     Check(admin.Access(Features.Leads) == FeatureAccess.Full && admin.Access(Features.Reports) == FeatureAccess.ReadOnly, "Lapsed at Main: Basic Full, paid features read-only");
     desk = authSvc.Login("desk@nta.local", Pw, licence).Value!;
-    var lockedWrite = new FeedbackService(mainDb, desk).Log(new FeedbackFormModel { Type = FeedbackTypes.Suggestion, SubjectStaffId = desk.UserId, Description = "x" });
+    var lockedWrite = new FeedbackService(mainDb, desk).Log(new FeedbackFormModel { Type = FeedbackTypes.Suggestion, SubjectStaffId = desk.UserId, Description = "Mats need cleaning" });
     Check(!lockedWrite.ErrorText.Contains("read-only"), "Basic feature (Feedback) still writable when lapsed");
 
     Check(tenants.ChangeSubscription(companyId, "Standard", Clock.Today.AddDays(-40), Clock.Today.AddDays(-5)).Succeeded, "ended 5 days ago");
@@ -385,7 +385,7 @@ try
         Check(dash.CheckInsToday is not null && dash.PendingLeads is not null && dash.ActiveAthletes is not null && dash.OpenFeedback is not null, "dashboard: all 4 Basic cards present");
         Check(dash.ActiveAthletes!.Value == activeN && dash.PendingLeads!.Value == pendingN && dash.OpenFeedback!.Value == openN,
             $"dashboard numbers match the data (active {activeN}, pending leads {pendingN}, open feedback {openN}; check-ins today {dash.CheckInsToday!.Value})");
-        Check(dash.RecentCheckIns.Count is > 0 and <= 12, $"dashboard: {dash.RecentCheckIns.Count} recent check-ins listed");
+        Check(dash.RecentCheckIns.Count is > 0 and <= 10, $"dashboard: {dash.RecentCheckIns.Count} recent check-ins listed (ten at most)");
     }
 
     // Athlete records + profile
@@ -526,7 +526,7 @@ try
         "the athlete renews at the desk");
     var try3 = deskAtt.CheckIn(renewer);
     Check(try3.Succeeded && try3.Value!.IsAllowed, "after renewing, the athlete checks in (allowed)");
-    var lateApprove = new AttendanceService(demoDb, bAdmin).ReviewOverride(try1.Value.AttendanceId, true, "ok");
+    var lateApprove = new AttendanceService(demoDb, bAdmin).ReviewOverride(try1.Value.AttendanceId, true, "Renewed at the desk");
     Check(!lateApprove.Succeeded && lateApprove.ErrorText.Contains("Reject this request instead"), "the earlier request can't be approved any more: " + lateApprove.ErrorText);
     Check(!deskAtt.RequestOverride(try2.Value!.AttendanceId, "again").ErrorText.Contains("override (") && !deskAtt.RequestOverride(try2.Value.AttendanceId, "again").Succeeded,
         "no new override can be requested for a day the athlete was let in");

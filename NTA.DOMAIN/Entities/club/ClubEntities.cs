@@ -71,6 +71,17 @@ public class Promo : ClubEntity
     public DateOnly? ValidFrom { get; set; }
     public DateOnly? ValidTo { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>PromoKinds: the sort of deal (seasonal, loyalty, early renewal, welcome back...).</summary>
+    public string Kind { get; set; } = PromoKinds.General;
+    /// <summary>
+    /// PromoEligibility: Everyone (staff may apply it to anyone), or CampaignOnly: only the people a running campaign
+    /// sent it to, during the campaign's dates (QA round, 2026-12-16: "who will be eligible to it").
+    /// </summary>
+    public string Eligibility { get; set; } = PromoEligibility.Everyone;
+    /// <summary>Only for membership charges (enrolment and renewals), not for other fees.</summary>
+    public bool MembershipOnly { get; set; }
+    /// <summary>Each person may use it once (checked against their earlier charges).</summary>
+    public bool OncePerPerson { get; set; }
 }
 
 /// <summary>

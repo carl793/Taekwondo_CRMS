@@ -7,7 +7,7 @@ namespace NTA_CRMS.UI;
 
 /// <summary>
 /// One-to-many athlete picker shared by promotion tests and tournament rosters: a checkbox list
-/// with search and filters, "Select all shown" and a live count. Ticking an athlete who lacks the
+/// with search and filters, "Select all matching" (every page) and a live count. Ticking an athlete who lacks the
 /// sessions for a test asks for the reason right away; the service checks everything again.
 /// </summary>
 public partial class AthletePicker : UserControl

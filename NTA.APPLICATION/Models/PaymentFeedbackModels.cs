@@ -89,6 +89,8 @@ public sealed class PaymentContext
     public int? PlanDurationMonths { get; init; }
     /// <summary>Club price list for WalkIn / PromotionTest / Tournament (Tenant-Shared ChargeFees).</summary>
     public Dictionary<string, decimal> FeeAmounts { get; init; } = new();
+    /// <summary>The promos this athlete may use today (for everyone, or sent to them by a running campaign), QA round.</summary>
+    public List<OfferChoice> Offers { get; init; } = new();
 }
 
 /// <summary>Record Payment form (mock "Record payment" + spec 4.2).</summary>

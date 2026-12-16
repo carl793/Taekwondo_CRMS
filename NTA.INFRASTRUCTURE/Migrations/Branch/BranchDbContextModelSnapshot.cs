@@ -470,6 +470,14 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<string>("AudienceRule")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("AudienceText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<decimal?>("BaselineRate")
                         .HasPrecision(5, 4)
                         .HasColumnType("decimal(5,4)");
@@ -505,6 +513,10 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
 
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("FindingCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("Goal")
                         .IsRequired()
@@ -2318,6 +2330,13 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<string>("Eligibility")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Everyone");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -2328,10 +2347,27 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("General");
+
+                    b.Property<bool>("MembershipOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("OncePerPerson")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime?>("SyncedAt")
                         .HasColumnType("datetime2");
@@ -2357,6 +2393,8 @@ namespace NTA.INFRASTRUCTURE.Migrations.Branch
                             t.HasCheckConstraint("CK_Promos_DiscountType", "[DiscountType] IN ('Percentage','FixedAmount')");
 
                             t.HasCheckConstraint("CK_Promos_DiscountValue", "[DiscountValue] >= 0 AND ([DiscountType] <> 'Percentage' OR [DiscountValue] <= 100)");
+
+                            t.HasCheckConstraint("CK_Promos_Eligibility", "[Eligibility] IN ('Everyone','CampaignOnly')");
 
                             t.HasCheckConstraint("CK_Promos_Validity", "[ValidFrom] IS NULL OR [ValidTo] IS NULL OR [ValidFrom] <= [ValidTo]");
                         });

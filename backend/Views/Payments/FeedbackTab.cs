@@ -56,9 +56,8 @@ public partial class FeedbackTab : DataTabBase
         var keep = UiKit.SelectedRow<FeedbackListItem>(grid)?.FeedbackId;
         LoadAsync(() => _services.Feedback.List(filter), rows =>
         {
-            grid.DataSource = rows;
-            if (keep is { } id && grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => (r.DataBoundItem as FeedbackListItem)?.FeedbackId == id) is { } again)
-                grid.CurrentCell = again.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.Visible) ?? grid.CurrentCell;
+            GridPager.Bind(grid, rows);
+            if (keep is { } id) GridPager.Reveal(grid, r => ((FeedbackListItem)r).FeedbackId == id);
             lblCount.Text = $"Showing {rows.Count} entr{(rows.Count == 1 ? "y" : "ies")} · {rows.Count(r => r.IsOpen)} open";
             ShowDetails();
         });

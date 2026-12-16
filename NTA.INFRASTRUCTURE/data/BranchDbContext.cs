@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Entities.Branch;
 using NTA.DOMAIN.Entities.Club;
 
@@ -134,12 +135,17 @@ public class BranchDbContext : DbContext
             e.Property(x => x.DiscountType).HasMaxLength(30).IsRequired();
             e.Property(x => x.DiscountValue).HasPrecision(10, 2);
             e.Property(x => x.IsActive).HasDefaultValue(true);
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired().HasDefaultValue(PromoKinds.General);
+            e.Property(x => x.Eligibility).HasMaxLength(20).IsRequired().HasDefaultValue(PromoEligibility.Everyone);
+            e.Property(x => x.MembershipOnly).HasDefaultValue(false);
+            e.Property(x => x.OncePerPerson).HasDefaultValue(false);
             e.HasIndex(x => x.Name).IsUnique();
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Promos_DiscountType", "[DiscountType] IN ('Percentage','FixedAmount')");
                 t.HasCheckConstraint("CK_Promos_DiscountValue", "[DiscountValue] >= 0 AND ([DiscountType] <> 'Percentage' OR [DiscountValue] <= 100)");
                 t.HasCheckConstraint("CK_Promos_Validity", "[ValidFrom] IS NULL OR [ValidTo] IS NULL OR [ValidFrom] <= [ValidTo]");
+                t.HasCheckConstraint("CK_Promos_Eligibility", "[Eligibility] IN ('Everyone','CampaignOnly')");
             });
         });
 
@@ -702,6 +708,9 @@ public class BranchDbContext : DbContext
             e.Property(x => x.Basis).HasMaxLength(2000).IsRequired();
             e.Property(x => x.OpportunityCode).HasMaxLength(30);
             e.Property(x => x.Audience).HasMaxLength(10).IsRequired();
+            e.Property(x => x.AudienceRule).HasMaxLength(1000);
+            e.Property(x => x.AudienceText).HasMaxLength(500);
+            e.Property(x => x.FindingCode).HasMaxLength(40);
             e.Property(x => x.Subject).HasMaxLength(300);
             e.Property(x => x.Body).HasMaxLength(4000);
             e.Property(x => x.MeasureDays).HasDefaultValue(30);

@@ -87,7 +87,7 @@ public partial class ConfigurationTab : DataTabBase
     public override void RefreshData() =>
         LoadAsync(() => (_services.Configuration.List(), _services.Configuration.ReachNote()), data =>
         {
-            grid.DataSource = data.Item1;
+            GridPager.Bind(grid, data.Item1);
             lblReach.Text = data.Item2;
             UpdateButtons();
         });

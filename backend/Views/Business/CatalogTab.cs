@@ -63,7 +63,7 @@ public partial class CatalogTab : DataTabBase
         LoadAsync(() => _services.Catalog.List(kind), rows =>
         {
             if (kind != _kind) return;
-            grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
             var (h1, h2) = Headers(kind);
             if (grid.Columns[nameof(CatalogRow.Detail1)] is { } c1) c1.HeaderText = h1;
             if (grid.Columns[nameof(CatalogRow.Detail2)] is { } c2) c2.HeaderText = h2;
@@ -100,7 +100,11 @@ public partial class CatalogTab : DataTabBase
 
     private void Edit(Guid? id)
     {
-        if (CatalogItemForm.Open(FindForm()!, _services, _kind, id)) RefreshData();
+        // Promos have their own editor (QA round): kind of deal, who can use it, conditions.
+        var saved = _kind == CatalogKinds.Promos
+            ? OfferForm.Open(FindForm()!, _services, id)
+            : CatalogItemForm.Open(FindForm()!, _services, _kind, id);
+        if (saved) RefreshData();
     }
 
     private void btnToggle_Click(object? sender, EventArgs e)
@@ -148,7 +152,7 @@ public partial class CatalogTab : DataTabBase
     private static (string, string) Headers(string kind) => kind switch
     {
         CatalogKinds.Plans => ("Price", "Duration"),
-        CatalogKinds.Promos => ("Discount", "Valid dates"),
+        CatalogKinds.Promos => ("Offer", "Valid dates"),
         CatalogKinds.Fees => ("Amount", "Charged for"),
         CatalogKinds.BeltRanks => ("Order", "Athletes now"),
         CatalogKinds.AgeCategories => ("Ages", "Athletes now"),
@@ -172,7 +176,7 @@ public partial class CatalogTab : DataTabBase
     private static string Hint(string kind) => kind switch
     {
         CatalogKinds.Plans => "Offered at registration and renewal. Switch a plan off to stop offering it; athletes already on it keep it.",
-        CatalogKinds.Promos => "Discounts staff can apply when recording a payment, within their valid dates.",
+        CatalogKinds.Promos => "Offers (discounts) with their kind of deal and who can use them: everyone, or only the people a campaign sends them to. Staff apply them at registration and at the payment counter, within their dates.",
         CatalogKinds.Fees => "One fee per charge type the system bills: walk-in sessions in every plan; promotion tests and tournaments from the Standard plan. Edit an amount or switch a fee off (memberships are priced by their plan).",
         CatalogKinds.BeltRanks => "The order athletes progress through (#1 = first belt; new athletes start there). Belts are edited, not removed.",
         CatalogKinds.AgeCategories => "Assigned automatically from each athlete's birthdate. Ranges may not overlap; changing one re-classifies athletes.",

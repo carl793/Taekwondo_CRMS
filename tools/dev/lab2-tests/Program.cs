@@ -22,7 +22,7 @@ using NTA.INFRASTRUCTURE.data;
 
 var Server = Environment.GetEnvironmentVariable("NTA_TEST_SERVER") is { Length: > 0 } testServer ? testServer : @"(localdb)\MSSQLLocalDB";
 string Cs(string db) => $"Server={Server};Database={db};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=90;Command Timeout=300";
-string[] names = ["NTA_T_L2_Main", "NTA_T_L2_Old", "NTA_T_L2_MasterLocal", "NTA_T_L2_MasterCloud", "NTA_T_L2_Cloud", "NTA_T_L2_Branch", "NTA_T_L2_Insights"];
+string[] names = ["NTA_T_L2_Main", "NTA_T_L2_Old", "NTA_T_L2_MasterLocal", "NTA_T_L2_MasterCloud", "NTA_T_L2_Cloud", "NTA_T_L2_Branch", "NTA_T_L2_Insights", "NTA_T_L2_QA"];
 void Drop()
 {
     using var c = new SqlConnection(Cs("master"));
@@ -74,7 +74,7 @@ try
         var svc = new AthleteService(dbs, admin);
         var m = svc.NewAthlete(svc.LoadLookups());
         m.FirstName = first; m.LastName = last; m.Birthdate = AppClock.Today.AddYears(-age).AddDays(-40); m.Gender = gender; m.WeightKg = kg; m.Specialization = spec;
-        m.EmergencyContact = "Mom 0917"; m.GuardianName = age < 18 ? "Mrs " + last : null; m.GuardianContactNumber = age < 18 ? "0917" : null;
+        m.EmergencyContact = "Mom 0917 123 4567"; m.GuardianName = age < 18 ? "Mrs " + last : null; m.GuardianContactNumber = age < 18 ? "0917 123 4567" : null;
         m.Email = email; m.EmailOptIn = email is not null;
         m.MembershipPlanId = (Guid)svc.LoadLookups().MembershipPlanOptions()[months == 12 ? 3 : months == 3 ? 1 : 0].Value!;
         m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today; m.AmountTendered = AthleteService.Derive(m, svc.LoadLookups()).AmountDue;
@@ -158,7 +158,7 @@ try
     var eligible = new List<Guid>();
     for (var i = 0; i < 12; i++)
     {
-        var id = Register($"Ready{i}", "Athlete", 20, i % 2 == 0 ? "Male" : "Female", 52 + i, email: i < 6 ? $"ready{i}@example.com" : null);
+        var id = Register($"Ready{(char)('A' + i)}", "Athlete", 20, i % 2 == 0 ? "Male" : "Female", 52 + i, email: i < 6 ? $"ready{i}@example.com" : null);
         Train(id, i == 0 ? 26 : 20);
         eligible.Add(id);
     }
@@ -222,7 +222,7 @@ try
     Check(pay.Succeeded && tests.Get(testId).Value!.Participants.First(p => p.AthleteId == eligible[0]).Payment == "Paid", "paid in Payments: the event shows Paid by itself");
     var paidRow = new PaymentService(dbs, admin).List(new ChargeFilter()).Single(c => c.ChargeId == p0.FeeChargeId);
     Check(new PaymentService(dbs, admin).VoidPayment(paidRow.PaymentId!.Value, "typo").Succeeded && tests.Get(testId).Value!.Participants.First(p => p.AthleteId == eligible[0]).Payment == "Unpaid", "payment voided: Unpaid again");
-    Check(!new PaymentService(dbs, admin).VoidCharge(p0.FeeChargeId!.Value, "x").Succeeded, "a fee of an active entry can't be voided in Payments");
+    Check(!new PaymentService(dbs, admin).VoidCharge(p0.FeeChargeId!.Value, "Entered by mistake").Succeeded, "a fee of an active entry can't be voided in Payments");
     Check(!payments.ChargeableTypes().Contains("PromotionTest") && !payments.RecordPayment(new PaymentFormModel { AthleteId = fresh, NewChargeType = "Tournament", NewChargeAmount = 500, PaymentMethod = "Cash", AmountTendered = 500, PaymentDate = today }).Succeeded,
         "event fees can't be raised by hand any more");
     var five = tests.Get(testId).Value!.Participants.Where(p => p.IsOwed).Take(5).ToList();
@@ -265,7 +265,7 @@ try
     Check(!new PromotionTestService(dbs, manager).Withdraw(withdrawnPaid.ParticipantId, "moved away", refund: true).Succeeded, "a Manager can't refund");
     Check(tests.Withdraw(withdrawnPaid.ParticipantId, "moved away").Succeeded && tests.Get(testId).Value!.Participants.Single(p => p.ParticipantId == withdrawnPaid.ParticipantId) is { Payment: "Paid", CanRefund: true, Result: "Withdrawn" }, "withdrawn: the paid fee stays until an Admin refunds it");
     var collectedBefore = new RevenueService(dbs, admin).Get(new RevenueFilter { From = today, To = today });
-    Check(!new RefundService(dbs, manager).RefundEventFee(withdrawnPaid.FeeChargeId!.Value, "Cash", "x").Succeeded && !refunds.RefundEventFee(withdrawnPaid.FeeChargeId!.Value, "Cash", " ").Succeeded, "refund: Admin only, reason required");
+    Check(!new RefundService(dbs, manager).RefundEventFee(withdrawnPaid.FeeChargeId!.Value, "Cash", "Entered by mistake").Succeeded && !refunds.RefundEventFee(withdrawnPaid.FeeChargeId!.Value, "Cash", " ").Succeeded, "refund: Admin only, reason required");
     Check(new PaymentService(dbs, admin).List(new ChargeFilter()).Single(c => c.ChargeId == withdrawnPaid.FeeChargeId).CanRefund && refunds.RefundEventFee(withdrawnPaid.FeeChargeId!.Value, "Cash", "moved away").Succeeded, "refunded");
     var after = new RevenueService(dbs, admin).Get(new RevenueFilter { From = today, To = today });
     Check(after.Collected == collectedBefore.Collected && after.Refunded == 850 && after.Net == after.Collected - 850, "collected is unchanged, refunded and net show it");
@@ -354,7 +354,7 @@ try
         Check(prof.Promotions!.Any(p => p.Result == "Failed" && p.Event == "November test") && prof.PromotionProgress!.Contains("ready to test"), "the profile shows the failed attempt and the progress: " + prof.PromotionProgress);
         Check(new AthleteRecordService(dbs, basicAdmin).Profile(eligible[1]).Value! is { Promotions: null, PromotionProgress: null }, "Basic profile: none of it");
         Check(tests.Get(testId).Value!.Outcome.StartsWith("Results recorded by"), "the test is completed");
-        Check(!tests.AddParticipants(testId, [new PromotionPick(fresh, "x")]).Succeeded && !tests.Cancel(testId, "x").Succeeded, "a completed test is closed");
+        Check(!tests.AddParticipants(testId, [new PromotionPick(fresh, "Entered by mistake")]).Succeeded && !tests.Cancel(testId, "Entered by mistake").Succeeded, "a completed test is closed");
         Check(Rows(d => d.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.PromotionPassed)) == 4, "congratulation emails drafted for the 4 reachable athletes who passed");
         Check(Rows(d => d.EmailLogs.Count(e => e.TemplateType == EmailTemplateTypes.PromotionFailed)) == 1, "one 'not passed' email drafted");
     }
@@ -363,12 +363,12 @@ try
     var testsAdmin = new PromotionTestService(dbs, admin);
     var e0 = testsAdmin.Get(testId).Value!.Participants.Single(p => p.AthleteId == eligible[0]);
     var e1 = testsAdmin.Get(testId).Value!.Participants.Single(p => p.AthleteId == eligible[1]);
-    Check(!tests.CorrectResult(e0.ParticipantId, "Failed", "x").Succeeded && !testsAdmin.CorrectResult(e0.ParticipantId, "Failed", "").Succeeded, "Admin only, with a reason");
+    Check(!tests.CorrectResult(e0.ParticipantId, "Failed", "Entered by mistake").Succeeded && !testsAdmin.CorrectResult(e0.ParticipantId, "Failed", "").Succeeded, "Admin only, with a reason");
     Check(testsAdmin.CorrectResult(e0.ParticipantId, "Failed", "Wrong sheet").Succeeded && Get(eligible[0]) is { LastPromotionDate: null } back && back.BeltRankId == Belt("White").BeltRankId && Rows(d => d.BeltPromotionRecords.Count(r => r.IsReversed)) == 1,
         "Passed → Failed: belt and promotion date restored, the record kept as reversed");
     Check(testsAdmin.CorrectResult(e1.ParticipantId, "Passed", "Wrong sheet").Succeeded && Get(eligible[1]).BeltRankId == Belt("Yellow").BeltRankId, "Failed → Passed: promotion applied");
     using (var db = dbs.Branch()) { db.Athletes.Single(a => a.AthleteId == eligible[1]).BeltRankId = Belt("Orange").BeltRankId; db.SaveChanges(); }
-    Check(!testsAdmin.CorrectResult(e1.ParticipantId, "Failed", "x").Succeeded, "refused when the belt has moved on since");
+    Check(!testsAdmin.CorrectResult(e1.ParticipantId, "Failed", "Entered by mistake").Succeeded, "refused when the belt has moved on since");
     using (var db = dbs.Branch()) { db.Athletes.Single(a => a.AthleteId == eligible[1]).BeltRankId = Belt("Yellow").BeltRankId; db.SaveChanges(); }
 
     Section("11. Belts follow tests");
@@ -421,8 +421,8 @@ try
         db.SaveChanges();
     }
     Check(tour.Document(t1.Id).Value!.Rows.Select(r => r.Division + r.Age + r.WeightKg + r.Belt).SequenceEqual(before), "weight, belt and age changed afterwards: the submitted roster does not");
-    Check(!tour.AddEntries(t1.Id, [new RosterPick(almost)]).Succeeded && !tour.Withdraw(td.Entries[0].RosterId, "x").Succeeded && !tour.Update(tour.Get(t1.Id).Value!.Form).Succeeded, "a submitted roster is locked");
-    Check(!tour.Reopen(t1.Id, "x").Succeeded && !new TournamentService(dbs, admin).Reopen(t1.Id, "").Succeeded, "reopening: Admin with a reason");
+    Check(!tour.AddEntries(t1.Id, [new RosterPick(almost)]).Succeeded && !tour.Withdraw(td.Entries[0].RosterId, "Entered by mistake").Succeeded && !tour.Update(tour.Get(t1.Id).Value!.Form).Succeeded, "a submitted roster is locked");
+    Check(!tour.Reopen(t1.Id, "Entered by mistake").Succeeded && !new TournamentService(dbs, admin).Reopen(t1.Id, "").Succeeded, "reopening: Admin with a reason");
     Check(new TournamentService(dbs, admin).Reopen(t1.Id, "Late entry").Succeeded && tour.Get(t1.Id).Value!.Entries[0].Division.Contains("Heavy"), "reopened: the snapshot is cleared and derived again");
     var tAdmin = new TournamentService(dbs, admin);
     var paidEntry = tour.Get(t1.Id).Value!.Entries.First(e => e.Payment == "Paid");
@@ -564,13 +564,19 @@ try
     var passKpi = report.Kpis.Single(k => k.Name == "Promotion pass rate");
     Check(passKpi.Value != "—" && report.Charts[5].Series[0].Values.Sum() > 0, "promotion pass rate " + passKpi.Value + " (" + passKpi.Note + ")");
     Check(!reports.Get(new ReportFilter { From = today, To = today.AddDays(-1) }).Succeeded, "a reversed range is refused");
-    var reportPdf = NTA.DOCUMENTS.ReportExport.ToPdf(report);
-    using (var doc = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(reportPdf), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import)) Check(doc.PageCount >= 2, $"report PDF opens: {doc.PageCount} pages with the graphs");
-    using (var book = new ClosedXML.Excel.XLWorkbook(new MemoryStream(NTA.DOCUMENTS.ReportExport.ToXlsx(report))))
-    {
-        var collectedCell = book.Worksheet("Key figures").CellsUsed().Single(c => c.GetFormattedString() == "Collected").CellRight(2);
-        Check(book.Worksheets.Count == 8 && collectedCell.Value.IsNumber && (decimal)collectedCell.Value.GetNumber() == report.Collected, "report workbook: 8 sheets, money as real numbers equal to the report");
-    }
+    // QA round: a report is exported only as a locked PDF snapshot with a reference number (no Excel to edit afterwards).
+    var reference16 = ReportService.NewReference(AppClock.UtcNow);
+    Check(System.Text.RegularExpressions.Regex.IsMatch(reference16, @"^RPT-\d{8}-\d{4}-[A-HJ-NP-Z2-9]{4}$") && typeof(NTA.DOCUMENTS.ReportExport).GetMethod("ToXlsx") is null,
+          "report reference " + reference16 + "; the report has no Excel export");
+    var reportPdf = NTA.DOCUMENTS.ReportExport.ToPdf(report, reference16);
+    using (var doc = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(reportPdf), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import))
+        Check(doc.PageCount >= 2 && doc.Info.Keywords == reference16, $"report PDF opens with no password: {doc.PageCount} pages with the graphs, reference {doc.Info.Keywords}");
+    string? locked16 = null;
+    try { using var _ = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(reportPdf), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify); }
+    catch (Exception ex) { locked16 = ex.Message; }
+    Check(locked16 is not null, "report PDF is locked: changing it needs the owner password, which nobody is given (" + locked16 + ")");
+    Check(reports.RecordExport(report, reference16).Succeeded && Rows(d => d.AuditLogs.Count(a => a.ActionType == AuditActions.ReportExport && a.Details!.StartsWith(reference16 + ":"))) == 1,
+          "the export is kept in the audit log under its reference");
     foreach (var chart in report.Charts.Where(c => !c.IsEmpty))
     {
         var image = NTA.DOCUMENTS.ChartRenderer.Render(chart, 500, 240);
@@ -648,8 +654,8 @@ try
     master.MigrateLocal();
     MasterSeeder.Seed(master);
     var provAuth = new ProviderAuthService(master);
-    provAuth.CreateFirstAdmin("owner@nta.dev", "Owner#1234", "Owner#1234");
-    var provider = provAuth.Login("owner@nta.dev", "Owner#1234").Value!;
+    provAuth.CreateFirstAdmin("owner@nta.dev", "Gym#Key2468", "Gym#Key2468");
+    var provider = provAuth.Login("owner@nta.dev", "Gym#Key2468").Value!;
     var tenants = new TenantAdminService(master, provider);
     var tenant = tenants.Create(new NewTenantModel { Code = "tenant-l", Name = "Lab Club", ContactEmail = "club@example.com", Tier = "Standard", PaidUntil = today.AddMonths(1), MainBranchName = "Main Branch", CloudCredentialKey = "CloudT" });
     var mainBranchId = tenants.Get(tenant.Value).Value!.Branches.Single(b => b.IsMain).BranchId;
@@ -685,7 +691,7 @@ try
     Guid RegisterB(string first, string? email)
     {
         var m = bsvc.NewAthlete(bsvc.LoadLookups());
-        m.FirstName = first; m.LastName = "Reyes"; m.Birthdate = new DateOnly(2000, 1, 1); m.Gender = "Female"; m.WeightKg = 50; m.Specialization = "Both"; m.EmergencyContact = "x"; m.Email = email; m.EmailOptIn = email is not null;
+        m.FirstName = first; m.LastName = "Reyes"; m.Birthdate = new DateOnly(2000, 1, 1); m.Gender = "Female"; m.WeightKg = 50; m.Specialization = "Both"; m.EmergencyContact = "Mom 0917 123 4567"; m.Email = email; m.EmailOptIn = email is not null;
         m.MembershipPlanId = (Guid)bsvc.LoadLookups().MembershipPlanOptions()[0].Value!; m.PaymentMethod = "Cash"; m.PaymentDate = today; m.AmountTendered = 1200;
         return bsvc.Register(m).Value;
     }
@@ -698,7 +704,9 @@ try
     var sender = new EmailSendingService(bdb, bAdmin, cloud, lic);
     var mA = MailOf(mailA);
     Check((await sender.SendAsync(mA)).Outcome == EmailSendOutcome.Blocked, "a draft can't be sent before it is approved");
-    Check(q.Approve(mA, "Welcome\r\nBcc: x@evil.test", "Hello Anna").Succeeded, "approved");
+    var injected = q.Approve(mA, "Welcome\r\nBcc: x@evil.test", "Hello Anna");
+    Check(!injected.Succeeded && injected.ErrorText.Contains("line breaks"), "a line break in the subject (a hidden Bcc) is refused at approval: " + injected.ErrorText);
+    Check(q.Approve(mA, "Welcome", "Hello Anna").Succeeded, "approved");
     var disabled = await sender.SendAsync(mA);
     Check(disabled.Outcome == EmailSendOutcome.NotSent && Mail(mA).Status == "Approved", "Disabled (the default): nothing is sent, it stays approved. " + disabled.Message);
     await StartApi(("Mode", "Smtp"), ("Smtp__User", "nobody@example.com"), ("Smtp__Password", "x"), ("Smtp__Host", "127.0.0.1"), ("Smtp__Port", "1"));
@@ -807,7 +815,7 @@ try
         using var _ = Clock.Freeze(At(today.AddDays(-daysAgo), 9));
         var svc = new AthleteService(dbs, admin);
         var m = svc.NewAthlete(svc.LoadLookups());
-        m.FirstName = name; m.LastName = "Audit"; m.Birthdate = AppClock.Today.AddYears(-20); m.Gender = "Female"; m.WeightKg = 55; m.Specialization = "Sparring"; m.EmergencyContact = "x";
+        m.FirstName = name; m.LastName = "Audit"; m.Birthdate = AppClock.Today.AddYears(-20); m.Gender = "Female"; m.WeightKg = 55; m.Specialization = "Sparring"; m.EmergencyContact = "Mom 0917 123 4567";
         m.MembershipPlanId = monthly; m.CollectPaymentNow = pay; m.PaymentMethod = "Cash"; m.PaymentDate = AppClock.Today; m.AmountTendered = 1200;
         var r = svc.Register(m);
         if (!r.Succeeded) throw new Exception(r.ErrorText);
@@ -830,10 +838,10 @@ try
           && Rows(d => d.AuditLogs.Count(a => a.ActionType == "MembershipCorrect" && a.EntityId == au1)) == 1,
           $"#1 Admin correction moves the period, keeping its length; expiry follows ({Get(au1).MembershipExpiryDate}); audited");
     adminPay.RecordPayment(new PaymentFormModel { AthleteId = au1, NewChargeType = "Membership", MembershipPlanId = monthly, NewChargeAmount = 1200, PaymentMethod = "Cash", AmountTendered = 1200, PaymentDate = today });
-    Check(!new AthleteService(dbs, admin).CorrectMembershipStart(au1, today.AddDays(-90), "x").Succeeded, "#1 a correction can't overlap the previous period");
+    Check(!new AthleteService(dbs, admin).CorrectMembershipStart(au1, today.AddDays(-90), "Entered by mistake").Succeeded, "#1 a correction can't overlap the previous period");
     var renewal1 = MembershipCharges(au1).Last();
     Check(renewal1.PeriodStart == renewal1.DueDate && renewal1.PeriodEnd == renewal1.PeriodStart!.Value.AddMonths(1) && Get(au1).MembershipExpiryDate == renewal1.PeriodEnd, "#1 a renewal records its period, and the expiry is its end");
-    using (var db = dbs.Branch()) Check(adminPay.VoidCharge(db.Charges.Where(c => c.ChargeId == renewal1.ChargeId).Select(c => c.ChargeId).Single(), "x").Succeeded == false, "a paid renewal can't be voided as a charge");
+    using (var db = dbs.Branch()) Check(adminPay.VoidCharge(db.Charges.Where(c => c.ChargeId == renewal1.ChargeId).Select(c => c.ChargeId).Single(), "Typed twice").Succeeded == false, "a paid renewal can't be voided as a charge");
 
     // 3. cancelling with an unpaid running period
     var un1 = Monthly("Unpaid", pay: false);
@@ -884,7 +892,7 @@ try
     var raceWins = 0;
     for (var i = 0; i < 4; i++)
     {
-        var who = Register("Race" + i, "Audit", on: today.AddDays(-40), months: 12);
+        var who = Register("Race" + (char)('A' + i), "Audit", on: today.AddDays(-40), months: 12);
         var race = tour.Create(TourForm("Race Cup " + i, today.AddDays(10)), [new RosterPick(who)]);
         var raceEntry = tour.Get(race.Id).Value!.Entries.Single();
         adminPay.CollectFees(new CollectFeesModel { ChargeIds = [raceEntry.FeeChargeId!.Value], PaymentMethod = "Cash", PaymentDate = today, AmountTendered = 1500 });
@@ -943,22 +951,24 @@ try
     Check(!s2Submit.Succeeded && s2Submit.ErrorText.Contains("suspended"), "#2 a suspended member blocks the submission too: " + s2Submit.ErrorText);
     new AthleteService(dbs, admin).SetSuspended(su2, false, null);
     Check(tour.Submit(s2Cup.Id).Succeeded, "#2 ...reinstated: it submits");
-    var su3 = Register("Suspended2", "Audit", on: today.AddDays(-40), months: 12);
+    var su3 = Register("Suspendedtwo", "Audit", on: today.AddDays(-40), months: 12);
     var s3Cup = tour.Create(TourForm("Suspended Cup 2", today.AddDays(12)), [new RosterPick(su3)]);
     Check(new AthleteService(dbs, admin).OpenEventEntries(su3).Count == 1 && new AthleteService(dbs, admin).SetSuspended(su3, true, "discipline", withdrawFromEvents: true).Succeeded
           && tour.Get(s3Cup.Id).Value!.Entries.Single().Problems.Contains("Withdrawn"), "#2 suspending can withdraw the athlete from open events at the same time");
 
     // 5. cancelling an event long after it took place
     var au5 = Register("Went", "Audit", on: today.AddDays(-40), months: 12);
-    var au5Cup = tour.Create(TourForm("Old Cup", today.AddDays(2)), [new RosterPick(au5)]);
-    var e5Cup2 = tour.Create(TourForm("Old Cup 2", today.AddDays(2)), []);
+    TournamentFormModel Soon(string name) { var f = TourForm(name, today.AddDays(2)); f.RegistrationDeadline = today; return f; }   // a deadline not in the past
+    var au5Cup = tour.Create(Soon("Old Cup"), [new RosterPick(au5)]);
+    var e5Cup2 = tour.Create(Soon("Old Cup 2"), []);
+    Check(au5Cup.Succeeded && e5Cup2.Succeeded, "#5 two events in two days " + au5Cup.ErrorText + e5Cup2.ErrorText);
     using (Clock.Freeze(At(today.AddDays(6), 12)))
         Check(!new TournamentService(dbs, admin).Cancel(au5Cup.Id, "never mind").Succeeded, "#5 4 days after the event: can't be cancelled any more");
     using (Clock.Freeze(At(today.AddDays(5), 12)))
         Check(new TournamentService(dbs, admin).Cancel(e5Cup2.Id, "did not take place").Succeeded, "#5 3 days after: an Admin can still cancel it");
     var e5Test = tests.Create(TestForm("Old test", today.AddDays(2)), []);
     using (Clock.Freeze(At(today.AddDays(6), 12)))
-        Check(!new PromotionTestService(dbs, admin).Cancel(e5Test.Id, "x").Succeeded, "#5 the same for tests");
+        Check(!new PromotionTestService(dbs, admin).Cancel(e5Test.Id, "Entered by mistake").Succeeded, "#5 the same for tests");
 
     // 8. an absent athlete's unpaid fee can be written off
     var ab8 = Register("Absent", "Audit", on: today.AddDays(-40), months: 12);
@@ -968,7 +978,7 @@ try
     var a8Row = tests.Get(a8Test.Id).Value!.Participants.Single();
     Check(!new PromotionTestService(dbs, manager).Waive(a8Row.ParticipantId, "didn't come").Succeeded && new PromotionTestService(dbs, admin).Waive(a8Row.ParticipantId, "didn't come").Succeeded
           && tests.Get(a8Test.Id).Value!.Participants.Single().Payment == "Waived", "#8 after the test, an Admin can waive an absent athlete's unpaid fee");
-    var ab9 = Register("Absent2", "Audit", on: today.AddDays(-40), months: 12);
+    var ab9 = Register("Absenttwo", "Audit", on: today.AddDays(-40), months: 12);
     var a9Test = tests.Create(TestForm("Absent test 2", today.AddDays(1)), [new PromotionPick(ab9, "demo")]);
     using (Clock.Freeze(At(today.AddDays(1), 12)))
         tests.RecordResults(a9Test.Id, tests.Get(a9Test.Id).Value!.Participants.Select(p => new TestResultInput(p.ParticipantId, "Absent")).ToList());
@@ -1065,7 +1075,7 @@ try
     Check(s13.Outcome == EmailSendOutcome.NeedsConfirmation && s13.Message.Contains("may already have gone out") && Directory.GetFiles(mailFolder).Length == files13, "#13 a cut-off earlier attempt: not sent again blindly: " + s13.Message);
     Check((await sender.SendAsync(m13, confirmed: true)).Outcome == EmailSendOutcome.Sent && Directory.GetFiles(mailFolder).Length == files13 + 1, "#13 ...sent once a person confirms");
     // 18. many different emails go through the fixed set of locks
-    var many = Enumerable.Range(0, 6).Select(i => Approved("Many" + i)).ToList();
+    var many = Enumerable.Range(0, 6).Select(i => Approved("Many" + (char)('a' + i))).ToList();
     var manyResults = await Task.WhenAll(many.Select(id => sender.SendAsync(id)));
     Check(manyResults.All(r => r.Outcome == EmailSendOutcome.Sent), "#18 six emails sent at once through the fixed set of locks");
 
@@ -1111,10 +1121,10 @@ try
           $"an empty step 1 lists the athlete's own problems only, no plan or payment yet ({empty26.Errors.Count})");
     var m26 = svc26.NewAthlete(lk26);
     m26.FirstName = "Step"; m26.LastName = "One"; m26.Birthdate = today.AddYears(-12); m26.Gender = "Female"; m26.WeightKg = 38;
-    m26.Specialization = "Poomsae"; m26.EmergencyContact = "Mom 0917"; m26.BeltRankId = lk26.StartingBeltRankId;
+    m26.Specialization = "Poomsae"; m26.EmergencyContact = "Mom 0917 123 4567"; m26.BeltRankId = lk26.StartingBeltRankId;
     Check(svc26.CheckDetails(m26) is { Succeeded: false } minor26 && minor26.Errors.Any(e => e.StartsWith("Guardian name")),
           "under 18 without a guardian: step 1 says so");
-    m26.GuardianName = "Mrs One"; m26.GuardianContactNumber = "0917";
+    m26.GuardianName = "Mrs One"; m26.GuardianContactNumber = "0917 123 4567";
     Check(svc26.CheckDetails(m26).Succeeded && svc26.CountAll() == before26, "complete details pass step 1, and nothing is written");
     m26.MembershipPlanId = null;
     Check(svc26.Register(m26) is { Succeeded: false } noPlan26 && noPlan26.Errors.Contains("Membership plan is required.") && svc26.CountAll() == before26,
@@ -1217,7 +1227,7 @@ try
         var lookups = svc.LoadLookups();
         var m = svc.NewAthlete(lookups);
         m.FirstName = first; m.LastName = "Evidence"; m.Birthdate = AppClock.Today.AddYears(-25); m.Gender = "Male"; m.WeightKg = 70; m.Specialization = "Sparring";
-        m.EmergencyContact = "Mom 0917"; m.Email = first.ToLowerInvariant() + "@example.com"; m.EmailOptIn = true;
+        m.EmergencyContact = "Mom 0917 123 4567"; m.Email = first.ToLowerInvariant() + "@example.com"; m.EmailOptIn = true;
         m.MembershipPlanId = (Guid)lookups.MembershipPlanOptions()[plan].Value!;
         m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today; m.AmountTendered = AthleteService.Derive(m, lookups).AmountDue;
         var r = svc.Register(m);
@@ -1512,6 +1522,185 @@ try
           "a change made three days ago and never backed up: " + old31.Line(DateTime.UtcNow));
     var push31b = await sync31.PushAsync();
     Check(push31b.State == SyncState.Synced && sync31.PendingSummary() is { Count: 0, OldestUtc: null }, "the next backup clears it");
+
+    // ------------------------------------------------------------------ QA round
+    Section("32. QA round: input rules, offers for chosen people, campaign audiences, report findings (2026-12-16)");
+    // The rules every form and its service use.
+    Check(InputRules.PersonName("Ma. Clara Dela Cruz-Santos", "Name") is null && InputRules.PersonName("O'Neil", "Name") is null && InputRules.PersonName("José", "Name") is null,
+          "names: letters with spaces, hyphens, apostrophes and periods (Ma. Clara Dela Cruz-Santos, O'Neil, José)");
+    Check(InputRules.PersonName("Juan2", "First name")!.Contains("numbers") && InputRules.PersonName("J@n", "First name") is not null && InputRules.PersonName("--", "First name") is not null
+          && InputRules.PersonName(" ", "First name") is not null, "names: no numbers, no symbols, not blank");
+    string[] badEmails32 = ["juan", "juan@", "@mail.com", "juan@mail", "juan@@mail.com", "juan @mail.com", "juan..x@mail.com", "juan@mail.c", "juan@-mail.com"];
+    Check(InputRules.Email("juan.dela-cruz+club@mail.example.ph") is null && badEmails32.All(e => InputRules.Email(e) is not null),
+          $"email: only name@domain.ending ({badEmails32.Length} malformed addresses refused)");
+    Check(InputRules.Email("juan@gmail.con")!.Contains("juan@gmail.com") && InputRules.Email("juan@mail.con")!.Contains(".com"), "email: a misspelled provider or .con is caught, with the likely address");
+    Check(new[] { "0917 123 4567", "+63 917 123 4567", "(082) 234-5678" }.All(p => InputRules.Phone(p, "Contact number") is null)
+          && new[] { "0917", "0917-abc-4567", "0917+1234567", "0917 123 4567 8901 2345" }.All(p => InputRules.Phone(p, "Contact number") is not null),
+          "contact numbers: 7 to 15 digits, + only first, no letters");
+    Check(InputRules.EmergencyContact("Maria Cruz 0917 123 4567") is null && InputRules.EmergencyContact("Mom 0917") is not null && InputRules.EmergencyContact("Maria Cruz") is not null,
+          "emergency contact: a name and a number of at least 7 digits");
+
+    // A small club with a known history: eight members joined 70 days ago on the monthly plan and never renewed;
+    // three joined 5 days ago.
+    var qa = new CrmsDatabases(Cs("NTA_T_L2_QA"));
+    qa.Migrate();
+    qa.UseIdentity(new BranchIdentity(branch, true));
+    ClubCatalogSeeder.Seed(qa, "Main Branch", "Probe#1234");
+    Guid qAdminId, qManagerId, qDeskId;
+    using (var db = qa.Branch())
+    {
+        qAdminId = db.Users.First(u => u.Role == UserRoles.Admin).UserId;
+        qManagerId = db.Users.First(u => u.Role == UserRoles.Manager).UserId;
+        qDeskId = db.Users.First(u => u.Role == UserRoles.DeskStaff).UserId;
+    }
+    T Rows32<T>(Func<BranchDbContext, T> q) { using var db = qa.Branch(); return q(db); }
+    var qAdmin = As(qAdminId, UserRoles.Admin);
+    var qManager = As(qManagerId, UserRoles.Manager);
+    var qDesk = As(qDeskId, UserRoles.DeskStaff);
+    AthleteFormModel NewQ(string first, string last)
+    {
+        var svc = new AthleteService(qa, qAdmin);
+        var lookups = svc.LoadLookups();
+        var m = svc.NewAthlete(lookups);
+        m.FirstName = first; m.LastName = last; m.Birthdate = AppClock.Today.AddYears(-25); m.Gender = "Female"; m.WeightKg = 55; m.Specialization = "Poomsae";
+        m.EmergencyContact = "Maria Cruz 0917 123 4567"; m.Email = $"{first}.{last}@example.com".ToLowerInvariant(); m.EmailOptIn = true;
+        m.MembershipPlanId = (Guid)lookups.MembershipPlanOptions()[0].Value!;   // monthly
+        m.PaymentMethod = PaymentMethods.Cash; m.PaymentDate = AppClock.Today; m.AmountTendered = AthleteService.Derive(m, lookups).AmountDue;
+        return m;
+    }
+    Guid JoinQ(string first, string last, DateOnly on)
+    {
+        using var _ = Clock.Freeze(At(on, 9));
+        var r = new AthleteService(qa, qAdmin).Register(NewQ(first, last));
+        if (!r.Succeeded) throw new Exception(r.ErrorText);
+        return r.Value;
+    }
+    var leaversQ = new[] { "Ana", "Bea", "Cora", "Dina", "Elsa", "Fe", "Gina", "Hana" }.Select(n => JoinQ(n, "Reyes", today.AddDays(-70))).ToList();
+    var newcomersQ = new[] { "Ivy", "Jade", "Kim" }.Select(n => JoinQ(n, "Santos", today.AddDays(-5))).ToList();
+
+    // Every form's service refuses what the rules refuse (the form shows the same words before it saves).
+    var regQ = new AthleteService(qa, qAdmin);
+    var badMail32 = NewQ("Juan", "Cruz"); badMail32.Email = "juan@gmail.con";
+    var badContact32 = NewQ("Juan", "Cruz"); badContact32.EmergencyContact = "Mom 0917";
+    var r32a = regQ.Register(NewQ("Juan2", "Cruz"));
+    var r32b = regQ.Register(badMail32);
+    var r32c = regQ.Register(badContact32);
+    Check(!r32a.Succeeded && r32a.ErrorText.Contains("numbers") && !r32b.Succeeded && r32b.ErrorText.Contains("gmail.com") && !r32c.Succeeded && r32c.ErrorText.Contains("7 digits"),
+          $"registration refuses a name with a number, a misspelled email and an emergency contact without a real number: \"{r32a.ErrorText}\" / \"{r32b.ErrorText}\" / \"{r32c.ErrorText}\"");
+    var leadsQ = new LeadService(qa, qDesk);
+    var lkQ = leadsQ.LoadLookups();
+    LeadFormModel LeadQ(string last, string? phone, string? email) =>
+        new() { FirstName = "Lea", LastName = last, ContactNumber = phone, Email = email, Source = "Facebook", InquiryReasonId = (Guid)lkQ.InquiryReasonOptions()[0].Value!, AssignedTo = qDeskId };
+    var l32a = leadsQ.Save(LeadQ("Cruz3", "0917 123 4567", null));
+    var l32b = leadsQ.Save(LeadQ("Cruz", "0917", null));
+    var l32c = leadsQ.Save(LeadQ("Cruz", null, "lea@mail"));
+    var l32d = leadsQ.Save(LeadQ("Dela Cruz", "0917 123 4567", "lea.delacruz@example.com"));
+    Check(!l32a.Succeeded && !l32b.Succeeded && !l32c.Succeeded && l32d.Succeeded,
+          $"leads: the same rules (\"{l32a.ErrorText}\" / \"{l32b.ErrorText}\" / \"{l32c.ErrorText}\"); a proper lead is saved {l32d.ErrorText}");
+    var pdfBytes32 = System.Text.Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n");
+    var photo32 = await new PhotoService(qa, qAdmin, cloud, lic).SaveAsync(leaversQ[0], pdfBytes32, consent: true);
+    Check(!photo32.Succeeded && photo32.Message.Contains("JPEG"), "a PDF is never stored as an athlete photo, even if it gets past the screen: " + photo32.Message);
+
+    // The report's findings: worked out from its own figures, each with its rule and one suggested action.
+    var reportsQ = new ReportService(qa, qAdmin);
+    var filterQ = new ReportFilter { From = today.AddDays(-60), To = today };
+    var reportQ = reportsQ.Get(filterQ).Value!;
+    var lapsedQ = reportQ.Findings.SingleOrDefault(f => f.Code == FindingCodes.Lapsed);
+    var renewalQ = reportQ.Findings.SingleOrDefault(f => f.Code == FindingCodes.RenewalRate);
+    Check(reportQ.ThisBranchOnly && lapsedQ is { Level: FindingLevels.NeedsAttention, Action: FindingActions.Campaign, Goal: CampaignGoals.WinBack, Matches: 8, PlannedAs: null }
+          && lapsedQ.Evidence.StartsWith("8 of 8") && lapsedQ.Audience is { Kind: AudienceKinds.Members, Membership: AudienceMemberships.Ended, Days: 90 },
+          "finding: 8 of 8 memberships that ended were not renewed (needs attention); suggested: win them back, the members whose membership ended in the last 90 days (8 today)");
+    Check(renewalQ is { Level: FindingLevels.NeedsAttention, Goal: CampaignGoals.Renewal, Matches: 3 } && renewalQ.ReachText == "Suggested group today: 3 people.",
+          "finding: renewal rate 0%; suggested group, the members whose membership ends within 30 days: " + renewalQ?.ReachText);
+    Check(reportQ.Findings.All(f => f.Rule.StartsWith("Flagged when") && f.Evidence.Length > 0 && f.Suggestion.Length > 0 && f.ActionText.Length > 0)
+          && reportQ.Findings.SkipWhile(f => f.Level == FindingLevels.NeedsAttention).All(f => f.Level != FindingLevels.NeedsAttention),
+          "every finding states its rule, its numbers and one action; the ones that need attention come first: " + string.Join(", ", reportQ.Findings.Select(f => $"{f.Code} ({f.Level})")));
+    var pdf32 = NTA.DOCUMENTS.ReportExport.ToPdf(reportQ, ReportService.NewReference(AppClock.UtcNow));
+    using (var doc = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(pdf32), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import))
+        Check(doc.PageCount >= 2, $"the PDF snapshot prints the findings first: {doc.PageCount} pages");
+    var preview32 = new CampaignService(qa, qManager).Preview(CampaignService.AudienceFor(CampaignGoals.WinBack), today).Value!;
+    var everyone32 = new CampaignService(qa, qManager).Preview(new AudienceRule { Kind = AudienceKinds.Everyone }, today).Value!;
+    var chosen32 = new CampaignService(qa, qManager).Preview(new AudienceRule { Kind = AudienceKinds.Chosen }, today, [leaversQ[0], newcomersQ[0]]).Value!;
+    Check(preview32 is { Count: 8, Reachable: 8 } && everyone32.Count == 3 && chosen32.Count == 2 && chosen32.Text == "2 chosen athletes",
+          $"the planner's live count: ended in the last 90 days {preview32.Count} ({preview32.Reachable} can be emailed), everyone (active members) {everyone32.Count}, two chosen {chosen32.Count}");
+
+    // An offer for the people a campaign sends it to: who may use it is part of the offer.
+    var catalogQ = new CatalogService(qa, qAdmin);
+    CatalogItemModel OfferQ(string name) => new()
+    {
+        Kind = CatalogKinds.Promos, Name = name, Code = PromoDiscountTypes.Percentage, Amount = 20, Date1 = today, Date2 = today.AddDays(40),
+        OfferKind = PromoKinds.WinBack, Eligibility = PromoEligibility.CampaignOnly, MembershipOnly = true, OncePerPerson = true
+    };
+    var tooMuch32 = OfferQ("Too generous"); tooMuch32.Amount = 150;
+    var backwards32 = OfferQ("Backwards"); backwards32.Date1 = today.AddDays(5); backwards32.Date2 = today.AddDays(2);
+    Check(!catalogQ.Save(tooMuch32).Succeeded && !catalogQ.Save(backwards32).Succeeded && !new CatalogService(qa, qManager).Save(OfferQ("Manager offer")).Succeeded,
+          "offers: over 100% and an end before the start are refused; only an Admin adds offers");
+    var winBackOffer32 = OfferQ("Welcome back 20%");
+    var saved32 = catalogQ.Save(winBackOffer32);
+    var offerId32 = winBackOffer32.Id ?? Guid.Empty;
+    var campaignsQ = new CampaignService(qa, qManager);
+    Check(saved32.Succeeded && offerId32 != Guid.Empty && campaignsQ.OfferChoices(today).FirstOrDefault() is { CampaignOnly: true } first32 && first32.Id == offerId32,
+          "an Admin adds a campaign-only win-back offer (20% off a membership, once per person); the planner lists it first " + saved32.ErrorText);
+    var payQ = new PaymentService(qa, qDesk);
+    OperationResult<PaymentReceipt> PayQ(Guid id, Guid? promo, string type = ChargeTypes.Membership, decimal? amount = null)
+    {
+        var price = amount ?? new PaymentService(qa, qDesk).GetContext(id).Value!.ChargeTypes.First(t => t.ChargeType == ChargeTypes.Membership).Price;
+        return new PaymentService(qa, qDesk).RecordPayment(new PaymentFormModel
+        {
+            AthleteId = id, NewChargeType = type, NewChargeAmount = price, PromoId = promo, PaymentMethod = "Cash", AmountTendered = price, PaymentDate = AppClock.Today
+        });
+    }
+    var early32 = PayQ(leaversQ[0], offerId32);
+    Check(!early32.Succeeded && early32.ErrorText.Contains("running campaign") && !payQ.GetContext(leaversQ[0]).Value!.Offers.Any(o => o.PromoId == offerId32),
+          "until a running campaign sends it, nobody can use it, and the counter doesn't list it: " + early32.ErrorText);
+
+    // Plan the campaign from the finding.
+    var (subject32, body32) = CampaignService.DefaultText(CampaignGoals.WinBack);
+    CampaignModel Plan32(ReportFinding f, AudienceRule rule) => new()
+    {
+        Name = f.SuggestedName!, Goal = f.Goal!, Basis = f.Evidence, Rule = rule, FindingCode = f.Code, PromoId = offerId32,
+        Subject = subject32, Body = body32, StartDate = today, EndDate = today.AddDays(30), MeasureDays = 30
+    };
+    var leadsWinBack32 = campaignsQ.Create(Plan32(lapsedQ!, new AudienceRule { Kind = AudienceKinds.Leads }));
+    var membersConversion32 = Plan32(lapsedQ!, lapsedQ!.Audience!);
+    membersConversion32.Goal = CampaignGoals.Conversion;
+    Check(!leadsWinBack32.Succeeded && leadsWinBack32.ErrorText.Contains("convert leads") && !campaignsQ.Create(membersConversion32).Succeeded
+          && !new CampaignService(qa, qDesk).Create(Plan32(lapsedQ!, lapsedQ!.Audience!)).Succeeded,
+          "leads only in a campaign to convert leads, and members never in one; Desk Staff can't plan campaigns");
+    var planned32 = campaignsQ.Create(Plan32(lapsedQ!, lapsedQ!.Audience!));
+    var id32 = planned32.Value;
+    Check(planned32.Succeeded && Rows32(d => d.CampaignTargets.Count(t => t.CampaignId == id32)) == 8
+          && Rows32(d => d.Campaigns.Single(c => c.CampaignId == id32)) is { FindingCode: FindingCodes.Lapsed, AudienceRule: not null, AudienceText: "Members: membership ended within the last 90 days" },
+          "planned from the finding as a draft: the 8 people, the rule kept with it in words, the finding noted " + planned32.ErrorText);
+    var detail32 = campaignsQ.Detail(id32).Value!;
+    var replanned32 = reportsQ.Get(filterQ).Value!.Findings.Single(f => f.Code == FindingCodes.Lapsed);
+    Check(detail32.Audience.Contains("ended within the last 90 days") && detail32.Promo.Contains("20%") && replanned32.PlannedAs is { } p32 && p32.Contains("(draft)"),
+          $"the campaign shows who and the offer (\"{detail32.Promo}\"); the report now says it is already planned: {replanned32.PlannedAs}");
+
+    // Before it starts, the group changes: one of the eight renews, and the three newcomers' month ends.
+    using (Clock.Freeze(At(today.AddDays(20), 10)))
+        Check(PayQ(leaversQ[7], null).Succeeded, "one of the eight renews (full price) before the campaign starts");
+    using (Clock.Freeze(At(today.AddDays(29), 10)))
+    {
+        var started32 = campaignsQ.Start(id32);
+        var removed32 = Rows32(d => d.CampaignTargets.IgnoreQueryFilters().Where(t => t.CampaignId == id32 && t.IsDeleted).Select(t => t.RecipientId).ToList());
+        Check(started32.Succeeded && started32.Value!.Contains("10 people (8 when it was planned)") && Rows32(d => d.CampaignTargets.Count(t => t.CampaignId == id32)) == 10
+              && removed32.SequenceEqual([leaversQ[7]]),
+              "starting it finds the group again: the 3 whose month ended join, the one who renewed leaves: " + started32.Value + started32.ErrorText);
+        var drafts32 = Rows32(d => d.EmailLogs.Where(e => e.SourceKey == $"campaign:{id32:N}").ToList());
+        Check(drafts32.Count == 10 && drafts32.All(e => e.Status == EmailStatuses.DraftPendingReview && e.Body.Contains("Your offer: Welcome back 20%, 20% off your membership, until") && e.Body.Contains("(once per person)")),
+              "10 drafts for review (none sent), each with the offer's terms: " + drafts32.FirstOrDefault()?.Body.Split('\n').FirstOrDefault(l => l.Contains("Your offer"))?.Trim());
+        var price32 = payQ.GetContext(leaversQ[0]).Value!.ChargeTypes.First(t => t.ChargeType == ChargeTypes.Membership).Price;
+        Check(payQ.GetContext(leaversQ[0]).Value!.Offers.Any(o => o.PromoId == offerId32 && o.Label.Contains("(campaign offer)")), "the counter now lists it for the people the campaign sent it to");
+        var used32 = PayQ(leaversQ[0], offerId32);
+        Check(used32.Succeeded && used32.Value!.AmountDue == Math.Round(price32!.Value * 0.8m, 2), $"one of them renews with it: {used32.Value?.AmountDue} instead of {price32} " + used32.ErrorText);
+        var walkIn32 = PayQ(newcomersQ[0], offerId32, ChargeTypes.WalkIn, 150m);
+        var twice32 = PayQ(leaversQ[0], offerId32);
+        var dropped32 = PayQ(leaversQ[7], offerId32);
+        Check(!walkIn32.Succeeded && walkIn32.ErrorText.Contains("memberships only") && !twice32.Succeeded && twice32.ErrorText.Contains("once per person")
+              && !dropped32.Succeeded && dropped32.ErrorText.Contains("running campaign"),
+              $"but not on another charge, not twice, and not by someone the campaign no longer includes: \"{walkIn32.ErrorText}\" / \"{twice32.ErrorText}\" / \"{dropped32.ErrorText}\"");
+    }
 
     string CloudinarySign(List<KeyValuePair<string, string>> parameters, string secret)
     {

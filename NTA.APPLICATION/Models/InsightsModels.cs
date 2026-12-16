@@ -1,4 +1,6 @@
 ﻿using System.ComponentModel;
+using NTA.APPLICATION.Common;
+using NTA.DOMAIN.Common;
 
 namespace NTA.APPLICATION.Models;
 
@@ -144,7 +146,83 @@ public sealed class CampaignModel
     public DateOnly EndDate { get; set; }
     public int MeasureDays { get; set; } = 30;
     public bool HoldOut { get; set; }
+    /// <summary>The opportunity's people, or the athletes chosen one by one (Rule.Kind = Chosen).</summary>
     public List<Guid> TargetIds { get; set; } = new();
+    /// <summary>How the people are chosen (QA round); null = the opportunity's group in <see cref="TargetIds"/>.</summary>
+    public AudienceRule? Rule { get; set; }
+    /// <summary>The report finding the campaign was planned from (FindingCodes), if any.</summary>
+    public string? FindingCode { get; set; }
+}
+
+/// <summary>
+/// Who a campaign is for, saved with it as JSON (QA round, 2026-12-16): everyone, members who match plain filters,
+/// leads, or athletes chosen one by one. Everyone, Members and Leads are found again when the campaign starts.
+/// </summary>
+public sealed class AudienceRule
+{
+    /// <summary>AudienceKinds code.</summary>
+    public string Kind { get; set; } = AudienceKinds.Everyone;
+    /// <summary>AudienceMemberships code (members only).</summary>
+    public string Membership { get; set; } = AudienceMemberships.Active;
+    /// <summary>Ending within / ended within the last this many days.</summary>
+    public int Days { get; set; } = 30;
+    public Guid? PlanId { get; set; }
+    public Guid? BeltRankId { get; set; }
+    public Guid? AgeCategoryId { get; set; }
+    /// <summary>Members for at least this many months (from the enrolment date): loyalty.</summary>
+    public int? MinMonths { get; set; }
+    /// <summary>No check-in for at least this many days: training less.</summary>
+    public int? NoCheckInDays { get; set; }
+    public bool AtRiskOnly { get; set; }
+    /// <summary>Birthday in the month the campaign starts.</summary>
+    public bool BirthdayMonth { get; set; }
+    /// <summary>Leads: one status, or null for open leads (New, Contacted, Follow-up).</summary>
+    public string? LeadStatus { get; set; }
+    public string? LeadSource { get; set; }
+
+    /// <summary>Found again when the campaign starts (a chosen list or an opportunity's group stays as it was).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsLive => Kind is AudienceKinds.Everyone or AudienceKinds.Members or AudienceKinds.Leads;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string RecipientType => Kind == AudienceKinds.Leads ? EmailRecipientTypes.Lead : EmailRecipientTypes.Athlete;
+}
+
+/// <summary>An offer a campaign can carry: "Summer: 20% off", its terms, who may use it and its dates.</summary>
+public sealed record CampaignOffer(Guid Id, string Label, string Terms, bool CampaignOnly, DateOnly? ValidFrom, DateOnly? ValidTo);
+
+/// <summary>The campaign planner's lists.</summary>
+public sealed class CampaignPlannerChoices
+{
+    public List<ListOption> Plans { get; init; } = new();
+    public List<ListOption> Belts { get; init; } = new();
+    public List<ListOption> AgeGroups { get; init; } = new();
+    public List<ListOption> LeadStatuses { get; init; } = new();
+    public List<ListOption> LeadSources { get; init; } = new();
+    /// <summary>An Admin at the Main branch may add an offer from the planner (offers are club-wide).</summary>
+    public bool CanAddOffers { get; init; }
+}
+
+/// <summary>The wizard's live count and "See who" list.</summary>
+public sealed class AudiencePreview
+{
+    public int Count { get; init; }
+    public int Reachable { get; init; }
+    /// <summary>The rule in words.</summary>
+    public string Text { get; init; } = "";
+    /// <summary>"38 people match today · 31 can be emailed (...)".</summary>
+    public string Summary { get; init; } = "";
+    public List<AudiencePerson> People { get; init; } = new();
+}
+
+/// <summary>One person in an audience (the preview list and the chosen-people picker).</summary>
+public sealed class AudiencePerson
+{
+    [Browsable(false)] public Guid Id { get; init; }
+    public string Name { get; init; } = "";
+    public string Membership { get; init; } = "";
+    public string Belt { get; init; } = "";
+    [DisplayName("Email")] public string EmailNote { get; init; } = "";
 }
 
 /// <summary>The "Learn" step: for flags that have closed, how many athletes came back after each kind of action, and how many stayed.</summary>

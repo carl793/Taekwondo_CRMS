@@ -32,6 +32,7 @@ public sealed class RefundService : ServiceBase
     {
         if (DenyAdminWrite(Features.Payments, "refund a payment") is { } denied) return denied;
         if (Clean(reason) is not { } why) return OperationResult.Fail("A reason is required for a refund.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         OperationResult result = OperationResult.Fail("The refund could not be saved. Please try again.");
         using var db = Databases.Branch();
         try
@@ -56,6 +57,7 @@ public sealed class RefundService : ServiceBase
     {
         if (DenyAdminWrite(Features.Payments, "refund payments") is { } denied) return BulkResult.Fail(denied.Errors);
         if (Clean(reason) is not { } why) return BulkResult.Fail("A reason is required for a refund.");
+        if (InputRules.Reason(why) is { } badReason) return BulkResult.Fail(badReason);
         if (chargeIds.Count == 0) return BulkResult.Fail("There is nothing to refund.");
         BulkResult result = BulkResult.Fail("The refunds could not be saved. Please try again.");
         using var db = Databases.Branch();
@@ -192,6 +194,7 @@ public sealed class RefundService : ServiceBase
     {
         if (DenyAdminWrite(Features.Payments, "cancel a membership") is { } denied) return denied;
         if (Clean(m.Reason) is not { } why) return OperationResult.Fail("A reason is required to cancel a membership.");
+        if (InputRules.Reason(why) is { } badReason) return OperationResult.Fail(badReason);
         var lookups = LoadLookups();
         var today = AppClock.Today;
         OperationResult result = OperationResult.Fail("The membership could not be cancelled. Please try again.");

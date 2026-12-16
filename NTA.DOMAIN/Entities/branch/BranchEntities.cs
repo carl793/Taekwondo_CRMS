@@ -490,6 +490,12 @@ public class Campaign : BranchEntity
     public string? OpportunityCode { get; set; }
     /// <summary>EmailRecipientTypes code: athletes, or leads for a conversion campaign.</summary>
     public string Audience { get; set; } = EmailRecipientTypes.Athlete;
+    /// <summary>How the people were chosen (JSON of the audience rule), or null when they came from an opportunity.</summary>
+    public string? AudienceRule { get; set; }
+    /// <summary>The audience in words ("Members whose membership ends within 30 days, on Monthly"), kept with the campaign.</summary>
+    public string? AudienceText { get; set; }
+    /// <summary>ReportFindingCodes code of the report finding it was planned from, or null.</summary>
+    public string? FindingCode { get; set; }
     /// <summary>An offer from the club's catalog (Main creates promos), or null.</summary>
     public Guid? PromoId { get; set; }             // Club catalog
     public string? Subject { get; set; }

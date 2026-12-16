@@ -123,9 +123,11 @@ public sealed partial class TenantAdminService
         var errors = new List<string>();
         var code = (m.Code ?? "").Trim().ToUpperInvariant();
         if (!CodePattern().IsMatch(code)) errors.Add("Code: 2–20 characters, letters, digits and dashes (e.g. TENANT-A).");
-        if (string.IsNullOrWhiteSpace(m.Name)) errors.Add("Club name is required.");
-        if (string.IsNullOrWhiteSpace(m.ContactEmail) || !ContactRules.IsValidEmail(m.ContactEmail)) errors.Add("A valid contact email is required.");
-        if (string.IsNullOrWhiteSpace(m.MainBranchName)) errors.Add("The Main branch needs a name.");
+        errors.AddIf(InputRules.Title(m.Name, "Club name", 200));
+        errors.AddIf(InputRules.Email(m.ContactEmail, "Contact email", required: true));
+        errors.AddIf(InputRules.Title(m.MainBranchName, "Main branch name", 150));
+        errors.AddIf(InputRules.Address(m.MainBranchAddress, "Main branch address", 300));
+        if (m.PaidUntil is { } paid && paid < Clock.Today) errors.Add("Paid until can't be in the past.");
 
         using var db = _databases.Local();
         var tier = db.TierDefinitions.AsNoTracking().FirstOrDefault(t => t.Tier == m.Tier);
@@ -267,8 +269,7 @@ public sealed partial class TenantAdminService
     public OperationResult ChangeContactEmail(Guid companyId, string? email)
     {
         var address = (email ?? "").Trim();
-        if (address.Length == 0 || !ContactRules.IsValidEmail(address)) return OperationResult.Fail("Enter a valid email address, e.g. info@yourclub.ph.");
-        if (address.Length > 200) return OperationResult.Fail("The email address can be at most 200 characters.");
+        if (InputRules.Email(address, "Contact email", required: true) is { } bad) return OperationResult.Fail(bad);
         using var db = _databases.Local();
         var company = db.Companies.FirstOrDefault(c => c.CompanyId == companyId);
         if (company is null) return OperationResult.Fail("Tenant not found.");
@@ -297,7 +298,8 @@ public sealed partial class TenantAdminService
     /// <summary>Adds a non-main branch, within the tier's branch limit. Its rows go to the tenant's one cloud database.</summary>
     public OperationResult<Guid> AddBranch(Guid companyId, string name, string? address)
     {
-        if (string.IsNullOrWhiteSpace(name)) return OperationResult<Guid>.Fail("The branch needs a name.");
+        if (InputRules.Title(name, "Branch name", 150) is { } badName) return OperationResult<Guid>.Fail(badName);
+        if (InputRules.Address(address, "Address", 300) is { } badAddress) return OperationResult<Guid>.Fail(badAddress);
         using var db = _databases.Local();
         var main = db.BranchDirectories.AsNoTracking().FirstOrDefault(b => b.CompanyId == companyId && b.IsMainBranch);
         if (main is null) return OperationResult<Guid>.Fail("Tenant not found (or it has no Main branch).");

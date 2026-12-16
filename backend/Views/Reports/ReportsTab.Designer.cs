@@ -24,7 +24,6 @@ partial class ReportsTab
         btnDates = new Button();
         cboBranches = new ComboBox();
         btnPdf = new Button();
-        btnExcel = new Button();
         pnlTop.SuspendLayout();
         flpLeft.SuspendLayout();
         SuspendLayout();
@@ -42,7 +41,6 @@ partial class ReportsTab
         //
         pnlTop.Controls.Add(flpLeft);
         pnlTop.Controls.Add(btnPdf);
-        pnlTop.Controls.Add(btnExcel);
         pnlTop.Dock = DockStyle.Top;
         pnlTop.Location = new Point(0, 8);
         pnlTop.Name = "pnlTop";
@@ -97,22 +95,12 @@ partial class ReportsTab
         // btnPdf
         //
         btnPdf.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnPdf.Location = new Point(804, 7);
+        btnPdf.Location = new Point(946, 7);
         btnPdf.Name = "btnPdf";
         btnPdf.Size = new Size(130, 34);
         btnPdf.TabIndex = 1;
         btnPdf.Text = "Export PDF";
         btnPdf.Click += btnPdf_Click;
-        //
-        // btnExcel
-        //
-        btnExcel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnExcel.Location = new Point(942, 7);
-        btnExcel.Name = "btnExcel";
-        btnExcel.Size = new Size(134, 34);
-        btnExcel.TabIndex = 2;
-        btnExcel.Text = "Export Excel";
-        btnExcel.Click += btnExcel_Click;
         //
         // ReportsTab
         //
@@ -138,5 +126,4 @@ partial class ReportsTab
     private ComboBox cboBranches;
     private Button btnDates;
     private Button btnPdf;
-    private Button btnExcel;
 }

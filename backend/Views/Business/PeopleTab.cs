@@ -58,7 +58,7 @@ public partial class PeopleTab : DataTabBase
         };
         LoadAsync(() => _services.People.List(filter), rows =>
         {
-            grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
             var admins = rows.Count(r => r.IsActive && r.Role == Labels.Role(UserRoles.Admin));
             lblCount.Text = $"Showing {rows.Count} account(s) · {admins} active Admin(s) in this list";
             UpdateButtons();

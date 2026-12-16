@@ -77,6 +77,7 @@ public sealed partial class ReportService : ServiceBase
             var rows = open.Where(c => b.In(c.DueDate is { } due ? today.DayNumber - due.DayNumber : 0)).ToList();
             return new AgingRow(b.Name, rows.Count, rows.Sum(c => c.Amount));
         }).ToList();
+        var findings = Findings(db, lookups, filter, now, before, active, liveFlags, open.Select(c => (c.Amount, c.DueDate)).ToList(), today, thisBranch: scope is null);
 
         return OperationResult<ReportData>.Ok(new ReportData
         {
@@ -91,6 +92,8 @@ public sealed partial class ReportService : ServiceBase
             PreparedOn = AppClock.FormatDateTime(AppClock.UtcNow),
             Kpis = kpis,
             Aging = aging,
+            Findings = findings,
+            ThisBranchOnly = scope is null,
             Collected = now.Collected,
             Refunded = now.Refunded,
             FileName = EventFees.SafeFileName($"{Session.CompanyName}-Report-{filter.From:yyyyMMdd}-{filter.To:yyyyMMdd}"),

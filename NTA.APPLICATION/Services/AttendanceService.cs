@@ -187,6 +187,7 @@ public sealed class AttendanceService : ServiceBase
         if (DenyWrite(Features.Attendance) is { } locked) return locked;
         if (Deny(UserRoles.Admin, "approve or reject an override request") is { } denied) return denied;
         if (Clean(reason) is not { } cleanReason) return OperationResult.Fail("A reason for the decision is required.");
+        if (InputRules.Reason(cleanReason) is { } badReason) return OperationResult.Fail(badReason);
         using var db = Databases.Branch();
         string? error = null;
         // Approving lets the athlete in for the day of the request: once a day, under the day lock.

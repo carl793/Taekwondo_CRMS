@@ -46,6 +46,10 @@ erDiagram
         date ValidFrom "optional"
         date ValidTo "optional"
         bool IsActive
+        nvarchar_20 Kind
+        nvarchar_20 Eligibility
+        bool MembershipOnly
+        bool OncePerPerson
     }
     ChargeFee {
         guid ChargeFeeId PK
@@ -437,6 +441,9 @@ erDiagram
         nvarchar_2000 Basis
         nvarchar_30 OpportunityCode "optional"
         nvarchar_10 Audience
+        nvarchar_1000 AudienceRule "optional"
+        nvarchar_500 AudienceText "optional"
+        nvarchar_40 FindingCode "optional"
         guid PromoId "optional, plain id, checked in services"
         nvarchar_300 Subject "optional"
         nvarchar_4000 Body "optional"

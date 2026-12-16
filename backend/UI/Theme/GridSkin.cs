@@ -218,7 +218,10 @@ internal static class GridSkin
         }
     }
 
-    /// <summary>The width a column needs: its header in spaced capitals, and its values (up to 250 rows) in bold, or as chips.</summary>
+    /// <summary>
+    /// The width a column needs: its header in spaced capitals, and its values (up to 250 rows) in bold, or as chips.
+    /// A paged table is measured on its whole list, so its columns keep their widths from one page to the next.
+    /// </summary>
     private static int Need(DataGridView grid, DataGridViewColumn column)
     {
         var head = grid.ColumnHeadersDefaultCellStyle;
@@ -229,15 +232,16 @@ internal static class GridSkin
         var chip = IsChip(grid, column);
         var font = chip ? SkinFonts.Records(8.25f, bold: true) : SkinFonts.Records((style.Font ?? grid.Font).SizeInPoints, bold: true);
         var extra = chip ? Skin.Px(grid, 22) + Skin.Px(grid, 13) + Skin.Px(grid, 6) : 0;   // a chip's sides, its attention dot, its margin
-        var rows = Math.Min(grid.Rows.Count, 250);
-        var list = grid.DataSource as System.Collections.IList;
+        var all = GridPager.AllRows(grid);
+        var list = all ?? grid.DataSource as System.Collections.IList;
+        var rows = Math.Min(all?.Count ?? grid.Rows.Count, 250);
         var property = list is { Count: > 0 } && column.DataPropertyName.Length > 0
             ? System.ComponentModel.TypeDescriptor.GetProperties(list[0]!)[column.DataPropertyName] : null;
         for (var r = 0; r < rows; r++)
         {
             object? value = property is not null && r < list!.Count ? property.GetValue(list[r]) : list is null ? grid.Rows[r].Cells[column.Index].Value : null;
             if (value is null) continue;
-            var text = Shown(grid, column, r, value, style);
+            var text = Shown(grid, column, Math.Min(r, Math.Max(0, grid.Rows.Count - 1)), value, style);
             if (text.Length == 0) continue;
             widest = Math.Max(widest, TextWidth(font, text) + extra + style.Padding.Horizontal);
         }

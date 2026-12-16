@@ -170,14 +170,14 @@ partial class AthletePicker
         // 
         btnAll.Location = new Point(0, 52);
         btnAll.Name = "btnAll";
-        btnAll.Size = new Size(130, 26);
+        btnAll.Size = new Size(150, 26);
         btnAll.TabIndex = 11;
-        btnAll.Text = "Select all shown";
+        btnAll.Text = "Select all matching";
         btnAll.Click += btnAll_Click;
         // 
         // btnClear
         // 
-        btnClear.Location = new Point(136, 52);
+        btnClear.Location = new Point(156, 52);
         btnClear.Name = "btnClear";
         btnClear.Size = new Size(80, 26);
         btnClear.TabIndex = 12;
@@ -188,7 +188,7 @@ partial class AthletePicker
         // 
         lblPicked.AutoSize = true;
         lblPicked.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblPicked.Location = new Point(228, 57);
+        lblPicked.Location = new Point(248, 57);
         lblPicked.Name = "lblPicked";
         lblPicked.TabIndex = 13;
         lblPicked.Text = "";

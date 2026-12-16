@@ -56,6 +56,11 @@ public partial class AthleteEditForm : Form
         _model = model;
         _mode = mode;
         InitializeComponent();
+        // Typing guards (QA round): no digits in names, no letters in numbers; the service checks every rule on save.
+        InputGuard.Names(txtFirst, txtLast, txtGuardianName);
+        InputGuard.Phones(txtContact, txtGuardianContact);
+        InputGuard.EmergencyContacts(txtEmergency);
+        InputGuard.Emails(txtEmail);
         Skin.Attach(this);
         _recheck.Tick += (_, _) => RecheckErrors();
         Disposed += (_, _) => _recheck.Dispose();
@@ -80,7 +85,10 @@ public partial class AthleteEditForm : Form
         UiKit.Bind(cboSpecialization, ListOption.FromCodes(Specializations.All, s => s), model.Specialization);
         UiKit.Bind(cboBelt, lookups.BeltRankOptions(), model.BeltRankId);
         UiKit.Bind(cboPlan, lookups.MembershipPlanOptions(model.MembershipPlanId), model.MembershipPlanId);
-        UiKit.Bind(cboDiscount, ListOption.WithAll(lookups.PromoOptions(AppClock.Today), "No discount"), model.PromoId);
+        // Only the promos this registration may use (QA round): for everyone, or sent to the converted lead by a campaign.
+        UiKit.Bind(cboDiscount, mode is Mode.Register or Mode.Convert
+            ? OfferChoice.For(model.Offers, membershipCharge: true)
+            : ListOption.WithAll(lookups.PromoOptions(AppClock.Today), "No discount"), model.PromoId);
         UiKit.Bind(cboMethod, ListOption.FromCodes(PaymentMethods.All, m => m), model.PaymentMethod ?? PaymentMethods.Cash);
 
         txtFirst.Text = model.FirstName;
@@ -396,7 +404,7 @@ public partial class AthleteEditForm : Form
         var map = new (string Start, Control Field)[]
         {
             ("First name", txtFirst), ("Last name", txtLast), ("Birthdate", dtpBirthdate), ("Gender", cboGender),
-            ("Weight", numWeight), ("Specialization", cboSpecialization), ("Emergency contact", txtEmergency),
+            ("Weight", numWeight), ("Specialization", cboSpecialization), ("Emergency contact", txtEmergency), ("Contact number", txtContact), ("Address", txtAddress),
             ("Email address", txtEmail), ("Belt rank", cboBelt), ("Guardian name", txtGuardianName),
             ("Guardian contact", txtGuardianContact), ("Membership plan", cboPlan), ("Enrollment date", dtpEnrollment),
             ("Membership start", dtpStart), ("Payment type", cboMethod), ("Received-at", dtpReceived),

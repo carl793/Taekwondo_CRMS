@@ -69,9 +69,9 @@ public partial class PromotionTestsTab : DataTabBase
             _binding = true;
             try
             {
-                gridEvents.DataSource = rows;
-                var index = Math.Max(0, rows.FindIndex(r => r.PromotionTestId == _selected));
-                if (rows.Count > 0) gridEvents.CurrentCell = gridEvents.Rows[index].Cells[nameof(PromotionTestItem.Test)];
+                GridPager.Bind(gridEvents, rows);
+                if (!GridPager.Reveal(gridEvents, r => ((PromotionTestItem)r).PromotionTestId == _selected) && gridEvents.Rows.Count > 0)
+                    gridEvents.CurrentCell = gridEvents.Rows[0].Cells[nameof(PromotionTestItem.Test)];
             }
             finally { _binding = false; }
             Select(rows.Count == 0 ? null : UiKit.SelectedRow<PromotionTestItem>(gridEvents)?.PromotionTestId);
@@ -102,6 +102,7 @@ public partial class PromotionTestsTab : DataTabBase
 
     private void ShowDetail(PromotionTestDetail? d)
     {
+        var another = d?.Form.PromotionTestId != _detail?.Form.PromotionTestId;
         _detail = d;
         lblEvent.Text = d?.Form.Name ?? "No test selected";
         lblInfo.Text = d is null ? "Choose a test on the left, or create one."
@@ -109,7 +110,7 @@ public partial class PromotionTestsTab : DataTabBase
         lblMoney.Text = d is null ? "" : d.Form.FeeAmount == 0 && d.Money.Collected == 0 ? $"{d.Money.Active} participant(s) · free"
             : $"{d.Money.Active} participant(s) · {d.Money.Settled} settled · {d.Money.Owed} unpaid ({AppClock.FormatMoney(d.Money.Outstanding)}) · collected {AppClock.FormatMoney(d.Money.Collected)}" +
               (d.Money.Refunded > 0 ? $" · refunded {AppClock.FormatMoney(d.Money.Refunded)}" : "");
-        grid.DataSource = d?.Participants ?? [];
+        GridPager.Bind(grid, d?.Participants ?? [], fromStart: another);
         if (grid.Columns[nameof(PromotionParticipantRow.Note)] is { } note) note.FillWeight = 170;
         if (grid.Columns[nameof(PromotionParticipantRow.Athlete)] is { } athlete) athlete.FillWeight = 120;
         UpdateButtons();

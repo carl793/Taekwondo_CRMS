@@ -2,7 +2,8 @@ namespace NTA_CRMS.UI;
 
 /// <summary>
 /// Turns a grid into a checkbox list over typed rows. The selection lives in a set of ids, so it
-/// survives filtering, sorting and reloading, and two people with the same name are never mixed up.
+/// survives filtering, sorting, reloading and paging, and two people with the same name are never mixed up.
+/// The list is shown ten rows a page (GridPager); "select all" ticks every row of the list, on every page.
 /// </summary>
 internal sealed class PickGrid<T> where T : class
 {
@@ -41,7 +42,7 @@ internal sealed class PickGrid<T> where T : class
     public void Bind(List<T> rows)
     {
         Rows = rows;
-        _grid.DataSource = rows;
+        GridPager.Bind(_grid, rows);
         if (_grid.Columns[PickColumn] is null)
             _grid.Columns.Insert(0, new DataGridViewCheckBoxColumn
             {
@@ -52,6 +53,7 @@ internal sealed class PickGrid<T> where T : class
         _grid.Invalidate();
     }
 
+    /// <summary>Ticks every row of the list (all pages) that can be picked.</summary>
     public void PickAllShown(Func<T, bool>? where = null)
     {
         foreach (var row in Rows.Where(r => _canPick(r) && (where?.Invoke(r) ?? true))) Picked.Add(_id(row));

@@ -62,7 +62,7 @@ public partial class AuditLogsTab : DataTabBase
         };
         LoadAsync(() => _services.AuditLogs.List(filter), rows =>
         {
-            grid.DataSource = rows;
+            GridPager.Bind(grid, rows);
             lblCount.Text = rows.Count >= 1000 ? "Showing the newest 1,000 entries — narrow the filters to see older ones." : $"Showing {rows.Count} entr{(rows.Count == 1 ? "y" : "ies")}";
             ShowDetails();
         });

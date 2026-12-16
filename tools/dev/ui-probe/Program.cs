@@ -114,7 +114,7 @@ static class Probe
             md.GetType().GetMethod("MigrateLocal")!.Invoke(md, null);
             appl.GetType("NTA.APPLICATION.Provider.MasterSeeder")!.GetMethod("Seed")!.Invoke(null, [md]);
             var auth = New(appl, "NTA.APPLICATION.Provider.ProviderAuthService", md);
-            var created = auth.GetType().GetMethod("CreateFirstAdmin")!.Invoke(auth, ["owner@nta.dev", "Owner#1234", "Owner#1234"])!;
+            var created = auth.GetType().GetMethod("CreateFirstAdmin")!.Invoke(auth, ["owner@nta.dev", "Gym#Key2468", "Gym#Key2468"])!;
             var session = created.GetType().GetProperty("Value")!.GetValue(created)!;
             Check("ProviderLoginForm", () => ((Form)New(prov, "NTA.PROVIDER.ProviderLoginForm", auth, Task.FromResult("ok"))).Dispose());
             Form? main = null;

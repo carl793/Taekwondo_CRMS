@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using ClosedXML.Excel;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.Rendering;
 using NTA.APPLICATION.Models;
 using PdfSharp.Fonts;
+using PdfSharp.Pdf.Security;
 
 namespace NTA.DOCUMENTS;
 
@@ -14,7 +16,8 @@ internal static class Pdf
 
     static Pdf() => GlobalFontSettings.UseWindowsFontsUnderWindows = true;
 
-    public static Document New(string title, bool landscape)
+    /// <param name="reference">An export's reference number, printed in every page's footer (reports).</param>
+    public static Document New(string title, bool landscape, string? reference = null)
     {
         var doc = new Document { Info = { Title = title } };
         var normal = doc.Styles["Normal"]!;
@@ -31,14 +34,57 @@ internal static class Pdf
         section.PageSetup.LeftMargin = section.PageSetup.RightMargin = Unit.FromCentimeter(1.5);
         section.PageSetup.TopMargin = Unit.FromCentimeter(1.5);
         section.PageSetup.BottomMargin = Unit.FromCentimeter(1.6);
-        var footer = section.Footers.Primary.AddParagraph();
-        footer.Format.Font.Size = 8;
-        footer.Format.Font.Color = Muted;
-        footer.AddText(title + "   ·   page ");
-        footer.AddPageField();
-        footer.AddText(" of ");
-        footer.AddNumPagesField();
+        Footer(section.Footers.Primary, title, reference);
+        if (reference is not null)
+        {
+            // Pages 2 on carry a running header; the first page has the report's own header band.
+            section.PageSetup.DifferentFirstPageHeaderFooter = true;
+            Footer(section.Footers.FirstPage, title, reference);
+            var header = section.Headers.Primary.AddParagraph(title);
+            header.Format.Font.Size = 7.5;
+            header.Format.Font.Color = Muted;
+            header.Format.Alignment = ParagraphAlignment.Right;
+            header.Format.Borders.Bottom.Width = 0.5;
+            header.Format.Borders.Bottom.Color = Line;
+            header.Format.Borders.DistanceFromBottom = 2;
+        }
         return doc;
+    }
+
+    private static void Footer(HeaderFooter footer, string title, string? reference)
+    {
+        var p = footer.AddParagraph();
+        p.Format.Font.Size = 8;
+        p.Format.Font.Color = Muted;
+        p.AddText(title + (reference is null ? "" : $"   ·   Ref {reference}") + "   ·   page ");
+        p.AddPageField();
+        p.AddText(" of ");
+        p.AddNumPagesField();
+    }
+
+    /// <summary>A numbered section heading with a rule under it, and an optional line saying what the section is.</summary>
+    public static void Numbered(Section section, int number, string title, string? sub = null)
+    {
+        var p = section.AddParagraph();
+        p.Format.SpaceBefore = 16;
+        p.Format.SpaceAfter = 3;
+        p.Format.KeepWithNext = true;
+        p.Format.Borders.Bottom.Width = 0.75;
+        p.Format.Borders.Bottom.Color = Line;
+        p.Format.Borders.DistanceFromBottom = 3;
+        var n = p.AddFormattedText($"{number}   ");
+        n.Font.Size = 11;
+        n.Font.Bold = true;
+        n.Font.Color = Brand;
+        var t = p.AddFormattedText(title);
+        t.Font.Size = 11;
+        t.Font.Bold = true;
+        if (string.IsNullOrEmpty(sub)) return;
+        var s = section.AddParagraph(sub);
+        s.Format.Font.Size = 8;
+        s.Format.Font.Color = Muted;
+        s.Format.SpaceAfter = 5;
+        s.Format.KeepWithNext = true;
     }
 
     public static void Heading(Section section, string text, string? sub = null)
@@ -89,13 +135,35 @@ internal static class Pdf
         return row;
     }
 
-    public static byte[] Save(Document doc)
+    /// <param name="locked">A snapshot (reports): opens and prints without a password, but can't be edited.</param>
+    public static byte[] Save(Document doc, bool locked = false)
     {
         var renderer = new PdfDocumentRenderer { Document = doc };
         renderer.RenderDocument();
+        if (locked) Lock(renderer.PdfDocument);
         using var stream = new MemoryStream();
         renderer.PdfDocument.Save(stream, false);
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// No password to open or print. Editing, comments, form filling and moving pages need the owner password, which is
+    /// random and kept nowhere, so nobody (the club included) can change the file: a changed copy is a different file,
+    /// and the reference number in the audit log tells the original. Copying text out stays allowed (quoting a figure
+    /// doesn't change the snapshot). AES encryption.
+    /// </summary>
+    private static void Lock(PdfSharp.Pdf.PdfDocument pdf)
+    {
+        var security = pdf.SecuritySettings;
+        security.OwnerPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+        pdf.SecurityHandler.SetEncryption(PdfDefaultEncryption.V4UsingAES);
+        security.PermitModifyDocument = false;
+        security.PermitAnnotations = false;
+        security.PermitFormsFill = false;
+        security.PermitAssembleDocument = false;
+        security.PermitPrint = true;
+        security.PermitFullQualityPrint = true;
+        security.PermitExtractContent = true;
     }
 
     /// <summary>Two columns of "label: value" lines under a heading.</summary>
@@ -290,25 +358,47 @@ public static class TestListExport
     }
 }
 
-/// <summary>The Reports screen as a PDF (figures, graphs, tables) and as a workbook (one sheet per table, real numbers).</summary>
+/// <summary>
+/// The Reports screen as a PDF, the only export (QA round, 2026-12-16: the Excel copy was removed, since a report is a
+/// snapshot to keep, not a workbook to rework). Read top to bottom: a header band with the reference number; the facts;
+/// 1 what needs attention (the report's own findings, each with its rule); 2 the key figures by area, against the period
+/// before; 3-8 the six graphs, each with its table; 9 unpaid balances by age; 10 how each figure is counted. The file is
+/// locked (Pdf.Lock): it opens and prints without a password, but can't be edited.
+/// </summary>
 public static class ReportExport
 {
-    public static byte[] ToPdf(ReportData d)
-    {
-        var doc = Pdf.New($"{d.Club} report, {d.Period}", landscape: false);
-        var section = doc.LastSection;
-        Pdf.Heading(section, "Club report", $"{d.Club}, {d.Branch}   ·   {d.Period}   ·   compared with {d.ComparedWith}");
-        var prepared = section.AddParagraph($"Prepared by {d.PreparedBy}, {d.PreparedOn}. Income only: the CRMS records no expenses.");
-        prepared.Format.Font.Size = 8;
-        prepared.Format.Font.Color = Pdf.Muted;
+    private const double Width = 18.0;
+    private static readonly Color White = new(255, 255, 255), Zebra = new(249, 250, 250), Band = new(232, 240, 238);
 
-        Pdf.Subheading(section, "Key figures");
-        var kpis = Pdf.NewTable(section, [("Area", 2.4, false), ("Figure", 5.2, false), ("This period", 3.2, true), ("Before", 3.2, true), ("Note", 4, false)]);
-        foreach (var k in d.Kpis) Pdf.AddRow(kpis, k.Group, k.Name, k.Value, k.Previous ?? "as of today", k.Note);
+    public static byte[] ToPdf(ReportData d, string reference)
+    {
+        var title = $"{d.Club} report, {d.Period}";
+        var doc = Pdf.New(title, landscape: false, reference);
+        doc.Info.Subject = $"Club report, {d.Branch}, {d.Period}";
+        doc.Info.Author = d.PreparedBy;
+        doc.Info.Keywords = reference;
+        var section = doc.LastSection;
+
+        HeaderBand(section, d, reference);
+        Pdf.Facts(section, Width, ("Branches", d.Scope.Length > 0 ? d.Scope : d.Branch), ("Reference", reference),
+            ("Prepared by", d.PreparedBy), ("Prepared on", d.PreparedOn));
+        var note = section.AddParagraph("A locked snapshot of the figures as they stood when it was prepared: it opens and prints, but can't be edited. " +
+                                        "The reference number is kept in the audit log. Income only: the CRMS records no expenses.");
+        note.Format.Font.Size = 7.5;
+        note.Format.Font.Color = Pdf.Muted;
+
+        var n = 1;
+        Pdf.Numbered(section, n++, "What needs attention",
+            "Figures in this report that crossed a written-down line, the most serious first. Each says which rule flagged it and what to do about it.");
+        Findings(section, d.Findings);
+
+        Pdf.Numbered(section, n++, "Key figures", $"This period ({d.Period}) against the period of equal length before it ({d.ComparedWith}). " +
+                                                  "Figures \"as of today\" have no earlier value.");
+        KeyFigures(section, d.Kpis);
 
         foreach (var chart in d.Charts)
         {
-            Pdf.Subheading(section, $"{chart.Title}, {Lower(chart.Subtitle)}", 14);
+            Pdf.Numbered(section, n++, chart.Title, chart.Subtitle);
             if (chart.IsEmpty)
             {
                 section.AddParagraph(chart.EmptyText).Format.Font.Color = Pdf.Muted;
@@ -316,32 +406,147 @@ public static class ReportExport
             }
             var image = section.AddParagraph();
             image.Format.KeepWithNext = true;
+            image.Format.SpaceAfter = 4;
             var picture = image.AddImage("base64:" + Convert.ToBase64String(ChartRenderer.Render(chart, 680, 230, 2f).Png));
-            picture.Width = Unit.FromCentimeter(17.8);
+            picture.Width = Unit.FromCentimeter(Width);
             picture.LockAspectRatio = true;
             ChartTable(section, chart);
         }
 
-        Pdf.Subheading(section, "Unpaid balances by age, as of today", 14);
-        var aging = Pdf.NewTable(section, [("Age", 6, false), ("Charges", 3, true), ("Amount", 4, true)]);
-        foreach (var a in d.Aging) Pdf.AddRow(aging, a.Bucket, a.Charges.ToString("#,##0"), Money(a.Amount));
-        Pdf.AddRow(aging, "Total", d.Aging.Sum(a => a.Charges).ToString("#,##0"), Money(d.Aging.Sum(a => a.Amount))).Format.Font.Bold = true;
-
-        Pdf.Subheading(section, "What the figures mean", 14);
-        foreach (var k in d.Kpis)
+        Pdf.Numbered(section, n++, "Unpaid balances by age", "Every open charge, as of the day the report was prepared.");
+        var aging = Pdf.NewTable(section, [("Age", 8, false), ("Charges", 4, true), ("Amount", 6, true)]);
+        for (var i = 0; i < d.Aging.Count; i++)
         {
-            var p = section.AddParagraph();
-            p.Format.Font.Size = 8;
-            p.Format.SpaceAfter = 1;
-            p.AddFormattedText(k.Name + ": ", TextFormat.Bold);
-            p.AddText(k.Definition);
+            var row = Pdf.AddRow(aging, d.Aging[i].Bucket, d.Aging[i].Charges.ToString("#,##0"), Money(d.Aging[i].Amount));
+            if (i % 2 == 1) row.Shading.Color = Zebra;
         }
-        return Pdf.Save(doc);
+        var total = Pdf.AddRow(aging, "Total", d.Aging.Sum(a => a.Charges).ToString("#,##0"), Money(d.Aging.Sum(a => a.Amount)));
+        total.Format.Font.Bold = true;
+        total.Shading.Color = Band;
+
+        Pdf.Numbered(section, n, "How each figure is counted");
+        var terms = Pdf.NewTable(section, [("Figure", 5, false), ("How it is counted", Width - 5, false)]);
+        for (var i = 0; i < d.Kpis.Count; i++)
+        {
+            var row = Pdf.AddRow(terms, d.Kpis[i].Name, d.Kpis[i].Definition);
+            row.Cells[0].Format.Font.Bold = true;
+            if (i % 2 == 1) row.Shading.Color = Zebra;
+        }
+        var end = section.AddParagraph($"End of report {reference}.");
+        end.Format.SpaceBefore = 10;
+        end.Format.Font.Size = 7.5;
+        end.Format.Font.Color = Pdf.Muted;
+        return Pdf.Save(doc, locked: true);
+    }
+
+    /// <summary>The first page's band: club and branch on the left; period, comparison and reference on the right.</summary>
+    private static void HeaderBand(Section section, ReportData d, string reference)
+    {
+        var band = section.AddTable();
+        band.AddColumn(Unit.FromCentimeter(11));
+        band.AddColumn(Unit.FromCentimeter(Width - 11));
+        band.LeftPadding = band.RightPadding = Unit.FromCentimeter(0.45);
+        var row = band.AddRow();
+        row.Shading.Color = Pdf.Brand;
+        row.TopPadding = 9;
+        row.BottomPadding = 9;
+        Line(row.Cells[0], "CLUB REPORT", 7.5, bold: true);
+        Line(row.Cells[0], d.Club, 17, bold: true);
+        Line(row.Cells[0], d.Branch, 9);
+        row.Cells[1].Format.Alignment = ParagraphAlignment.Right;
+        Line(row.Cells[1], d.Period, 10.5, bold: true).Format.SpaceBefore = 9;
+        Line(row.Cells[1], $"compared with {d.ComparedWith}", 8);
+        Line(row.Cells[1], $"Ref {reference}", 8, bold: true);
+        section.AddParagraph().Format.SpaceAfter = 6;
+
+        static Paragraph Line(Cell cell, string text, double size, bool bold = false)
+        {
+            var p = cell.AddParagraph(text);
+            p.Format.Font.Size = size;
+            p.Format.Font.Bold = bold;
+            p.Format.Font.Color = White;
+            return p;
+        }
+    }
+
+    /// <summary>One boxed entry per finding: area and how serious on the left; what, the numbers, the rule and the suggestion on the right.</summary>
+    private static void Findings(Section section, List<ReportFinding> findings)
+    {
+        if (findings.Count == 0)
+        {
+            var none = section.AddParagraph($"Nothing crossed a warning line in this period. Checked: {FindingCodes.Checked}.");
+            none.Format.Font.Size = 9;
+            return;
+        }
+        foreach (var f in findings)
+        {
+            var table = section.AddTable();
+            table.Borders.Color = Pdf.Line;
+            table.Borders.Width = 0.5;
+            table.TopPadding = 3;
+            table.BottomPadding = 3;
+            table.LeftPadding = table.RightPadding = Unit.FromCentimeter(0.25);
+            table.AddColumn(Unit.FromCentimeter(3.6));
+            table.AddColumn(Unit.FromCentimeter(Width - 3.6));
+            var row = table.AddRow();
+            row.Cells[0].Shading.Color = Pdf.Head;
+            var area = row.Cells[0].AddParagraph(f.Area.ToUpperInvariant());
+            area.Format.Font.Size = 7;
+            area.Format.Font.Bold = true;
+            area.Format.Font.Color = Pdf.Muted;
+            var level = row.Cells[0].AddParagraph(f.Level);
+            level.Format.Font.Size = 8.5;
+            level.Format.Font.Bold = f.Level == FindingLevels.NeedsAttention;
+            var cell = row.Cells[1];
+            var what = cell.AddParagraph(f.Title);
+            what.Format.Font.Size = 10;
+            what.Format.Font.Bold = true;
+            what.Format.SpaceAfter = 1;
+            cell.AddParagraph(f.Evidence).Format.SpaceAfter = 2;
+            Labelled(cell, "Why flagged: ", f.Rule, Pdf.Muted);
+            Labelled(cell, "Suggested: ", f.Suggestion + (f.ReachText is { } reach ? " " + reach : "") +
+                                          (f.PlannedAs is { } planned ? $" Already planned: {planned}." : ""), Pdf.Ink);
+            section.AddParagraph().Format.SpaceAfter = 3;
+        }
+
+        static void Labelled(Cell cell, string label, string text, Color color)
+        {
+            var p = cell.AddParagraph();
+            p.Format.Font.Size = 8;
+            p.Format.Font.Color = color;
+            p.AddFormattedText(label, TextFormat.Bold);
+            p.AddText(text);
+        }
+    }
+
+    /// <summary>The key figures under a shaded row per area, alternate rows lightly shaded.</summary>
+    private static void KeyFigures(Section section, List<ReportKpi> kpis)
+    {
+        var table = Pdf.NewTable(section, [("Figure", 6.2, false), ("This period", 3.1, true), ("Before", 3.1, true), ("Change or note", Width - 12.4, false)]);
+        foreach (var group in kpis.GroupBy(k => k.Group))
+        {
+            var head = table.AddRow();
+            head.Shading.Color = Band;
+            head.Cells[0].MergeRight = 3;
+            var name = head.Cells[0].AddParagraph(group.Key.ToUpperInvariant());
+            name.Format.Font.Bold = true;
+            name.Format.Font.Size = 7.5;
+            name.Format.Alignment = ParagraphAlignment.Left;
+            head.KeepWith = 1;
+            var i = 0;
+            foreach (var k in group)
+            {
+                var row = Pdf.AddRow(table, k.Name, k.Value, k.Previous ?? "as of today", k.Note);
+                row.Cells[1].Format.Font.Bold = true;
+                if (k.Previous is null) row.Cells[2].Format.Font.Color = Pdf.Muted;
+                if (i++ % 2 == 1) row.Shading.Color = Zebra;
+            }
+        }
     }
 
     private static void ChartTable(Section section, ReportChart chart)
     {
-        var width = 17.8;
+        var width = Width;
         var first = 4.0;
         // A heat map's day outside the period is NaN: an empty cell.
         string Value(double v) => double.IsNaN(v) ? "" : chart.IsMoney ? Money((decimal)v) : v.ToString("#,##0");
@@ -350,10 +555,13 @@ public static class ReportExport
         {
             const int blocks = 3;
             var perBlock = (chart.Labels.Length + blocks - 1) / blocks;
-            var compact = Pdf.NewTable(section, Enumerable.Range(0, blocks).SelectMany(_ => new[] { (chart.LabelHeader, 3.3, false), (chart.Series[0].Name, 2.4, true) }).ToArray());
+            var compact = Pdf.NewTable(section, Enumerable.Range(0, blocks).SelectMany(_ => new[] { (chart.LabelHeader, 3.6, false), (chart.Series[0].Name, 2.4, true) }).ToArray());
             for (var r = 0; r < perBlock; r++)
-                Pdf.AddRow(compact, Enumerable.Range(0, blocks).SelectMany(b => b * perBlock + r < chart.Labels.Length
+            {
+                var row = Pdf.AddRow(compact, Enumerable.Range(0, blocks).SelectMany(b => b * perBlock + r < chart.Labels.Length
                     ? new[] { chart.Labels[b * perBlock + r].Replace('\n', ' '), Value(chart.Series[0].Values[b * perBlock + r]) } : ["", ""]).ToArray());
+                if (r % 2 == 1) row.Shading.Color = Zebra;
+            }
             return;
         }
         var columns = new List<(string, double, bool)> { (chart.LabelHeader, first, false) };
@@ -366,82 +574,10 @@ public static class ReportExport
             var cells = new List<string> { chart.Labels[i].Replace('\n', ' ') };
             cells.AddRange(chart.Series.Select(s => Value(s.Values[i])));
             if (total) cells.Add(Value(chart.Series.Where(s => !double.IsNaN(s.Values[i])).Sum(s => s.Values[i])));
-            Pdf.AddRow(table, cells.ToArray());
+            var row = Pdf.AddRow(table, cells.ToArray());
+            if (i % 2 == 1) row.Shading.Color = Zebra;
         }
-    }
-
-    public static byte[] ToXlsx(ReportData d)
-    {
-        using var book = new XLWorkbook();
-        var ws = book.AddWorksheet("Key figures");
-        Xlsx.Text(ws.Cell(1, 1), $"{d.Club}, {d.Branch}");
-        ws.Cell(1, 1).Style.Font.Bold = true;
-        Xlsx.Text(ws.Cell(2, 1), $"{d.Period}, compared with {d.ComparedWith}. Prepared by {d.PreparedBy}, {d.PreparedOn}.");
-        string[] titles = ["Area", "Figure", "This period", "Value", "Before", "Note", "Definition"];
-        for (var i = 0; i < titles.Length; i++) ws.Cell(4, i + 1).SetValue(titles[i]);
-        Xlsx.Header(ws.Row(4), titles.Length);
-        var line = 5;
-        foreach (var k in d.Kpis)
-        {
-            Xlsx.Text(ws.Cell(line, 1), k.Group);
-            Xlsx.Text(ws.Cell(line, 2), k.Name);
-            Xlsx.Text(ws.Cell(line, 3), k.Value);
-            ws.Cell(line, 4).SetValue(k.Number);   // the figure as a number, for calculations
-            Xlsx.Text(ws.Cell(line, 5), k.Previous ?? "as of today");
-            Xlsx.Text(ws.Cell(line, 6), k.Note);
-            Xlsx.Text(ws.Cell(line, 7), k.Definition);
-            line++;
-        }
-        ws.SheetView.FreezeRows(4);
-        ws.Columns(1, 6).AdjustToContents(4, line);
-        ws.Column(7).Width = 90;
-
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Key figures" };
-        foreach (var chart in d.Charts)
-        {
-            var name = new string(chart.Title.Where(c => !"[]*?/\\:".Contains(c)).ToArray());
-            name = name.Length > 31 ? name[..31] : name;
-            if (!used.Add(name)) continue;
-            var sheet = book.AddWorksheet(name);
-            Xlsx.Text(sheet.Cell(1, 1), $"{chart.Title}, {Lower(chart.Subtitle)}");
-            sheet.Cell(1, 1).Style.Font.Bold = true;
-            Xlsx.Text(sheet.Cell(3, 1), chart.LabelHeader);
-            for (var s = 0; s < chart.Series.Count; s++) Xlsx.Text(sheet.Cell(3, s + 2), chart.Series[s].Name);
-            Xlsx.Header(sheet.Row(3), chart.Series.Count + 1);
-            for (var i = 0; i < chart.Labels.Length; i++)
-            {
-                Xlsx.Text(sheet.Cell(i + 4, 1), chart.Labels[i].Replace('\n', ' '));
-                for (var s = 0; s < chart.Series.Count; s++)
-                {
-                    var cell = sheet.Cell(i + 4, s + 2);
-                    if (double.IsNaN(chart.Series[s].Values[i])) continue;   // a heat map's day outside the period
-                    if (chart.IsMoney)
-                    {
-                        cell.SetValue((decimal)chart.Series[s].Values[i]);
-                        cell.Style.NumberFormat.Format = "₱#,##0.00";
-                    }
-                    else cell.SetValue((int)chart.Series[s].Values[i]);
-                }
-            }
-            sheet.Columns().AdjustToContents(3, chart.Labels.Length + 4);
-        }
-
-        var aging = book.AddWorksheet("Unpaid by age");
-        string[] heads = ["Age", "Charges", "Amount"];
-        for (var i = 0; i < heads.Length; i++) aging.Cell(1, i + 1).SetValue(heads[i]);
-        Xlsx.Header(aging.Row(1), heads.Length);
-        for (var i = 0; i < d.Aging.Count; i++)
-        {
-            Xlsx.Text(aging.Cell(i + 2, 1), d.Aging[i].Bucket);
-            aging.Cell(i + 2, 2).SetValue(d.Aging[i].Charges);
-            aging.Cell(i + 2, 3).SetValue(d.Aging[i].Amount);
-            aging.Cell(i + 2, 3).Style.NumberFormat.Format = "₱#,##0.00";
-        }
-        aging.Columns().AdjustToContents();
-        return Xlsx.Save(book);
     }
 
     private static string Money(decimal amount) => "₱" + amount.ToString("#,##0.00");
-
-    private static string Lower(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 }

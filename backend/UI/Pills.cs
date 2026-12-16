@@ -68,7 +68,9 @@ internal static class Pills
         var changed = !Equals(state.Selected, value);
         state.Selected = value;
         Sync(track, state);
-        if (raise && changed) state.Changed?.Invoke(value);
+        if (!raise || !changed) return;
+        GridPager.ToStartNear(track);   // another view or filter: its lists start at page 1
+        state.Changed?.Invoke(value);
     }
 
     public static object? Selected(FlowLayoutPanel track) => States.TryGetValue(track, out var s) ? s.Selected : null;

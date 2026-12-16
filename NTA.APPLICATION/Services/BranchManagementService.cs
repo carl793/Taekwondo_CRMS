@@ -5,6 +5,7 @@ using NTA.APPLICATION.Common;
 using NTA.APPLICATION.Licensing;
 using NTA.DOMAIN.Common;
 using NTA.DOMAIN.Licensing;
+using NTA.DOMAIN.Services;
 using NTA.INFRASTRUCTURE.data;
 using NTA.INFRASTRUCTURE.sync;
 
@@ -140,9 +141,12 @@ public sealed class BranchManagementService : ServiceBase
     {
         if (DenyAdminWrite(Features.BranchManagement, "request a branch") is { } denied) return denied;
         var errors = new List<string>();
-        if (Clean(m.BranchName) is not { Length: >= 2 and <= 150 }) errors.Add("Branch name: 2 to 150 characters.");
+        if (Clean(m.BranchName) is not { Length: >= 2 }) errors.Add("Branch name: 2 to 150 characters.");
+        else errors.AddIf(InputRules.Title(m.BranchName, "Branch name", 150));
+        errors.AddIf(InputRules.Address(m.Address, "Address", 300));
+        errors.AddIf(InputRules.Phone(m.ContactNumber, "Contact number"));
         if (Clean(m.Reason) is not { } reason) errors.Add("Say why the club needs this branch (the provider reads it).");
-        else if (reason.Length > 1000) errors.Add("Reason: at most 1,000 characters.");
+        else errors.AddIf(InputRules.Text(reason, "Reason", 1000, minLetters: 3));
         if (errors.Count > 0) return OperationResult.Fail(errors);
         if (!_cloud.IsConfigured || _licences.SyncKey() is not { } key) return OperationResult.Fail("The cloud is not configured on this PC.");
         BranchRequestInfo sent;
